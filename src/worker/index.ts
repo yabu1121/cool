@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { and, count, desc, eq, inArray, max, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
-import { verification } from "./db/auth-schema";
+import { user, verification } from "./db/auth-schema";
 import { contacts, likes, MOMENT_KINDS, moments, REACTIONS, reports, songs, type MomentKind, type Reaction } from "./db/schema";
 import { createAuth, currentUser, googleEnabled } from "./auth";
 import { lookupSong, searchSongs } from "./itunes";
@@ -864,6 +864,92 @@ app.post("/api/admin/contacts/:id", async (c) => {
 		.returning({ id: contacts.id, done: contacts.done });
 	if (!row) return c.json({ error: "見つかりません" }, 404);
 	return c.json(row);
+});
+
+const jstDay = (d: Date) => new Date(d.getTime() + JST).toISOString().slice(0, 10);
+
+app.post("/api/admin/stats", async (c) => {
+	const input = await c.req.json<{ excludeEmails?: unknown }>().catch(() => null);
+	const emails = Array.isArray(input?.excludeEmails)
+		? input.excludeEmails.filter((v): v is string => typeof v === "string" && v.length <= 200).slice(0, 10)
+		: [];
+	const [excludedRows, momentRows, likeRows, userRows] = await Promise.all([
+		emails.length ? db(c.env).select({ id: user.id }).from(user).where(inArray(user.email, emails)) : Promise.resolve([]),
+		db(c.env)
+			.select({ id: moments.id, at: moments.createdAt, authorKey: moments.authorKey, userId: moments.userId, kind: moments.kind, seconds: moments.seconds, endSeconds: moments.endSeconds, likes: moments.likes, hidden: moments.hidden, title: songs.title, artist: songs.artistName })
+			.from(moments)
+			.innerJoin(songs, eq(moments.songId, songs.id))
+			.orderBy(desc(moments.createdAt)),
+		db(c.env).select({ deviceId: likes.deviceId, at: likes.createdAt }).from(likes),
+		db(c.env).select({ id: user.id, at: user.createdAt }).from(user),
+	]);
+	const excluded = new Set(excludedRows.map((r) => `user:${r.id}`));
+	const hashed = new Map<string, string>();
+	const actorOfDevice = async (deviceId: string) => {
+		if (deviceId.startsWith("user:")) return deviceId;
+		let k = hashed.get(deviceId);
+		if (!k) {
+			k = `a:${await authorKeyOf(deviceId)}`;
+			hashed.set(deviceId, k);
+		}
+		return k;
+	};
+	const today = jstDay(new Date());
+	const days = Array.from({ length: 14 }, (_, i) => jstDay(new Date(Date.now() - (13 - i) * 86400000)));
+	const perDay = new Map(days.map((d) => [d, { people: new Set<string>(), clips: 0, reactions: 0, accounts: 0 }]));
+	const actorDays = new Map<string, Set<string>>();
+	const touch = (actor: string, day: string) => {
+		const set = actorDays.get(actor) ?? new Set<string>();
+		set.add(day);
+		actorDays.set(actor, set);
+		perDay.get(day)?.people.add(actor);
+	};
+	let clips = 0;
+	for (const m of momentRows) {
+		const actor = m.userId ? `user:${m.userId}` : m.authorKey ? `a:${m.authorKey}` : `m:${m.id}`;
+		if (excluded.has(actor)) continue;
+		const day = jstDay(new Date(m.at));
+		clips += 1;
+		touch(actor, day);
+		const d = perDay.get(day);
+		if (d) d.clips += 1;
+	}
+	let reactions = 0;
+	for (const l of likeRows) {
+		const actor = await actorOfDevice(l.deviceId);
+		if (excluded.has(actor)) continue;
+		const day = jstDay(new Date(l.at));
+		reactions += 1;
+		touch(actor, day);
+		const d = perDay.get(day);
+		if (d) d.reactions += 1;
+	}
+	let accounts = 0;
+	for (const u of userRows) {
+		if (excluded.has(`user:${u.id}`)) continue;
+		accounts += 1;
+		const d = perDay.get(jstDay(new Date(u.at)));
+		if (d) d.accounts += 1;
+	}
+	return c.json({
+		today,
+		excluded: excluded.size,
+		totals: {
+			people: actorDays.size,
+			returning: [...actorDays.values()].filter((s) => s.size >= 2).length,
+			clips,
+			reactions,
+			accounts,
+		},
+		days: days.map((d) => {
+			const v = perDay.get(d)!;
+			return { day: d, people: v.people.size, clips: v.clips, reactions: v.reactions, accounts: v.accounts };
+		}),
+		recent: momentRows
+			.filter((m) => !excluded.has(m.userId ? `user:${m.userId}` : ""))
+			.slice(0, 10)
+			.map((m) => ({ id: m.id, at: m.at, title: m.title, artist: m.artist, kind: m.kind, seconds: m.seconds, endSeconds: m.endSeconds, reactions: m.likes, hidden: m.hidden, loggedIn: !!m.userId })),
+	});
 });
 
 mountShare(app as unknown as Parameters<typeof mountShare>[0]);
