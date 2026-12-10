@@ -140,3 +140,36 @@ export const findVideoId = async (apiKey: string, artist: string, title: string)
 	const best = ranked[0];
 	return best && best.score >= 3 ? best.id : null;
 };
+
+const STREAM = /実況|配信|切り抜き|ゲーム|プレイ|gameplay|stream|vlog|reaction|リアクション|反応|解説/i;
+
+const isoSeconds = (v: string) => {
+	const m = v.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
+	return m ? Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) : null;
+};
+
+export const fetchVideoSeconds = async (apiKey: string, id: string): Promise<number | null> => {
+	const params = new URLSearchParams({ part: "contentDetails", id, key: apiKey });
+	const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?${params}`);
+	if (!res.ok) return null;
+	const data = (await res.json()) as { items?: { contentDetails?: { duration?: string } }[] };
+	const raw = data.items?.[0]?.contentDetails?.duration;
+	return raw ? isoSeconds(raw) : null;
+};
+
+export const checkPastedVideo = (video: VideoInfo, song: { title: string; artistName: string; durationMs: number | null }, seconds: number | null) => {
+	if (STREAM.test(video.title) && !STREAM.test(song.title)) {
+		return "実況や配信の動画は使えません。曲そのものの動画（公式の MV や音源）のリンクを貼ってください";
+	}
+	if (!titleMatches(video.title, song.title, song.artistName)) {
+		return "この曲の動画ではないようです。曲名が入った動画（公式の MV や音源）のリンクを貼ってください";
+	}
+	if (seconds && song.durationMs) {
+		const songSeconds = song.durationMs / 1000;
+		if (seconds < songSeconds * 0.7 || seconds > songSeconds + Math.max(120, songSeconds * 0.5)) {
+			const clock = (v: number) => `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, "0")}`;
+			return `動画の長さが曲と合いません（曲 ${clock(songSeconds)}・動画 ${clock(seconds)}）。曲そのものの動画のリンクを貼ってください`;
+		}
+	}
+	return null;
+};
