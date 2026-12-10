@@ -92,7 +92,7 @@ struct FeedSlide: View {
         VStack(spacing: 14) {
             Spacer(minLength: 56)
             VideoBox {
-                if active, let vid = m.song.youtubeId {
+                if active, let vid = m.youtubeId ?? m.song.youtubeId {
                     YouTubePlayer(videoId: vid, start: m.seconds, loop: (m.seconds, m.endSeconds), controller: player)
                 } else {
                     AsyncImage(url: m.song.artwork(600)) { $0.resizable().scaledToFill() } placeholder: { Color.ink }

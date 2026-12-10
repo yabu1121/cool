@@ -105,6 +105,7 @@ enum API {
         let id: Int
         let seconds: Double
         let endSeconds: Double
+        var youtubeId: String?
         let kind: Kind
         let likes: Int
         let periodLikes: Int?
@@ -163,10 +164,19 @@ enum API {
         return r.reactions
     }
 
-    static func mark(_ songId: String, start: Double, end: Double, kind: Kind) async throws -> MarkResponse {
-        try await send("/api/songs/\(songId)/moments", method: "POST", body: [
+    static func mark(_ songId: String, start: Double, end: Double, kind: Kind, youtubeId: String?) async throws -> MarkResponse {
+        var body: [String: Any] = [
             "seconds": Int(start), "endSeconds": Int(end.rounded(.up)), "kind": kind.rawValue, "deviceId": deviceId,
-        ])
+        ]
+        if let youtubeId { body["youtubeId"] = youtubeId }
+        return try await send("/api/songs/\(songId)/moments", method: "POST", body: body)
+    }
+
+    private struct PastedVideo: Decodable { let video: Video }
+
+    static func addVideo(_ songId: String, url: String) async throws -> Video {
+        let r: PastedVideo = try await send("/api/songs/\(songId)/youtube", method: "PUT", body: ["url": url])
+        return r.video
     }
 }
 

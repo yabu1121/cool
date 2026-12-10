@@ -86,6 +86,7 @@ struct Moment: Codable, Identifiable, Hashable {
     let songId: String
     let seconds: Double
     let endSeconds: Double
+    var youtubeId: String?
     let kind: Kind
     let body: String
     let likes: Int
@@ -99,6 +100,7 @@ struct FeedMoment: Codable, Identifiable, Hashable {
     let songId: String
     let seconds: Double
     let endSeconds: Double
+    var youtubeId: String?
     let kind: Kind
     let body: String
     let likes: Int
@@ -108,12 +110,43 @@ struct FeedMoment: Codable, Identifiable, Hashable {
     let song: Song
 
     var moment: Moment {
-        Moment(id: id, songId: songId, seconds: seconds, endSeconds: endSeconds, kind: kind, body: body, likes: likes, authorKey: authorKey, createdAt: createdAt, reactions: reactions)
+        Moment(id: id, songId: songId, seconds: seconds, endSeconds: endSeconds, youtubeId: youtubeId, kind: kind, body: body, likes: likes, authorKey: authorKey, createdAt: createdAt, reactions: reactions)
     }
+}
+
+struct Video: Codable, Identifiable, Hashable {
+    let youtubeId: String
+    let title: String
+    let channel: String
+    let seconds: Double?
+    let views: Int?
+    let kind: String
+    var id: String { youtubeId }
+
+    var label: String {
+        switch kind {
+        case "official": "本家"
+        case "live": "ライブ"
+        case "cover": "カバー"
+        default: "その他"
+        }
+    }
+
+    var order: Int { ["official": 0, "live": 1, "cover": 2][kind] ?? 3 }
+
+    var viewsText: String? {
+        guard let views else { return nil }
+        if views >= 100_000_000 { return String(format: "%.1f億回", Double(views) / 100_000_000).replacingOccurrences(of: ".0億", with: "億") }
+        if views >= 10_000 { return "\(views / 10_000)万回" }
+        return "\(views)回"
+    }
+
+    var thumbnail: URL? { URL(string: "https://i.ytimg.com/vi/\(youtubeId)/mqdefault.jpg") }
 }
 
 struct SongDetail: Codable {
     var song: Song
+    var videos: [Video]?
     var moments: [Moment]
     var ownIds: [Int]?
 }
