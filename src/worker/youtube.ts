@@ -76,13 +76,38 @@ const NOT_ORIGINAL =
 
 type SearchItem = { id?: { videoId?: string }; snippet?: { title?: string; channelTitle?: string } };
 
+const norm = (v: string) =>
+	v
+		.replace(/&quot;/g, '"')
+		.replace(/&#39;/g, "'")
+		.replace(/&amp;/g, "&")
+		.normalize("NFKC")
+		.toLowerCase();
+const baseTitle = (title: string) =>
+	norm(title)
+		.replace(/\s*[(（[【].*$/, "")
+		.replace(/\s+-\s+.*$/, "")
+		.trim() || norm(title);
+
+export const titleMatches = (videoTitle: string, title: string, artist: string) => {
+	const t = squash(baseTitle(title));
+	if (!t) return false;
+	const vt = norm(videoTitle);
+	if (t.length > 3) return squash(vt).includes(t);
+	let rest = vt;
+	for (const r of NOISE) rest = rest.replace(r, " ");
+	return rest
+		.replace(norm(artist), " ")
+		.split(/[\s\-–—|/:：「」『』"“”'()（）]+/)
+		.some((part) => squash(part) === t);
+};
+
 const scoreVideo = (item: SearchItem, artist: string, title: string) => {
 	const videoTitle = item.snippet?.title ?? "";
 	const channel = item.snippet?.channelTitle ?? "";
 	let score = 0;
 	if (squash(channel).includes(squash(artist)) || squash(artist).includes(squash(channel))) score += 4;
 	if (/-\s*topic$/i.test(channel) || /official|公式/i.test(channel)) score += 2;
-	if (squash(videoTitle).includes(squash(title))) score += 2;
 	if (/official|mv|music video/i.test(videoTitle)) score += 1;
 	if (NOT_ORIGINAL.test(videoTitle) && !NOT_ORIGINAL.test(title)) score -= 6;
 	return score;
@@ -103,7 +128,8 @@ export const findVideoId = async (apiKey: string, artist: string, title: string)
 	if (!res.ok) return null;
 	const data = (await res.json()) as { items?: SearchItem[] };
 	const ranked = (data.items ?? [])
-		.map((item, i) => ({ id: item.id?.videoId, score: scoreVideo(item, artist, title) - i * 0.1 }))
+		.filter((item) => titleMatches(item.snippet?.title ?? "", title, artist))
+		.map((item, i) => ({ id: item.id?.videoId, score: scoreVideo(item, artist, title) + 2 - i * 0.1 }))
 		.filter((r): r is { id: string; score: number } => !!r.id && YOUTUBE_ID.test(r.id))
 		.sort((a, b) => b.score - a.score);
 	const best = ranked[0];
