@@ -50,10 +50,10 @@ const SharedPage = () => {
 							if (!(e.target as HTMLElement).closest("button")) player.current?.toggle();
 						}}
 					>
-						{song.youtubeId ? (
+						{(moment.youtubeId ?? song.youtubeId) ? (
 							<YouTubePlayer
 								ref={player}
-								videoId={song.youtubeId}
+								videoId={(moment.youtubeId ?? song.youtubeId)!}
 								startAt={moment.seconds}
 								loop={loop ? range : null}
 								onTick={() => undefined}
