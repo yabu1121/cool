@@ -4,7 +4,7 @@ const PrivacyPage = () => (
 	<div className="wrap">
 		<article className="card doc boom">
 			<h1>プライバシーポリシー</h1>
-			<p className="sub">2026年12月10日 制定</p>
+			<p className="sub">2026年12月10日 制定・2026年12月10日 改定（外部送信と運営者を追記）</p>
 			<p>cool（以下「本サービス」）は、利用者の情報を次のとおり扱います。本サービスはログインしなくても使えます。ログインは任意です。</p>
 
 			<h2>1. 取得する情報</h2>
@@ -49,7 +49,7 @@ const PrivacyPage = () => (
 				<li>不具合の調査と改善</li>
 			</ul>
 
-			<h2>4. 外部のサービス</h2>
+			<h2>4. 外部のサービスと外部送信</h2>
 			<p>本サービスは次の外部サービスを使っており、利用者のブラウザから各社に通信が発生します。各社での情報の扱いは、それぞれのポリシーに従います。</p>
 			<ul>
 				<li>
@@ -68,6 +68,45 @@ const PrivacyPage = () => (
 					<b>Cloudflare</b>：本サービスのホスティングとデータの保存
 				</li>
 			</ul>
+			<p>本サービスのページを開くと、利用者のブラウザから次の送り先に情報が送られます。</p>
+			<div className="doc-table">
+				<table>
+					<thead>
+						<tr>
+							<th>送り先</th>
+							<th>送られる情報</th>
+							<th>目的</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr>
+							<td data-label="送り先">Google（YouTube）</td>
+							<td data-label="送られる情報">IP アドレス、ブラウザの種類、見ている動画、再生の状態、YouTube の Cookie</td>
+							<td data-label="目的">動画の再生</td>
+						</tr>
+						<tr>
+							<td data-label="送り先">Google（Google Fonts）</td>
+							<td data-label="送られる情報">IP アドレス、ブラウザの種類</td>
+							<td data-label="目的">文字の表示</td>
+						</tr>
+						<tr>
+							<td data-label="送り先">Apple（iTunes Search API・画像の配信）</td>
+							<td data-label="送られる情報">IP アドレス、ブラウザの種類、検索した言葉、曲の ID</td>
+							<td data-label="目的">曲の検索、曲の情報とジャケット画像の表示</td>
+						</tr>
+						<tr>
+							<td data-label="送り先">Google（ログイン）</td>
+							<td data-label="送られる情報">ログインの手続きに必要な情報（ログインを選んだときだけ）</td>
+							<td data-label="目的">Google アカウントでのログイン</td>
+						</tr>
+						<tr>
+							<td data-label="送り先">X・LINE</td>
+							<td data-label="送られる情報">共有する切り抜きの URL と文（送るを押したときだけ）</td>
+							<td data-label="目的">切り抜きの共有</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
 			<p>広告や、利用状況を分析するツールは使っていません。</p>
 
 			<h2>5. 第三者への提供</h2>
@@ -83,7 +122,8 @@ const PrivacyPage = () => (
 			<h2>7. 変更</h2>
 			<p>本ポリシーは、必要に応じて変更します。変更後の内容は、本サービス上に表示した時点から効力を持ちます。</p>
 
-			<h2>8. 問い合わせ</h2>
+			<h2>8. 運営者と問い合わせ</h2>
+			<p>運営者：<a href="https://y4bu.net" target="_blank" rel="noopener noreferrer">那須隼人</a>（個人）</p>
 			<p>
 				本ポリシーについての問い合わせは、<Link to="/settings#contact">問い合わせフォーム</Link>からお願いします。
 			</p>
