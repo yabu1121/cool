@@ -202,7 +202,7 @@ enum ITunes {
     }
 
     static func search(_ term: String) async throws -> [Song] {
-        try await get("search", ["term": term, "media": "music", "entity": "song", "limit": "20"])
+        try await get("search", ["term": term, "entity": "song", "limit": "20"])
     }
 
     static func lookup(_ id: String) async throws -> Song? {
