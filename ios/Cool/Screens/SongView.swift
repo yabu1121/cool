@@ -119,7 +119,7 @@ struct SongView: View {
                 if let m = posted {
                     VStack(spacing: 12) {
                         Text("\(m.kind.label) \(clock(m.seconds))–\(clock(m.endSeconds))").font(AppFont.jp(16))
-                        ShareLink(item: API.base.appending(path: "c/\(m.id)"), message: Text("\(song.title)（\(song.artistName)）の \(clock(m.seconds))–\(clock(m.endSeconds)) #カッケー区間 #cool切り抜き")) {
+                        ShareLink(item: API.base.appending(path: "c/\(m.id)"), message: Text(shareText(title: song.title, artist: song.artistName, start: m.seconds, end: m.endSeconds, kind: m.kind))) {
                             Text("この切り抜きを送る").frame(maxWidth: .infinity)
                         }
                         .buttonStyle(PillButtonStyle(fill: .ink, text: .white))

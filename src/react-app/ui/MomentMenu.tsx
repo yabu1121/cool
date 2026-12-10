@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, clipUrl, clock, REPORT_REASONS, SHARE_TAGS, type Moment, type Song } from "../api";
+import { api, clipUrl, clock, REPORT_REASONS, shareText, type Moment, type Song } from "../api";
 import { More } from "./Icons";
 import { blockedAuthors, reportedMoments } from "./store";
 
@@ -12,7 +12,7 @@ const MomentMenu = ({ moment, song, mine = false, onDelete }: Props) => {
 	const reported = reportedMoments.use().includes(moment.id);
 	const url = clipUrl(moment.id);
 	const text = `${song.title} / ${song.artistName} の ${clock(moment.seconds)}`;
-	const tagged = `${text} ${SHARE_TAGS}`;
+	const [tagged] = useState(() => shareText(song, moment));
 
 	if (mode === "closed") {
 		return (
