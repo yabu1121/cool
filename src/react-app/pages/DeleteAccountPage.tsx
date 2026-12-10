@@ -6,10 +6,24 @@ import { tokens } from "../ui/tokens";
 
 type Step = "form" | "confirm" | "deleting" | "done";
 
+const REASONS = [
+	{ id: "unused", label: "使わなくなった" },
+	{ id: "confusing", label: "使い方が分かりにくい" },
+	{ id: "missing", label: "欲しい機能がない" },
+	{ id: "bugs", label: "不具合が多い" },
+	{ id: "privacy", label: "プライバシーが気になる" },
+	{ id: "other_service", label: "ほかのサービスを使う" },
+	{ id: "recreate", label: "アカウントを作り直したい" },
+	{ id: "other", label: "その他" },
+] as const;
+
 const DeleteAccountPage = () => {
 	const { data: session, isPending } = authClient.useSession();
 	const navigate = useNavigate();
-	const [reason, setReason] = useState("");
+	const [reasons, setReasons] = useState<string[]>([]);
+	const [note, setNote] = useState("");
+	const toggleReason = (id: string, on: boolean) => setReasons((cur) => (on ? [...cur, id] : cur.filter((r) => r !== id)));
+	const other = reasons.includes("other");
 	const [checked, setChecked] = useState(false);
 	const [step, setStep] = useState<Step>("form");
 	const [error, setError] = useState<string | null>(null);
@@ -23,7 +37,7 @@ const DeleteAccountPage = () => {
 		setStep("deleting");
 		setError(null);
 		try {
-			await api.deleteAccount(reason);
+			await api.deleteAccount(reasons, other ? note : "");
 			tokens.clear();
 			await authClient.signOut().catch(() => undefined);
 			setStep("done");
@@ -88,10 +102,21 @@ const DeleteAccountPage = () => {
 								削除すると元に戻せません。
 							</p>
 						</div>
-						<label className="field">
-							消す理由（なくてもいい）
-							<textarea className="textarea" rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
-						</label>
+						<fieldset className="stack reasons" style={{ gap: 8 }}>
+							<legend className="section-title">消す理由（いくつでも、なくてもいい）</legend>
+							{REASONS.map((r) => (
+								<label key={r.id} className="consent" style={{ justifyContent: "flex-start", fontSize: 14 }}>
+									<input type="checkbox" checked={reasons.includes(r.id)} onChange={(e) => toggleReason(r.id, e.target.checked)} />
+									<span>{r.label}</span>
+								</label>
+							))}
+							{other && (
+								<label className="field">
+									その他の理由
+									<textarea className="textarea" rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+								</label>
+							)}
+						</fieldset>
 						<label className="consent" style={{ justifyContent: "flex-start" }}>
 							<input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
 							<span>上の内容を確認しました</span>

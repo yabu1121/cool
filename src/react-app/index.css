@@ -1937,3 +1937,14 @@ select {
 	background: #b3261e;
 	color: #fff;
 }
+
+.reasons {
+	border: 0;
+	margin: 0;
+	padding: 0;
+}
+
+.reasons legend {
+	padding: 0;
+	margin-bottom: 4px;
+}

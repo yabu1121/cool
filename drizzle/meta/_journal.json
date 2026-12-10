@@ -64,6 +64,13 @@
       "when": 1796881407114,
       "tag": "0008_colossal_vector",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796905390527,
+      "tag": "0009_complex_magik",
+      "breakpoints": true
     }
   ]
 }

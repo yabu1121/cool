@@ -48,6 +48,7 @@ export const moments = sqliteTable(
 		index("moments_song_seconds_idx").on(t.songId, t.seconds),
 		index("moments_kind_idx").on(t.kind, t.songId),
 		index("moments_created_idx").on(t.createdAt),
+		index("moments_user_idx").on(t.userId),
 	],
 );
 
@@ -64,7 +65,11 @@ export const reports = sqliteTable(
 			.notNull()
 			.default(sql`(unixepoch())`),
 	},
-	(t) => [index("reports_moment_idx").on(t.momentId), uniqueIndex("reports_moment_reporter_idx").on(t.momentId, t.reporterKey)],
+	(t) => [
+		index("reports_moment_idx").on(t.momentId),
+		uniqueIndex("reports_moment_reporter_idx").on(t.momentId, t.reporterKey),
+		index("reports_reporter_idx").on(t.reporterKey),
+	],
 );
 
 export const likes = sqliteTable(
@@ -88,6 +93,17 @@ export const likes = sqliteTable(
 		index("likes_moment_ip_idx").on(t.momentId, t.kind, t.ipKey),
 	],
 );
+
+export const DELETE_REASONS = ["unused", "confusing", "missing", "bugs", "privacy", "other_service", "recreate", "other"] as const;
+
+export const accountDeletions = sqliteTable("account_deletions", {
+	id: integer("id").primaryKey({ autoIncrement: true }),
+	reasons: text("reasons").notNull().default(""),
+	note: text("note").notNull().default(""),
+	createdAt: integer("created_at", { mode: "timestamp" })
+		.notNull()
+		.default(sql`(unixepoch())`),
+});
 
 export const contacts = sqliteTable("contacts", {
 	id: integer("id").primaryKey({ autoIncrement: true }),

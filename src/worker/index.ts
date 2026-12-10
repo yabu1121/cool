@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { and, count, desc, eq, inArray, max, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { user, verification } from "./db/auth-schema";
-import { contacts, likes, MOMENT_KINDS, moments, REACTIONS, reports, songs, type MomentKind, type Reaction } from "./db/schema";
+import { DELETE_REASONS, contacts, likes, MOMENT_KINDS, moments, REACTIONS, reports, songs, type MomentKind, type Reaction } from "./db/schema";
 import { createAuth, currentUser, googleEnabled } from "./auth";
 import { lookupSong, searchSongs } from "./itunes";
 import { mountShare } from "./share";
@@ -579,12 +579,26 @@ app.post("/api/me/claim", async (c) => {
 	return c.json({ ok: true });
 });
 
+const DELETE_REASON_LABEL: Record<(typeof DELETE_REASONS)[number], string> = {
+	unused: "使わなくなった",
+	confusing: "使い方が分かりにくい",
+	missing: "欲しい機能がない",
+	bugs: "不具合が多い",
+	privacy: "プライバシーが気になる",
+	other_service: "ほかのサービスを使う",
+	recreate: "アカウントを作り直したい",
+	other: "その他",
+};
+
 app.post("/api/me/delete", async (c) => {
 	const u = await currentUser(c.env, c.req.raw.headers);
 	if (!u) return c.json({ error: "ログインしてください" }, 401);
-	const input = await c.req.json<{ confirm?: unknown; reason?: unknown }>().catch(() => null);
+	const input = await c.req.json<{ confirm?: unknown; reasons?: unknown; note?: unknown }>().catch(() => null);
 	if (input?.confirm !== true) return c.json({ error: "確認のチェックを入れてください" }, 400);
-	const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 500) : "";
+	const reasons = Array.isArray(input.reasons)
+		? [...new Set(input.reasons.filter((r): r is (typeof DELETE_REASONS)[number] => (DELETE_REASONS as readonly unknown[]).includes(r)))]
+		: [];
+	const note = typeof input.note === "string" ? input.note.trim().slice(0, 500) : "";
 	const userKey = `user:${u.id}`;
 	await c.env.DB.batch([
 		c.env.DB.prepare("DELETE FROM likes WHERE moment_id IN (SELECT id FROM moments WHERE user_id = ?1)").bind(u.id),
@@ -598,6 +612,7 @@ app.post("/api/me/delete", async (c) => {
 		c.env.DB.prepare("DELETE FROM session WHERE user_id = ?1").bind(u.id),
 		c.env.DB.prepare("DELETE FROM account WHERE user_id = ?1").bind(u.id),
 		c.env.DB.prepare("DELETE FROM user WHERE id = ?1").bind(u.id),
+		c.env.DB.prepare("INSERT INTO account_deletions (reasons, note) VALUES (?1, ?2)").bind(reasons.join(","), note),
 	]);
 	const hook = (c.env as Bindings & { SLACK_WEBHOOK_URL?: string }).SLACK_WEBHOOK_URL;
 	if (hook) {
@@ -606,7 +621,10 @@ app.post("/api/me/delete", async (c) => {
 			fetch(hook, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ text: `*cool のアカウントが削除されました*${reason ? `\n理由: ${safe(reason)}` : ""}`, unfurl_links: false }),
+				body: JSON.stringify({
+					text: `*cool のアカウントが削除されました*${reasons.length ? `\n理由: ${reasons.map((r) => DELETE_REASON_LABEL[r]).join("、")}` : ""}${note ? `\nその他: ${safe(note)}` : ""}`,
+					unfurl_links: false,
+				}),
 			}).catch(() => undefined),
 		);
 	}

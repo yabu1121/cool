@@ -168,7 +168,7 @@ export const api = {
 		request<{ moment: Moment; editToken: string }>(`/api/songs/${id}/moments`, sendJson("POST", { ...input, deviceId: deviceId() })),
 	remove: (momentId: number, token?: string) =>
 		request<{ ok: true }>(`/api/moments/${momentId}`, sendJson("DELETE", token ? { token } : {})),
-	deleteAccount: (reason: string) => request<{ ok: true }>("/api/me/delete", sendJson("POST", { confirm: true, reason })),
+	deleteAccount: (reasons: string[], note: string) => request<{ ok: true }>("/api/me/delete", sendJson("POST", { confirm: true, reasons, note })),
 	claim: () => request<{ ok: true }>("/api/me/claim", sendJson("POST", { deviceId: deviceId() })),
 	authConfig: () => request<{ google: boolean }>("/api/auth-config"),
 	edit: (momentId: number, token: string, body: string) =>
