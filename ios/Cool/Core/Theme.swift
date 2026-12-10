@@ -19,6 +19,7 @@ extension Color {
     static let paper = Color(hex: 0xF7F8F9)
     static let pale = Color(hex: 0xEEF4F8)
     static let sun = Color(hex: 0xFFD84D)
+    static let danger = Color(hex: 0xB3261E)
 }
 
 enum AppFont {
