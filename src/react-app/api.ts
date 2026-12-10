@@ -55,6 +55,7 @@ export type Moment = {
 	songId: string;
 	seconds: number;
 	endSeconds: number;
+	youtubeId?: string | null;
 	kind: Kind;
 	body: string;
 	likes: number;

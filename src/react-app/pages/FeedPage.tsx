@@ -19,7 +19,7 @@ const SlideVideo = ({ m, active }: { m: FeedMoment; active: boolean }) => {
 	const [now, setNow] = useState(m.seconds);
 	const range = useMemo(() => ({ start: m.seconds, end: m.endSeconds }), [m.seconds, m.endSeconds]);
 
-	if (!m.song.youtubeId) {
+	if (!(m.youtubeId ?? m.song.youtubeId)) {
 		return (
 			<div className="video">
 				<div className="video-empty">この曲の動画はまだありません</div>
@@ -44,7 +44,7 @@ const SlideVideo = ({ m, active }: { m: FeedMoment; active: boolean }) => {
 		<div className="video tappable" onClick={() => (muted ? player.current?.unmute() : player.current?.toggle())}>
 			<YouTubePlayer
 				ref={player}
-				videoId={m.song.youtubeId}
+				videoId={(m.youtubeId ?? m.song.youtubeId)!}
 				startAt={m.seconds}
 				loop={range}
 				onTick={(t) => setNow(t)}

@@ -33,6 +33,7 @@ export const moments = sqliteTable(
 			.references(() => songs.id),
 		seconds: integer("seconds").notNull(),
 		endSeconds: integer("end_seconds").notNull(),
+		youtubeId: text("youtube_id"),
 		kind: text("kind", { enum: MOMENT_KINDS }).notNull(),
 		body: text("body").notNull().default(""),
 		authorName: text("author_name").notNull(),
@@ -51,6 +52,7 @@ export const moments = sqliteTable(
 		index("moments_kind_idx").on(t.kind, t.songId),
 		index("moments_created_idx").on(t.createdAt),
 		index("moments_user_idx").on(t.userId),
+		index("moments_song_video_idx").on(t.songId, t.youtubeId),
 	],
 );
 
