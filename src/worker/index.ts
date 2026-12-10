@@ -1,0 +1,671 @@
+import { Hono } from "hono";
+import { and, count, desc, eq, inArray, max, or, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/d1";
+import { contacts, likes, MOMENT_KINDS, moments, REACTIONS, reports, songs, type MomentKind, type Reaction } from "./db/schema";
+import { createAuth, currentUser, googleEnabled } from "./auth";
+import { lookupSong, searchSongs } from "./itunes";
+import { fetchVideoInfo, findVideoId, parseYoutubeLink, songQueryFromVideo } from "./youtube";
+
+type Bindings = Env & { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string };
+
+const app = new Hono<{ Bindings: Bindings }>();
+
+app.on(["GET", "POST"], "/api/auth/*", (c) => createAuth(c.env).handler(c.req.raw));
+
+app.get("/api/auth-config", (c) => c.json({ google: googleEnabled(c.env) }));
+
+const BODY_MAX = 200;
+const RANGE_MAX = 60;
+const FEED_SIZE = 30;
+const SONG_MOMENTS_MAX = 500;
+const RANKING_SIZE = 30;
+const SONG_ID = /^\d{1,20}$/;
+const MOMENT_ID = /^\d{1,12}$/;
+const ANON = "名無し";
+const AUTO_HIDE_REPORTS = 3;
+const INDEX_SCAN = 2000;
+const REPORT_REASONS = ["関係ない内容", "悪口・嫌がらせ", "歌詞の書き写し", "宣伝・スパム", "その他"] as const;
+const visible = eq(moments.hidden, false);
+const VARIANT = /live|first take|instrumental|inst\.|off vocal|remix|karaoke|acoustic|ver\.|version|ライブ|カラオケ/i;
+
+const db = (env: Env) => drizzle(env.DB);
+
+const publicMoment = {
+	id: moments.id,
+	songId: moments.songId,
+	seconds: moments.seconds,
+	endSeconds: moments.endSeconds,
+	kind: moments.kind,
+	body: moments.body,
+	likes: moments.likes,
+	authorKey: moments.authorKey,
+	createdAt: moments.createdAt,
+};
+
+const DEVICE_ID = /^[A-Za-z0-9-]{8,64}$/;
+const CONTACT_MAX = 1000;
+const REPLY_MAX = 100;
+
+const clientKey = (header: (name: string) => string | undefined) => header("CF-Connecting-IP") ?? "local";
+
+const authorKeyOf = async (deviceId: string) => {
+	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`cool-author:${deviceId}`));
+	return [...new Uint8Array(digest).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
+};
+
+const TOO_MANY = { error: "操作が多すぎます。少し待ってからもう一度どうぞ" };
+
+app.use("/api/*", async (c, next) => {
+	if (c.req.method === "GET" || c.req.path.startsWith("/api/admin/")) return next();
+	const { success } = await c.env.WRITE_LIMIT.limit({ key: clientKey((n) => c.req.header(n)) });
+	if (!success) return c.json(TOO_MANY, 429);
+	return next();
+});
+
+const isKind = (v: unknown): v is MomentKind =>
+	typeof v === "string" && (MOMENT_KINDS as readonly string[]).includes(v);
+
+const findSong = async (env: Env, id: string) => {
+	const [found] = await db(env).select().from(songs).where(eq(songs.id, id)).limit(1);
+	return found ?? null;
+};
+
+const ensureSong = async (env: Env, id: string) => {
+	const found = await findSong(env, id);
+	if (found) return found;
+	const song = await lookupSong(id);
+	if (!song) return null;
+	await db(env).insert(songs).values(song).onConflictDoNothing();
+	return findSong(env, id);
+};
+
+const loadSong = async (env: Env, id: string) => {
+	if (!SONG_ID.test(id)) return { error: "曲が見つかりません", status: 404 as const };
+	try {
+		const song = await ensureSong(env, id);
+		return song ? { song } : { error: "曲が見つかりません", status: 404 as const };
+	} catch {
+		return { error: "曲の情報を取れませんでした", status: 502 as const };
+	}
+};
+
+const attachVideo = async (env: Bindings, song: typeof songs.$inferSelect) => {
+	if (song.youtubeId || !env.YOUTUBE_API_KEY) return song;
+	const youtubeId = await findVideoId(env.YOUTUBE_API_KEY, song.artistName, song.title).catch(() => null);
+	if (!youtubeId) return song;
+	await db(env).update(songs).set({ youtubeId }).where(and(eq(songs.id, song.id), sql`${songs.youtubeId} is null`));
+	return (await findSong(env, song.id)) ?? song;
+};
+
+app.get("/api/search", async (c) => {
+	const q = c.req.query("q")?.trim() ?? "";
+	if (q.length === 0) return c.json({ songs: [] });
+	if (q.length > 100) return c.json({ error: "検索語が長すぎます" }, 400);
+	try {
+		return c.json({ songs: await searchSongs(q) });
+	} catch {
+		return c.json({ error: "曲の検索に失敗しました" }, 502);
+	}
+});
+
+app.post("/api/resolve", async (c) => {
+	const input = await c.req.json<{ url?: unknown }>().catch(() => null);
+	const link = typeof input?.url === "string" ? parseYoutubeLink(input.url) : null;
+	if (!link) return c.json({ error: "YouTube の動画のリンクではないようです" }, 400);
+	const video = await fetchVideoInfo(link.id).catch(() => null);
+	if (!video) return c.json({ error: "この動画の情報を取れませんでした（埋め込みできない動画かもしれません）" }, 404);
+
+	const query = songQueryFromVideo(video);
+	const found = await searchSongs(query).catch(() => []);
+	const variant = (t: string) => VARIANT.test(t) && !VARIANT.test(video.title);
+	const top = [...found].sort((a, b) => Number(variant(a.title)) - Number(variant(b.title))).slice(0, 8);
+	const known = top.length
+		? await db(c.env)
+				.select({ id: songs.id, youtubeId: songs.youtubeId })
+				.from(songs)
+				.where(inArray(songs.id, top.map((s) => s.id)))
+		: [];
+	const videoOf = new Map(known.map((k) => [k.id, k.youtubeId]));
+	return c.json({
+		youtubeId: link.id,
+		start: link.start,
+		video,
+		query,
+		candidates: top.map((s) => ({ ...s, youtubeId: videoOf.get(s.id) ?? null })),
+	});
+});
+
+app.get("/api/moments", async (c) => {
+	const rows = await db(c.env)
+		.select({ moment: publicMoment, song: songs })
+		.from(moments)
+		.innerJoin(songs, eq(moments.songId, songs.id))
+		.where(visible)
+		.orderBy(desc(moments.createdAt), desc(moments.id))
+		.limit(FEED_SIZE);
+	const list = await withReactions(c.env, rows.map(({ moment, song }) => ({ ...moment, song })));
+	return c.json({ moments: list });
+});
+
+app.get("/api/songs/:id", async (c) => {
+	const loaded = await loadSong(c.env, c.req.param("id"));
+	if ("error" in loaded) return c.json({ error: loaded.error }, loaded.status);
+	const song = await attachVideo(c.env, loaded.song);
+	const list = await db(c.env)
+		.select(publicMoment)
+		.from(moments)
+		.where(and(eq(moments.songId, song.id), visible))
+		.orderBy(desc(moments.createdAt), desc(moments.id))
+		.limit(SONG_MOMENTS_MAX);
+	const u = await currentUser(c.env, c.req.raw.headers);
+	const ownIds = u
+		? (
+				await db(c.env)
+					.select({ id: moments.id })
+					.from(moments)
+					.where(and(eq(moments.songId, song.id), eq(moments.userId, u.id)))
+			).map((r) => r.id)
+		: [];
+	return c.json({ song, moments: await withReactions(c.env, list), ownIds });
+});
+
+app.put("/api/songs/:id/youtube", async (c) => {
+	const loaded = await loadSong(c.env, c.req.param("id"));
+	if ("error" in loaded) return c.json({ error: loaded.error }, loaded.status);
+	const input = await c.req.json<{ url?: unknown }>().catch(() => null);
+	const link = typeof input?.url === "string" ? parseYoutubeLink(input.url) : null;
+	if (!link) return c.json({ error: "YouTube の動画のリンクを貼ってください" }, 400);
+
+	const { song } = loaded;
+	if (song.youtubeId && song.youtubeId !== link.id) {
+		const [used] = await db(c.env).select({ id: moments.id }).from(moments).where(eq(moments.songId, song.id)).limit(1);
+		if (used) return c.json({ youtubeId: song.youtubeId, kept: true });
+	}
+	await db(c.env).update(songs).set({ youtubeId: link.id }).where(eq(songs.id, song.id));
+	return c.json({ youtubeId: link.id, kept: false });
+});
+
+app.post("/api/songs/:id/moments", async (c) => {
+	const loaded = await loadSong(c.env, c.req.param("id"));
+	if ("error" in loaded) return c.json({ error: loaded.error }, loaded.status);
+	const { song } = loaded;
+
+	const { success } = await c.env.POST_LIMIT.limit({ key: clientKey((n) => c.req.header(n)) });
+	if (!success) return c.json(TOO_MANY, 429);
+
+	const input = await c.req
+		.json<{ seconds?: unknown; endSeconds?: unknown; kind?: unknown; body?: unknown; deviceId?: unknown }>()
+		.catch(() => null);
+	const authorKey =
+		typeof input?.deviceId === "string" && DEVICE_ID.test(input.deviceId) ? await authorKeyOf(input.deviceId) : null;
+	const seconds = typeof input?.seconds === "number" ? Math.floor(input.seconds) : NaN;
+	const endSeconds = typeof input?.endSeconds === "number" ? Math.ceil(input.endSeconds) : NaN;
+	const maxSeconds = song.durationMs ? Math.ceil(song.durationMs / 1000) : 60 * 60;
+	const body = typeof input?.body === "string" ? input.body.trim() : "";
+
+	if (!Number.isFinite(seconds) || !Number.isFinite(endSeconds) || seconds < 0 || endSeconds > maxSeconds) {
+		return c.json({ error: "時間が曲の長さの外です" }, 400);
+	}
+	if (endSeconds <= seconds || endSeconds - seconds > RANGE_MAX) {
+		return c.json({ error: `区間は1〜${RANGE_MAX}秒にしてください` }, 400);
+	}
+	if (!isKind(input?.kind)) return c.json({ error: "種類を選んでください" }, 400);
+	if (body.length > BODY_MAX) return c.json({ error: `一言は${BODY_MAX}文字までです` }, 400);
+
+	const editToken = crypto.randomUUID();
+	const [moment] = await db(c.env)
+		.insert(moments)
+		.values({ songId: song.id, seconds, endSeconds, kind: input.kind, body, authorName: ANON, editToken, authorKey, userId: (await currentUser(c.env, c.req.raw.headers))?.id ?? null })
+		.returning(publicMoment);
+	return c.json({ moment, editToken }, 201);
+});
+
+app.delete("/api/moments/:id", async (c) => {
+	const id = c.req.param("id");
+	if (!MOMENT_ID.test(id)) return c.json({ error: "見つかりません" }, 404);
+	const input = await c.req.json<{ token?: unknown }>().catch(() => null);
+	const u = await currentUser(c.env, c.req.raw.headers);
+	const owner =
+		typeof input?.token === "string"
+			? eq(moments.editToken, input.token)
+			: u
+				? eq(moments.userId, u.id)
+				: null;
+	if (!owner) return c.json({ error: "この切り抜きは消せません" }, 403);
+	const [target] = await db(c.env)
+		.select({ id: moments.id })
+		.from(moments)
+		.where(and(eq(moments.id, Number(id)), owner))
+		.limit(1);
+	if (!target) return c.json({ error: "この切り抜きは消せません" }, 403);
+	await db(c.env).batch([
+		db(c.env).delete(likes).where(eq(likes.momentId, target.id)),
+		db(c.env).delete(reports).where(eq(reports.momentId, target.id)),
+		db(c.env).delete(moments).where(eq(moments.id, target.id)),
+	]);
+	return c.json({ ok: true });
+});
+
+app.patch("/api/moments/:id", async (c) => {
+	const id = c.req.param("id");
+	if (!MOMENT_ID.test(id)) return c.json({ error: "見つかりません" }, 404);
+	const input = await c.req.json<{ token?: unknown; body?: unknown }>().catch(() => null);
+	const body = typeof input?.body === "string" ? input.body.trim() : "";
+	if (typeof input?.token !== "string") return c.json({ error: "この印は直せません" }, 403);
+	if (body.length > BODY_MAX) return c.json({ error: `一言は${BODY_MAX}文字までです` }, 400);
+	const [moment] = await db(c.env)
+		.update(moments)
+		.set({ body })
+		.where(and(eq(moments.id, Number(id)), eq(moments.editToken, input.token)))
+		.returning(publicMoment);
+	if (!moment) return c.json({ error: "この印は直せません" }, 403);
+	return c.json({ moment });
+});
+
+const JST = 9 * 60 * 60 * 1000;
+
+type Period = "week" | "month" | "all";
+
+const periodStart = (period: Period): Date | null => {
+	if (period === "all") return null;
+	const jst = new Date(Date.now() + JST);
+	const y = jst.getUTCFullYear();
+	const m = jst.getUTCMonth();
+	const d = jst.getUTCDate();
+	const startJst = period === "month" ? Date.UTC(y, m, 1) : Date.UTC(y, m, d - ((jst.getUTCDay() + 6) % 7));
+	return new Date(startJst - JST);
+};
+
+const isReaction = (v: unknown): v is Reaction => typeof v === "string" && (REACTIONS as readonly string[]).includes(v);
+
+type Counts = Record<Reaction, number>;
+const emptyCounts = (): Counts => ({ cool: 0, shimiru: 0, agaru: 0, toriha: 0 });
+
+const countsFor = async (env: Env, ids: number[]) => {
+	const map = new Map<number, Counts>();
+	if (ids.length === 0) return map;
+	const rows = await db(env)
+		.select({ momentId: likes.momentId, kind: likes.kind, n: count() })
+		.from(likes)
+		.where(inArray(likes.momentId, ids))
+		.groupBy(likes.momentId, likes.kind);
+	for (const r of rows) {
+		const c = map.get(r.momentId) ?? emptyCounts();
+		c[r.kind] = r.n;
+		map.set(r.momentId, c);
+	}
+	return map;
+};
+
+const withReactions = async <T extends { id: number }>(env: Env, list: T[]) => {
+	const map = await countsFor(env, list.map((m) => m.id));
+	return list.map((m) => ({ ...m, reactions: map.get(m.id) ?? emptyCounts() }));
+};
+
+const readReaction = async (c: { req: { param: (k: string) => string; json: <T>() => Promise<T> } }) => {
+	const id = c.req.param("id");
+	const input = await c.req.json<{ deviceId?: unknown; kind?: unknown }>().catch(() => null);
+	const deviceId = typeof input?.deviceId === "string" ? input.deviceId : "";
+	if (!MOMENT_ID.test(id) || !DEVICE_ID.test(deviceId) || !isReaction(input?.kind)) return null;
+	return { momentId: Number(id), deviceId, kind: input.kind };
+};
+
+const actorKey = async (c: { env: Bindings; req: { raw: Request } }, deviceId: string) => {
+	const u = await currentUser(c.env, c.req.raw.headers);
+	return u ? `user:${u.id}` : deviceId;
+};
+
+app.post("/api/moments/:id/reactions", async (c) => {
+	const r0 = await readReaction(c);
+	if (!r0) return c.json({ error: "反応できませんでした" }, 400);
+	const r = { ...r0, deviceId: await actorKey(c, r0.deviceId) };
+	const [target] = await db(c.env)
+		.select({ id: moments.id })
+		.from(moments)
+		.where(and(eq(moments.id, r.momentId), visible))
+		.limit(1);
+	if (!target) return c.json({ error: "見つかりません" }, 404);
+	const inserted = await db(c.env).insert(likes).values(r).onConflictDoNothing().returning({ id: likes.id });
+	if (inserted.length > 0) {
+		await db(c.env)
+			.update(moments)
+			.set({ likes: sql`${moments.likes} + 1` })
+			.where(eq(moments.id, r.momentId));
+	}
+	const map = await countsFor(c.env, [r.momentId]);
+	return c.json({ reactions: map.get(r.momentId) ?? emptyCounts() });
+});
+
+app.delete("/api/moments/:id/reactions", async (c) => {
+	const r0 = await readReaction(c);
+	if (!r0) return c.json({ error: "取り消せませんでした" }, 400);
+	const r = { ...r0, deviceId: await actorKey(c, r0.deviceId) };
+	const removed = await db(c.env)
+		.delete(likes)
+		.where(and(eq(likes.momentId, r.momentId), eq(likes.deviceId, r.deviceId), eq(likes.kind, r.kind)))
+		.returning({ id: likes.id });
+	if (removed.length > 0) {
+		await db(c.env)
+			.update(moments)
+			.set({ likes: sql`max(${moments.likes} - 1, 0)` })
+			.where(eq(moments.id, r.momentId));
+	}
+	const map = await countsFor(c.env, [r.momentId]);
+	return c.json({ reactions: map.get(r.momentId) ?? emptyCounts() });
+});
+
+app.get("/api/moments/:id", async (c) => {
+	const id = c.req.param("id");
+	if (!MOMENT_ID.test(id)) return c.json({ error: "見つかりません" }, 404);
+	const [row] = await db(c.env)
+		.select({ moment: publicMoment, song: songs })
+		.from(moments)
+		.innerJoin(songs, eq(moments.songId, songs.id))
+		.where(and(eq(moments.id, Number(id)), visible))
+		.limit(1);
+	if (!row) return c.json({ error: "この切り抜きは見つかりません" }, 404);
+	const [moment] = await withReactions(c.env, [row.moment]);
+	return c.json({ moment, song: row.song });
+});
+
+app.post("/api/me/claim", async (c) => {
+	const u = await currentUser(c.env, c.req.raw.headers);
+	if (!u) return c.json({ error: "ログインしてください" }, 401);
+	const input = await c.req.json<{ deviceId?: unknown }>().catch(() => null);
+	const deviceId = typeof input?.deviceId === "string" ? input.deviceId : "";
+	if (!DEVICE_ID.test(deviceId)) return c.json({ error: "端末が分かりません" }, 400);
+	const userKey = `user:${u.id}`;
+	await c.env.DB.batch([
+		c.env.DB.prepare(
+			"UPDATE moments SET agrees = max(agrees - 1, 0) WHERE id IN (SELECT d.moment_id FROM likes d WHERE d.device_id = ?1 AND EXISTS (SELECT 1 FROM likes x WHERE x.device_id = ?2 AND x.moment_id = d.moment_id AND x.kind = d.kind))",
+		).bind(deviceId, userKey),
+		c.env.DB.prepare(
+			"DELETE FROM likes WHERE device_id = ?1 AND EXISTS (SELECT 1 FROM likes x WHERE x.device_id = ?2 AND x.moment_id = likes.moment_id AND x.kind = likes.kind)",
+		).bind(deviceId, userKey),
+		c.env.DB.prepare("UPDATE likes SET device_id = ?2 WHERE device_id = ?1").bind(deviceId, userKey),
+		c.env.DB.prepare("UPDATE moments SET user_id = ?1 WHERE author_key = ?2 AND user_id IS NULL").bind(u.id, await authorKeyOf(deviceId)),
+	]);
+	return c.json({ ok: true });
+});
+
+app.get("/api/me", async (c) => {
+	const deviceId = c.req.query("deviceId") ?? "";
+	if (!DEVICE_ID.test(deviceId)) return c.json({ error: "端末が分かりません" }, 400);
+	const u = await currentUser(c.env, c.req.raw.headers);
+	const keys = u ? [deviceId, `user:${u.id}`] : [deviceId];
+	const myKey = await authorKeyOf(deviceId);
+	const [reactedRows, mineRows] = await Promise.all([
+		db(c.env)
+			.select({ moment: publicMoment, song: songs, kind: likes.kind, at: likes.createdAt })
+			.from(likes)
+			.innerJoin(moments, eq(likes.momentId, moments.id))
+			.innerJoin(songs, eq(moments.songId, songs.id))
+			.where(and(inArray(likes.deviceId, keys), visible))
+			.orderBy(desc(likes.createdAt))
+			.limit(600),
+		db(c.env)
+			.select({ moment: publicMoment, song: songs })
+			.from(moments)
+			.innerJoin(songs, eq(moments.songId, songs.id))
+			.where(and(u ? or(eq(moments.authorKey, myKey), eq(moments.userId, u.id)) : eq(moments.authorKey, myKey), visible))
+			.orderBy(desc(moments.createdAt))
+			.limit(300),
+	]);
+	const reacted = new Map<number, { moment: (typeof reactedRows)[number]["moment"]; song: (typeof reactedRows)[number]["song"]; kinds: Reaction[]; at: Date }>();
+	for (const r of reactedRows) {
+		const e = reacted.get(r.moment.id) ?? { moment: r.moment, song: r.song, kinds: [], at: r.at };
+		if (!e.kinds.includes(r.kind)) e.kinds.push(r.kind);
+		reacted.set(r.moment.id, e);
+	}
+	return c.json({
+		user: u ? { name: u.name, email: u.email, image: u.image ?? null } : null,
+		reacted: [...reacted.values()].map((e) => ({ ...e.moment, song: e.song, kinds: e.kinds, at: e.at })),
+		mine: mineRows.map((r) => ({ ...r.moment, song: r.song })),
+	});
+});
+
+app.get("/api/ranking", async (c) => {
+	const periodParam = c.req.query("period");
+	const period: Period = periodParam === "month" || periodParam === "all" ? periodParam : "week";
+	const kindParam = c.req.query("kind");
+	if (kindParam !== undefined && kindParam !== "all" && !isKind(kindParam)) {
+		return c.json({ error: "種類が正しくありません" }, 400);
+	}
+	const kind = isKind(kindParam) ? kindParam : null;
+	const type = c.req.query("type") === "songs" ? "songs" : "moments";
+	const since = periodStart(period);
+	const kindFilter = kind ? eq(moments.kind, kind) : undefined;
+
+	if (type === "moments") {
+		const n = since ? sql<number>`count(${likes.id})` : moments.likes;
+		const base = db(c.env)
+			.select({ moment: publicMoment, song: songs, n })
+			.from(moments)
+			.innerJoin(songs, eq(moments.songId, songs.id));
+		const rows = since
+			? await base
+					.innerJoin(likes, eq(likes.momentId, moments.id))
+					.where(and(visible, kindFilter, sql`${likes.createdAt} >= ${Math.floor(since.getTime() / 1000)}`))
+					.groupBy(moments.id)
+					.orderBy(desc(n), desc(moments.createdAt))
+					.limit(RANKING_SIZE)
+			: await base
+					.where(and(visible, kindFilter))
+					.orderBy(desc(moments.likes), desc(moments.createdAt))
+					.limit(RANKING_SIZE);
+		return c.json({
+			period,
+			kind,
+			type,
+			since,
+			moments: await withReactions(
+				c.env,
+				rows.map((r) => ({ ...r.moment, song: r.song, periodLikes: Number(r.n) })),
+			),
+		});
+	}
+
+	const sinceSec = since ? Math.floor(since.getTime() / 1000) : 0;
+	const [posted, liked] = await Promise.all([
+		db(c.env)
+			.select({ songId: moments.songId, n: count() })
+			.from(moments)
+			.where(and(visible, kindFilter, sql`${moments.createdAt} >= ${sinceSec}`))
+			.groupBy(moments.songId),
+		db(c.env)
+			.select({ songId: moments.songId, n: count() })
+			.from(likes)
+			.innerJoin(moments, eq(likes.momentId, moments.id))
+			.where(and(visible, kindFilter, sql`${likes.createdAt} >= ${sinceSec}`))
+			.groupBy(moments.songId),
+	]);
+	const score = new Map<string, { posts: number; likes: number }>();
+	for (const r of posted) score.set(r.songId, { posts: r.n, likes: 0 });
+	for (const r of liked) score.set(r.songId, { posts: score.get(r.songId)?.posts ?? 0, likes: r.n });
+	const ranked = [...score.entries()]
+		.map(([songId, v]) => ({ songId, ...v, score: v.posts + v.likes }))
+		.sort((a, b) => b.score - a.score)
+		.slice(0, RANKING_SIZE);
+	if (ranked.length === 0) return c.json({ period, kind, type, since, songs: [] });
+
+	const ids = ranked.map((r) => r.songId);
+	const [songRows, momentRows] = await Promise.all([
+		db(c.env).select().from(songs).where(inArray(songs.id, ids)),
+		db(c.env)
+			.select(publicMoment)
+			.from(moments)
+			.where(and(visible, kindFilter, inArray(moments.songId, ids)))
+			.orderBy(desc(moments.likes), desc(moments.createdAt)),
+	]);
+	const songById = new Map(songRows.map((s) => [s.id, s]));
+	const topMoment = new Map<string, (typeof momentRows)[number]>();
+	for (const m of momentRows) if (!topMoment.has(m.songId)) topMoment.set(m.songId, m);
+
+	return c.json({
+		period,
+		kind,
+		type,
+		since,
+		songs: ranked.flatMap((r) => {
+			const song = songById.get(r.songId);
+			return song ? [{ song, posts: r.posts, likes: r.likes, score: r.score, sample: topMoment.get(r.songId) ?? null }] : [];
+		}),
+	});
+});
+
+app.get("/api/songs", async (c) => {
+	const kind = c.req.query("kind");
+	if (kind !== undefined && !isKind(kind)) return c.json({ error: "種類が正しくありません" }, 400);
+	const sort = c.req.query("sort") === "popular" ? "popular" : "new";
+	const rows = await db(c.env)
+		.select(publicMoment)
+		.from(moments)
+		.where(kind ? and(visible, eq(moments.kind, kind)) : visible)
+		.orderBy(desc(moments.createdAt))
+		.limit(INDEX_SCAN);
+
+	type Entry = {
+		songId: string;
+		total: number;
+		score: number;
+		lastAt: number;
+		kinds: Partial<Record<MomentKind, number>>;
+		top: (typeof rows)[number];
+		marks: { seconds: number; endSeconds: number; kind: MomentKind }[];
+	};
+	const bySong = new Map<string, Entry>();
+	for (const m of rows) {
+		const e = bySong.get(m.songId) ?? {
+			songId: m.songId,
+			total: 0,
+			score: 0,
+			lastAt: new Date(m.createdAt).getTime(),
+			kinds: {},
+			top: m,
+			marks: [],
+		};
+		e.total += 1;
+		e.score += 1 + m.likes;
+		e.kinds[m.kind] = (e.kinds[m.kind] ?? 0) + 1;
+		if (m.likes > e.top.likes) e.top = m;
+		e.marks.push({ seconds: m.seconds, endSeconds: m.endSeconds, kind: m.kind });
+		bySong.set(m.songId, e);
+	}
+	const entries = [...bySong.values()]
+		.sort((a, b) => (sort === "popular" ? b.score - a.score : b.lastAt - a.lastAt))
+		.slice(0, 50);
+	if (entries.length === 0) return c.json({ songs: [] });
+	const songRows = await db(c.env)
+		.select()
+		.from(songs)
+		.where(inArray(songs.id, entries.map((e) => e.songId)));
+	const songById = new Map(songRows.map((s) => [s.id, s]));
+	return c.json({
+		songs: entries.flatMap((e) => {
+			const song = songById.get(e.songId);
+			return song ? [{ song, total: e.total, score: e.score, kinds: e.kinds, top: e.top, marks: e.marks }] : [];
+		}),
+	});
+});
+
+app.post("/api/moments/:id/report", async (c) => {
+	const id = c.req.param("id");
+	if (!MOMENT_ID.test(id)) return c.json({ error: "見つかりません" }, 404);
+	const input = await c.req.json<{ reason?: unknown }>().catch(() => null);
+	const reason = REPORT_REASONS.find((r) => r === input?.reason);
+	if (!reason) return c.json({ error: "理由を選んでください" }, 400);
+	const [target] = await db(c.env).select({ id: moments.id }).from(moments).where(eq(moments.id, Number(id))).limit(1);
+	if (!target) return c.json({ error: "見つかりません" }, 404);
+	await db(c.env).insert(reports).values({ momentId: target.id, reason });
+	const [{ n }] = await db(c.env).select({ n: count() }).from(reports).where(eq(reports.momentId, target.id));
+	if (n >= AUTO_HIDE_REPORTS) await db(c.env).update(moments).set({ hidden: true }).where(eq(moments.id, target.id));
+	return c.json({ ok: true });
+});
+
+app.post("/api/contact", async (c) => {
+	const { success } = await c.env.POST_LIMIT.limit({ key: clientKey((n) => c.req.header(n)) });
+	if (!success) return c.json(TOO_MANY, 429);
+	const input = await c.req.json<{ body?: unknown; replyTo?: unknown }>().catch(() => null);
+	const body = typeof input?.body === "string" ? input.body.trim() : "";
+	const replyTo = typeof input?.replyTo === "string" ? input.replyTo.trim() : "";
+	if (body.length === 0 || body.length > CONTACT_MAX) {
+		return c.json({ error: `内容は1〜${CONTACT_MAX}文字で書いてください` }, 400);
+	}
+	if (replyTo.length > REPLY_MAX) return c.json({ error: `連絡先は${REPLY_MAX}文字までです` }, 400);
+	await db(c.env).insert(contacts).values({ body, replyTo });
+	return c.json({ ok: true }, 201);
+});
+
+app.use("/api/admin/*", async (c, next) => {
+	const token = c.env.ADMIN_TOKEN;
+	const given = c.req.header("Authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+	if (!token || given !== token) return c.json({ error: "管理用の鍵が違います" }, 401);
+	await next();
+});
+
+app.get("/api/admin/reports", async (c) => {
+	const counted = await db(c.env)
+		.select({ momentId: reports.momentId, n: count(), lastAt: max(reports.createdAt) })
+		.from(reports)
+		.groupBy(reports.momentId)
+		.orderBy(desc(max(reports.createdAt)))
+		.limit(200);
+	if (counted.length === 0) return c.json({ items: [] });
+	const ids = counted.map((r) => r.momentId);
+	const [momentRows, reasonRows] = await Promise.all([
+		db(c.env)
+			.select({ moment: { ...publicMoment, hidden: moments.hidden }, song: songs })
+			.from(moments)
+			.innerJoin(songs, eq(moments.songId, songs.id))
+			.where(inArray(moments.id, ids)),
+		db(c.env).select({ momentId: reports.momentId, reason: reports.reason }).from(reports).where(inArray(reports.momentId, ids)),
+	]);
+	const byId = new Map(momentRows.map((r) => [r.moment.id, r]));
+	const reasons = new Map<number, Record<string, number>>();
+	for (const r of reasonRows) {
+		const m = reasons.get(r.momentId) ?? {};
+		m[r.reason] = (m[r.reason] ?? 0) + 1;
+		reasons.set(r.momentId, m);
+	}
+	return c.json({
+		items: counted.flatMap((r) => {
+			const row = byId.get(r.momentId);
+			return row ? [{ ...row.moment, song: row.song, reports: r.n, lastReportAt: r.lastAt, reasons: reasons.get(r.momentId) ?? {} }] : [];
+		}),
+	});
+});
+
+app.post("/api/admin/moments/:id", async (c) => {
+	const id = c.req.param("id");
+	if (!MOMENT_ID.test(id)) return c.json({ error: "見つかりません" }, 404);
+	const input = await c.req.json<{ hidden?: unknown }>().catch(() => null);
+	if (typeof input?.hidden !== "boolean") return c.json({ error: "hidden を指定してください" }, 400);
+	const [row] = await db(c.env)
+		.update(moments)
+		.set({ hidden: input.hidden })
+		.where(eq(moments.id, Number(id)))
+		.returning({ id: moments.id, hidden: moments.hidden });
+	if (!row) return c.json({ error: "見つかりません" }, 404);
+	return c.json(row);
+});
+
+app.get("/api/admin/contacts", async (c) => {
+	const rows = await db(c.env).select().from(contacts).orderBy(desc(contacts.createdAt), desc(contacts.id)).limit(200);
+	return c.json({ items: rows });
+});
+
+app.post("/api/admin/contacts/:id", async (c) => {
+	const id = c.req.param("id");
+	if (!MOMENT_ID.test(id)) return c.json({ error: "見つかりません" }, 404);
+	const input = await c.req.json<{ done?: unknown }>().catch(() => null);
+	if (typeof input?.done !== "boolean") return c.json({ error: "done を指定してください" }, 400);
+	const [row] = await db(c.env)
+		.update(contacts)
+		.set({ done: input.done })
+		.where(eq(contacts.id, Number(id)))
+		.returning({ id: contacts.id, done: contacts.done });
+	if (!row) return c.json({ error: "見つかりません" }, 404);
+	return c.json(row);
+});
+
+export default app;

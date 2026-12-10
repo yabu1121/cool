@@ -1,0 +1,163 @@
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import { api, clock, KINDS, kindOf, songLength, type Kind, type Period, type Song } from "../api";
+import Dial from "../ui/Dial";
+import { blockedAuthors, visibleTo } from "../ui/store";
+
+const PERIODS: { id: Period; label: string }[] = [
+	{ id: "week", label: "今週" },
+	{ id: "month", label: "今月" },
+	{ id: "all", label: "全期間" },
+];
+
+const isKind = (v: string | null): v is Kind => KINDS.some((k) => k.id === v);
+
+type Row = { key: string; to: string; song: Song; start: number; end: number; sub: string; score: number; scoreLabel: string };
+
+const RankingPage = () => {
+	const [params, setParams] = useSearchParams();
+	const periodParam = params.get("period");
+	const period: Period = periodParam === "month" || periodParam === "all" ? periodParam : "week";
+	const kindParam = params.get("kind");
+	const kind: Kind | "all" = isKind(kindParam) ? kindParam : "all";
+	const type = params.get("type") === "songs" ? "songs" : "moments";
+	const key = `${type}:${period}:${kind}`;
+	const blocked = blockedAuthors.use();
+	const [loaded, setLoaded] = useState<{ key: string; rows: Row[] | null; error: string | null }>({ key: "", rows: null, error: null });
+
+	useEffect(() => {
+		let on = true;
+		const req: Promise<Row[]> =
+			type === "moments"
+				? api.rankMoments(period, kind).then((r) =>
+						visibleTo(r.moments, blocked).map((m) => ({
+							key: String(m.id),
+							to: `/c/${m.id}`,
+							song: m.song,
+							start: m.seconds,
+							end: m.endSeconds,
+							sub: `${kindOf(m.kind).label} ${clock(m.seconds)}`,
+							score: period === "all" ? m.likes : m.periodLikes,
+							scoreLabel: "リアクション",
+						})),
+					)
+				: api.rankSongs(period, kind).then((r) =>
+						r.songs.map((s) => ({
+							key: s.song.id,
+							to: `/songs/${s.song.id}`,
+							song: s.song,
+							start: s.sample?.seconds ?? -1,
+							end: s.sample?.endSeconds ?? -1,
+							sub: `切り抜き ${s.posts}`,
+							score: s.score,
+							scoreLabel: "切り抜き＋リアクション",
+						})),
+					);
+		req
+			.then((rows) => on && setLoaded({ key, rows, error: null }))
+			.catch((e: Error) => on && setLoaded({ key, rows: null, error: e.message }));
+		return () => {
+			on = false;
+		};
+	}, [key, type, period, kind, blocked]);
+
+	const rows = loaded.key === key ? loaded.rows : null;
+	const periodLabel = PERIODS.find((p) => p.id === period)?.label ?? "";
+
+	const setParam = (name: string, value: string | null) => {
+		const next = new URLSearchParams(params);
+		if (value === null) next.delete(name);
+		else next.set(name, value);
+		setParams(next, { replace: true });
+	};
+
+	const podium = rows?.slice(0, 3) ?? [];
+	const rest = rows?.slice(3) ?? [];
+
+	return (
+		<div className="wrap stack">
+			<div className="page-head" style={{ flexWrap: "wrap" }}>
+				<div>
+					<h1 className="page-title">{periodLabel}のランキング</h1>
+					<div className="sub small">{type === "moments" ? "リアクションが多い切り抜き" : "切り抜きが多い曲"}</div>
+				</div>
+			</div>
+
+			<div className="row" style={{ flexWrap: "wrap" }}>
+				<div className="seg">
+					{PERIODS.map((p) => (
+						<button key={p.id} type="button" aria-pressed={period === p.id} onClick={() => setParam("period", p.id === "week" ? null : p.id)}>
+							{p.label}
+						</button>
+					))}
+				</div>
+				<div className="seg">
+					<button type="button" aria-pressed={type === "moments"} onClick={() => setParam("type", null)}>
+						切り抜き
+					</button>
+					<button type="button" aria-pressed={type === "songs"} onClick={() => setParam("type", "songs")}>
+						曲
+					</button>
+				</div>
+				<select className="select" aria-label="種類" value={kind} onChange={(e) => setParam("kind", e.target.value === "all" ? null : e.target.value)}>
+					<option value="all">すべての種類</option>
+					{KINDS.map((k) => (
+						<option key={k.id} value={k.id}>
+							{k.label}
+						</option>
+					))}
+				</select>
+			</div>
+
+			{loaded.error && loaded.key === key && <p className="error">{loaded.error}</p>}
+			{!rows && <p className="muted">読み込み中…</p>}
+			{rows && rows.length === 0 && <p className="muted">{periodLabel}はまだありません。</p>}
+
+			<div className="rank-grid">
+				{podium.length > 0 && (
+					<section className="podium" aria-label="上位3つ">
+						{podium.map((r, i) => (
+							<Link key={r.key} to={r.to} className={`podium-item p${i + 1} boom`} style={{ animationDelay: `${[0.1, 0, 0.2][i]}s` }}>
+								<span className="podium-rank num">{i + 1}位</span>
+								<Dial size={[200, 130, 116][i]} len={songLength(r.song)} start={r.start} end={r.end} art={r.song.artworkUrl} playing={i === 0} />
+								<span className="title ellipsis" style={{ maxWidth: 200 }}>
+									{r.song.title}
+								</span>
+								<span className="sub small">{r.sub}</span>
+								<span className="score num" title={r.scoreLabel}>
+									+{r.score}
+								</span>
+							</Link>
+						))}
+					</section>
+				)}
+
+				{rest.length > 0 && (
+					<section className="card" style={{ padding: "6px 20px" }}>
+						<ol className="list boom-list">
+							{rest.map((r, i) => (
+								<li key={r.key}>
+									<Link to={r.to} className="moment-row" style={{ color: "var(--ink)" }}>
+										<span className="num sub" style={{ width: 26, textAlign: "center", fontSize: 18 }}>
+											{i + 4}
+										</span>
+										<Dial size={48} len={songLength(r.song)} start={r.start} end={r.end} art={r.song.artworkUrl} playing={false} />
+										<span style={{ flex: 1, minWidth: 0 }}>
+											<span className="title ellipsis">{r.song.title}</span>
+											<span className="sub small ellipsis" style={{ display: "block" }}>
+												{r.song.artistName}・{r.sub}
+											</span>
+										</span>
+										<span className="num">+{r.score}</span>
+									</Link>
+								</li>
+							))}
+						</ol>
+					</section>
+				)}
+			</div>
+		</div>
+	);
+};
+
+export default RankingPage;

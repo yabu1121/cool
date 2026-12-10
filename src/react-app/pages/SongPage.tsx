@@ -1,0 +1,530 @@
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
+import { api, clipUrl, clock, KINDS, kindOf, parseClock, songLength, timeAgo, type Kind, type Moment, type SongDetail } from "../api";
+import YouTubePlayer, { type PlayerHandle, type Range } from "../YouTubePlayer";
+import Dial from "../ui/Dial";
+import { Back, Pause, Play } from "../ui/Icons";
+import MomentMenu from "../ui/MomentMenu";
+import ReactionBar from "../ui/ReactionBar";
+import LoginNudge from "../ui/LoginNudge";
+import Scrubber from "../ui/Scrubber";
+import { blockedAuthors, visibleTo } from "../ui/store";
+import { tokens } from "../ui/tokens";
+
+const REACTION_LEAD = 1;
+const TAP_LENGTH = 10;
+const MIN_TAP_GAP = 2;
+const RANGE_MAX = 60;
+
+const clampRange = (start: number, end: number, duration: number): Range => {
+	const s = Math.max(0, Math.min(Math.floor(start), duration - 1));
+	const e = Math.max(s + 1, Math.min(Math.ceil(end), duration, s + RANGE_MAX));
+	return { start: s, end: e };
+};
+
+const YoutubeForm = ({ songId, broken, onSet }: { songId: string; broken: boolean; onSet: (youtubeId: string) => void }) => {
+	const [url, setUrl] = useState("");
+	const [error, setError] = useState<string | null>(null);
+	const [sending, setSending] = useState(false);
+
+	const submit = async (e: FormEvent) => {
+		e.preventDefault();
+		setSending(true);
+		setError(null);
+		try {
+			const { youtubeId, kept } = await api.setYoutube(songId, url);
+			if (kept) {
+				setError("この曲はもう別の動画で切り抜かれているので、動画は変えられません");
+				return;
+			}
+			onSet(youtubeId);
+		} catch (err) {
+			setError((err as Error).message);
+		} finally {
+			setSending(false);
+		}
+	};
+
+	return (
+		<form className="card stack" onSubmit={submit}>
+			<p className="muted" style={{ margin: 0 }}>
+				{broken ? "この動画はここでは再生できません。別の公式動画のリンクを貼ってください。" : "この曲の動画がまだありません。公式の YouTube リンクを貼ってください。"}
+			</p>
+			<input className="input" type="url" placeholder="https://youtu.be/..." value={url} onChange={(e) => setUrl(e.target.value)} required />
+			{error && <p className="error">{error}</p>}
+			<button type="submit" className="btn dark" disabled={sending} style={{ alignSelf: "flex-start" }}>
+				{sending ? "登録中…" : "この動画で聴く"}
+			</button>
+		</form>
+	);
+};
+
+type Posted = { moment: Moment; token: string };
+
+const SongPage = () => {
+	const { id = "" } = useParams();
+	const [params, setParams] = useSearchParams();
+	const sharedStart = Number(params.get("t"));
+	const sharedEnd = Number(params.get("e"));
+	const startAt = Number.isFinite(sharedStart) && sharedStart > 0 ? Math.floor(sharedStart) : undefined;
+
+	const [loaded, setLoaded] = useState<{ id: string; detail: SongDetail | null; error: string | null }>({ id: "", detail: null, error: null });
+	const player = useRef<PlayerHandle>(null);
+	const [now, setNow] = useState(startAt ?? 0);
+	const [playing, setPlaying] = useState(false);
+	const [muted, setMuted] = useState(false);
+	const [broken, setBroken] = useState(false);
+	const [holdFrom, setHoldFrom] = useState<number | null>(null);
+	const [draft, setDraft] = useState<Range | null>(null);
+	const [loop, setLoop] = useState<Range | null>(() =>
+		startAt !== undefined && Number.isFinite(sharedEnd) && sharedEnd > startAt ? { start: startAt, end: Math.ceil(sharedEnd) } : null,
+	);
+	const [posting, setPosting] = useState(false);
+	const [formError, setFormError] = useState<string | null>(null);
+	const [posted, setPosted] = useState<Posted | null>(null);
+	const [note, setNote] = useState("");
+	const [typed, setTyped] = useState("");
+	const [filter, setFilter] = useState<Kind | "all">("all");
+	const myTokens = tokens.use();
+	const blocked = blockedAuthors.use();
+	const tapRef = useRef<() => void>(() => undefined);
+
+	useEffect(() => {
+		let on = true;
+		api
+			.song(id)
+			.then((detail) => on && setLoaded({ id, detail, error: null }))
+			.catch((e: Error) => on && setLoaded({ id, detail: null, error: e.message }));
+		return () => {
+			on = false;
+		};
+	}, [id]);
+
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			const t = e.target as HTMLElement | null;
+			if (e.code !== "Space" || !t || ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(t.tagName)) return;
+			e.preventDefault();
+			tapRef.current();
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, []);
+
+	const detail = loaded.id === id ? loaded.detail : null;
+	const error = loaded.id === id ? loaded.error : null;
+	const sorted = useMemo(() => visibleTo([...(detail?.moments ?? [])], blocked).sort((a, b) => a.seconds - b.seconds), [detail, blocked]);
+	const shown = useMemo(() => (filter === "all" ? sorted : sorted.filter((m) => m.kind === filter)), [sorted, filter]);
+
+	if (error) return <p className="error wrap">{error}</p>;
+	if (!detail) return <p className="muted wrap">読み込み中…</p>;
+
+	const { song } = detail;
+	const duration = songLength(song);
+	const update = (next: SongDetail) => setLoaded({ id, detail: next, error: null });
+	const currentTime = () => player.current?.currentTime() ?? now;
+
+	const listen = (range: Range) => {
+		setLoop(range);
+		player.current?.playFrom(range.start);
+	};
+
+	const pickRange = (range: Range) => {
+		setDraft(range);
+		setPosted(null);
+		setFormError(null);
+		listen(range);
+	};
+
+	const finishMark = (from: number, until: number) => {
+		setHoldFrom(null);
+		const start = from - REACTION_LEAD;
+		const end = until - from < MIN_TAP_GAP ? start + TAP_LENGTH : until;
+		pickRange(clampRange(start, end, duration));
+	};
+
+	const tapMark = () => {
+		if (!song.youtubeId || draft || posted) return;
+		if (holdFrom === null) {
+			setLoop(null);
+			setHoldFrom(currentTime());
+			return;
+		}
+		finishMark(holdFrom, currentTime());
+	};
+	tapRef.current = tapMark;
+
+	const nudge = (edge: "start" | "end", delta: number) => {
+		if (!draft) return;
+		const next =
+			edge === "start"
+				? clampRange(Math.min(draft.start + delta, draft.end - 1), draft.end, duration)
+				: clampRange(draft.start, Math.max(draft.end + delta, draft.start + 1), duration);
+		setDraft(next);
+		setLoop(next);
+		if (edge === "start") player.current?.playFrom(next.start);
+	};
+
+	const post = async (kind: Kind) => {
+		if (!draft || posting) return;
+		setPosting(true);
+		setFormError(null);
+		try {
+			const { moment, editToken } = await api.mark(song.id, { seconds: draft.start, endSeconds: draft.end, kind });
+			tokens.set(moment.id, editToken);
+			update({ ...detail, moments: [moment, ...detail.moments] });
+			setPosted({ moment, token: editToken });
+			setDraft(null);
+			setNote("");
+		} catch (err) {
+			setFormError((err as Error).message);
+		} finally {
+			setPosting(false);
+		}
+	};
+
+	const saveNote = async (e: FormEvent) => {
+		e.preventDefault();
+		if (!posted) return;
+		try {
+			const { moment } = await api.edit(posted.moment.id, posted.token, note);
+			update({ ...detail, moments: detail.moments.map((x) => (x.id === moment.id ? { ...x, ...moment } : x)) });
+			setPosted({ ...posted, moment: { ...posted.moment, body: moment.body } });
+			setNote("");
+		} catch (err) {
+			setFormError((err as Error).message);
+		}
+	};
+
+	const share = async (m: Moment) => {
+		const url = clipUrl(m.id);
+		const text = `${song.title} / ${song.artistName} の ${clock(m.seconds)}`;
+		if (navigator.share) {
+			await navigator.share({ title: "cool", text, url }).catch(() => undefined);
+			return;
+		}
+		await navigator.clipboard.writeText(`${text}\n${url}`);
+		setFormError("リンクをコピーしました");
+	};
+
+	const markTyped = (e: FormEvent) => {
+		e.preventDefault();
+		const at = parseClock(typed);
+		if (at === null || at >= duration) {
+			setFormError("2:14 のように打ってください");
+			return;
+		}
+		setTyped("");
+		pickRange(clampRange(at, at + TAP_LENGTH, duration));
+	};
+
+	const stopLoop = () => {
+		setLoop(null);
+		if (params.has("e")) {
+			params.delete("e");
+			setParams(params, { replace: true });
+		}
+	};
+
+	const step = posted ? 4 : draft ? 3 : holdFrom !== null ? 2 : 1;
+	const clip = draft ?? (posted ? { start: posted.moment.seconds, end: posted.moment.endSeconds } : loop);
+	const timeLabel = clip
+		? `${clock(clip.start)} – ${clock(clip.end)}`
+		: holdFrom !== null
+			? `${clock(Math.max(0, holdFrom - REACTION_LEAD))} → ${clock(now)}`
+			: `${clock(now)} / ${clock(duration)}`;
+
+	const hint =
+		step === 1
+			? playing
+				? "いいところが来たら「ここから」を押す"
+				: "レコードかバーを押すと、その位置から流れます"
+			: step === 2
+				? "終わったら「ここまで」を押す"
+				: step === 3
+					? "レコードのつまみかバーで調整して、種類を選ぶ"
+					: "送るか、もう1つ切り抜く";
+
+	const seek = (sec: number) => {
+		setNow(sec);
+		player.current?.playFrom(sec);
+	};
+
+	const removeMoment = async (m: Moment) => {
+		await api.remove(m.id, myTokens[m.id]);
+		tokens.remove(m.id);
+		if (posted?.moment.id === m.id) setPosted(null);
+		update({ ...detail, moments: detail.moments.filter((x) => x.id !== m.id) });
+	};
+
+	return (
+		<div className="wrap song-page">
+			<div className="page-head">
+				<Link to="/" className="icon-btn" aria-label="戻る">
+					<Back />
+				</Link>
+				{song.storeUrl && (
+					<a className="btn white small" href={song.storeUrl} target="_blank" rel="noopener noreferrer">
+						Apple Music で聴く
+					</a>
+				)}
+			</div>
+
+			<div className="song-grid">
+				<div className="stack">
+					{song.youtubeId && !broken ? (
+						<div className="card boom" style={{ padding: 8 }}>
+							<div className="video">
+								<YouTubePlayer
+									ref={player}
+									videoId={song.youtubeId}
+									startAt={loop?.start ?? startAt}
+									loop={loop}
+									onTick={(t, p) => {
+										setNow(t);
+										setPlaying(p);
+										if (holdFrom !== null && t - holdFrom >= RANGE_MAX - REACTION_LEAD) finishMark(holdFrom, t);
+									}}
+									onMuted={setMuted}
+									onUnplayable={() => setBroken(true)}
+								/>
+								{muted && (
+									<button type="button" className="btn white unmute" onClick={() => player.current?.unmute()}>
+										タップで音を出す
+									</button>
+								)}
+							</div>
+						</div>
+					) : (
+						<YoutubeForm
+							songId={song.id}
+							broken={broken}
+							onSet={(youtubeId) => {
+								setBroken(false);
+								update({ ...detail, song: { ...song, youtubeId } });
+							}}
+						/>
+					)}
+
+					{loop && !draft && !posted && (
+						<div className="card row" style={{ padding: "12px 18px", justifyContent: "space-between" }}>
+							<span className="num">
+								{clock(loop.start)}–{clock(loop.end)} をくり返し中
+							</span>
+							<button type="button" className="btn small" onClick={stopLoop}>
+								続きも聴く
+							</button>
+						</div>
+					)}
+
+					{song.youtubeId && !broken && (
+						<section className="card trim boom" style={{ animationDelay: "0.1s" }}>
+							<div className="row" style={{ justifyContent: "space-between" }}>
+								<ol className="steps" aria-label="手順">
+									{["ここから", "ここまで", "種類"].map((label, i) => {
+										const n = i + 1;
+										return (
+											<li key={n} aria-current={Math.min(step, 3) === n ? "step" : undefined} className={step === 4 || n < step ? "done" : n === step ? "now" : ""}>
+												<span className="num">{n}</span>
+												{label}
+											</li>
+										);
+									})}
+								</ol>
+							</div>
+
+							<div className="trim-dial">
+								<Dial
+									size={230}
+									len={duration}
+									start={clip?.start ?? -1}
+									end={clip?.end ?? -1}
+									others={sorted.map((m) => [m.seconds, m.endSeconds] as [number, number])}
+									art={song.artworkUrl}
+									now={clip ? -1 : now}
+									playing={playing}
+									onSeek={seek}
+									onRange={(r) => {
+										setDraft(r);
+										setLoop(r);
+									}}
+									editable={!!draft}
+								/>
+							</div>
+							<p className="hint" aria-live="polite">
+								{hint}
+							</p>
+							<div className="row" style={{ justifyContent: "center", gap: 14 }}>
+								<button type="button" className="icon-btn play-btn" aria-label={playing ? "一時停止" : "再生"} onClick={() => player.current?.toggle()}>
+									{playing ? <Pause /> : <Play size={16} />}
+								</button>
+								<div className="time-under" aria-live="polite">
+									{timeLabel}
+								</div>
+							</div>
+							<Scrubber
+								duration={duration}
+								now={now}
+								marks={sorted.map((m) => [m.seconds, m.endSeconds] as [number, number])}
+								range={holdFrom !== null ? { start: Math.max(0, holdFrom - REACTION_LEAD), end: Math.max(holdFrom, now) } : clip}
+								editable={!!draft}
+								onSeek={seek}
+								onRange={(r) => {
+									setDraft(r);
+									setLoop(r);
+								}}
+							/>
+
+							{step <= 2 && (
+								<>
+									<button type="button" className={`btn block tap ${step === 2 ? "yellow" : "dark"} ${playing || holdFrom !== null ? "pulse" : ""}`} disabled={!playing && holdFrom === null} onClick={tapMark}>
+										{step === 2 ? "ここまで" : playing ? "ここから" : "再生するとタップできます"}
+									</button>
+									<form className="row typed" onSubmit={markTyped}>
+										<span className="muted">時間で選ぶ</span>
+										<input className="input" inputMode="numeric" placeholder="2:14" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="時間" />
+										<button type="submit" className="btn small">
+											決める
+										</button>
+										<span className="sub small desk-only">スペースキーでもタップできます</span>
+									</form>
+								</>
+							)}
+
+							{draft && (
+								<div className="stack">
+									<div className="row nudges">
+										<button type="button" className="btn small" onClick={() => nudge("start", -1)}>
+											始 −1秒
+										</button>
+										<button type="button" className="btn small" onClick={() => nudge("start", 1)}>
+											始 +1秒
+										</button>
+										<button type="button" className="btn small" onClick={() => nudge("end", -1)}>
+											終 −1秒
+										</button>
+										<button type="button" className="btn small" onClick={() => nudge("end", 1)}>
+											終 +1秒
+										</button>
+									</div>
+									<p className="section-title" style={{ margin: 0, textAlign: "center" }}>
+										種類を選ぶと投稿されます
+									</p>
+									<div className="kinds">
+										{KINDS.map((k) => (
+											<button key={k.id} type="button" className="btn" style={{ background: "var(--pale)" }} disabled={posting} onClick={() => post(k.id)}>
+												{k.label}
+											</button>
+										))}
+									</div>
+									<button
+										type="button"
+										className="text-btn"
+										style={{ alignSelf: "center" }}
+										onClick={() => {
+											setDraft(null);
+											setLoop(null);
+										}}
+									>
+										やめる
+									</button>
+								</div>
+							)}
+
+							{posted && (
+								<form className="stack" onSubmit={saveNote}>
+									<p className="section-title" style={{ margin: 0 }}>
+										{kindOf(posted.moment.kind).label}{" "}<span className="num">{clock(posted.moment.seconds)}–{clock(posted.moment.endSeconds)}</span>
+									</p>
+									{posted.moment.body ? (
+										<p style={{ margin: 0, fontWeight: 700 }}>{posted.moment.body}</p>
+									) : (
+										<div className="row">
+											<input className="input" maxLength={200} placeholder="一言（なくてもいい）" value={note} onChange={(e) => setNote(e.target.value)} />
+											<button type="submit" className="btn small" disabled={note.trim().length === 0}>
+												足す
+											</button>
+										</div>
+									)}
+									<button type="button" className="btn dark block pulse" onClick={() => share(posted.moment)}>
+										この切り抜きを送る
+									</button>
+									<LoginNudge />
+									<div className="row" style={{ justifyContent: "space-between" }}>
+										<button type="button" className="text-btn" style={{ color: "var(--sky-deep)" }} onClick={() => setPosted(null)}>
+											この曲でもう1つ切り抜く
+										</button>
+										<Link to="/post" className="text-btn" style={{ color: "var(--sky-deep)" }}>
+											ほかの曲を切り抜く
+										</Link>
+									</div>
+								</form>
+							)}
+							{formError && <p className="error">{formError}</p>}
+						</section>
+					)}
+				</div>
+
+				<div className="stack">
+					<section className="card row boom" style={{ gap: 14 }}>
+						{song.artworkUrl && <img className="art" src={song.artworkUrl} alt={`${song.title} のジャケット`} width={68} height={68} />}
+						<div style={{ minWidth: 0 }}>
+							<h1 className="page-title" style={{ fontSize: 22, letterSpacing: "0.04em" }}>
+								{song.title}
+							</h1>
+							<div className="sub">{song.artistName}</div>
+						</div>
+					</section>
+
+					<section className="card boom" style={{ animationDelay: "0.1s" }}>
+						<div className="row" style={{ justifyContent: "space-between" }}>
+							<h2 className="section-title">この曲の切り抜き {sorted.length}</h2>
+							<select className="select" aria-label="種類で絞る" value={filter} onChange={(e) => setFilter(e.target.value as Kind | "all")}>
+								<option value="all">すべて</option>
+								{KINDS.map((k) => (
+									<option key={k.id} value={k.id}>
+										{k.label}
+									</option>
+								))}
+							</select>
+						</div>
+						{shown.length === 0 && <p className="muted">まだ切り抜かれていません。</p>}
+						<ul className="list boom-list" style={{ marginTop: 8 }}>
+							{shown.map((m) => {
+								const mine = myTokens[m.id] !== undefined || (detail.ownIds ?? []).includes(m.id);
+								return (
+									<li key={m.id} className="stack" style={{ gap: 10, padding: "14px 0" }}>
+										<div className="row" style={{ gap: 12, alignItems: "flex-start" }}>
+											<button type="button" aria-label={`${clock(m.seconds)}から再生`} style={{ border: 0, padding: 0, background: "none" }} onClick={() => listen({ start: m.seconds, end: m.endSeconds })}>
+												<Dial size={56} len={duration} start={m.seconds} end={m.endSeconds} art={song.artworkUrl} playing={false} />
+											</button>
+											<div style={{ flex: 1, minWidth: 0 }}>
+												<div className="row" style={{ gap: 8 }}>
+													<span className="num">
+														{clock(m.seconds)}–{clock(m.endSeconds)}
+													</span>
+													<span className="chip" style={{ padding: "1px 10px", fontSize: 12 }}>
+														{kindOf(m.kind).label}
+													</span>
+												</div>
+												{m.body && <div style={{ fontWeight: 700, lineHeight: 1.6 }}>{m.body}</div>}
+												<div className="meta">
+													<span>{timeAgo(m.createdAt)}</span>
+													{mine && <span>自分の切り抜き</span>}
+												</div>
+											</div>
+											<MomentMenu moment={m} song={song} mine={mine} onDelete={mine ? () => removeMoment(m) : undefined} />
+										</div>
+										<ReactionBar momentId={m.id} counts={m.reactions} disabled={mine} />
+									</li>
+								);
+							})}
+						</ul>
+					</section>
+				</div>
+			</div>
+		</div>
+	);
+};
+
+export default SongPage;

@@ -1,0 +1,98 @@
+import { sql } from "drizzle-orm";
+import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+
+export const MOMENT_KINDS = ["guitar", "bass", "drums", "lyrics", "vocal", "intro", "riff"] as const;
+export type MomentKind = (typeof MOMENT_KINDS)[number];
+
+export const REACTIONS = ["cool", "shimiru", "agaru", "toriha"] as const;
+export type Reaction = (typeof REACTIONS)[number];
+
+export const songs = sqliteTable("songs", {
+	id: text("id").primaryKey(),
+	title: text("title").notNull(),
+	artistId: text("artist_id").notNull(),
+	artistName: text("artist_name").notNull(),
+	albumName: text("album_name"),
+	artworkUrl: text("artwork_url"),
+	storeUrl: text("store_url"),
+	durationMs: integer("duration_ms"),
+	youtubeId: text("youtube_id"),
+	createdAt: integer("created_at", { mode: "timestamp" })
+		.notNull()
+		.default(sql`(unixepoch())`),
+});
+
+export const moments = sqliteTable(
+	"moments",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		songId: text("song_id")
+			.notNull()
+			.references(() => songs.id),
+		seconds: integer("seconds").notNull(),
+		endSeconds: integer("end_seconds").notNull(),
+		kind: text("kind", { enum: MOMENT_KINDS }).notNull(),
+		body: text("body").notNull().default(""),
+		authorName: text("author_name").notNull(),
+		likes: integer("agrees").notNull().default(0),
+		editToken: text("edit_token").notNull(),
+		authorKey: text("author_key"),
+		userId: text("user_id"),
+		hidden: integer("hidden", { mode: "boolean" }).notNull().default(false),
+		createdAt: integer("created_at", { mode: "timestamp" })
+			.notNull()
+			.default(sql`(unixepoch())`),
+	},
+	(t) => [
+		index("moments_song_seconds_idx").on(t.songId, t.seconds),
+		index("moments_kind_idx").on(t.kind, t.songId),
+		index("moments_created_idx").on(t.createdAt),
+	],
+);
+
+export const reports = sqliteTable(
+	"reports",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		momentId: integer("moment_id")
+			.notNull()
+			.references(() => moments.id),
+		reason: text("reason").notNull(),
+		createdAt: integer("created_at", { mode: "timestamp" })
+			.notNull()
+			.default(sql`(unixepoch())`),
+	},
+	(t) => [index("reports_moment_idx").on(t.momentId)],
+);
+
+export const likes = sqliteTable(
+	"likes",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		momentId: integer("moment_id")
+			.notNull()
+			.references(() => moments.id),
+		deviceId: text("device_id").notNull(),
+		kind: text("kind", { enum: REACTIONS }).notNull().default("cool"),
+		createdAt: integer("created_at", { mode: "timestamp" })
+			.notNull()
+			.default(sql`(unixepoch())`),
+	},
+	(t) => [
+		uniqueIndex("likes_moment_device_kind_idx").on(t.momentId, t.deviceId, t.kind),
+		index("likes_created_idx").on(t.createdAt),
+		index("likes_device_idx").on(t.deviceId, t.createdAt),
+	],
+);
+
+export const contacts = sqliteTable("contacts", {
+	id: integer("id").primaryKey({ autoIncrement: true }),
+	body: text("body").notNull(),
+	replyTo: text("reply_to").notNull().default(""),
+	done: integer("done", { mode: "boolean" }).notNull().default(false),
+	createdAt: integer("created_at", { mode: "timestamp" })
+		.notNull()
+		.default(sql`(unixepoch())`),
+});
+
+export * from "./auth-schema";
