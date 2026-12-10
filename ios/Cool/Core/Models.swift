@@ -123,23 +123,7 @@ struct Video: Codable, Identifiable, Hashable {
     let kind: String
     var id: String { youtubeId }
 
-    var label: String {
-        switch kind {
-        case "official": "本家"
-        case "live": "ライブ"
-        case "cover": "カバー"
-        default: "その他"
-        }
-    }
-
     var order: Int { ["official": 0, "live": 1, "cover": 2][kind] ?? 3 }
-
-    var viewsText: String? {
-        guard let views else { return nil }
-        if views >= 100_000_000 { return String(format: "%.1f億回", Double(views) / 100_000_000).replacingOccurrences(of: ".0億", with: "億") }
-        if views >= 10_000 { return "\(views / 10_000)万回" }
-        return "\(views)回"
-    }
 
     var thumbnail: URL? { URL(string: "https://i.ytimg.com/vi/\(youtubeId)/mqdefault.jpg") }
 }
