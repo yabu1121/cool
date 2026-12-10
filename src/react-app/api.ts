@@ -240,3 +240,5 @@ export const songLength = (song: Song) => (song.durationMs ? Math.ceil(song.dura
 
 export const momentPath = (songId: string, start: number, end?: number) =>
 	`/songs/${songId}?t=${start}${end !== undefined ? `&e=${end}` : ""}`;
+
+export const SHARE_TAGS = "#カッケー区間 #cool切り抜き";

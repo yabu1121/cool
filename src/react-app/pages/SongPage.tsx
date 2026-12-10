@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { api, clipUrl, clock, KINDS, kindOf, parseClock, songLength, timeAgo, type Kind, type Moment, type SongDetail } from "../api";
+import { api, clipUrl, clock, KINDS, SHARE_TAGS, kindOf, parseClock, songLength, timeAgo, type Kind, type Moment, type SongDetail } from "../api";
 import YouTubePlayer, { type PlayerHandle, type Range } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
 import { Back, Pause, Play } from "../ui/Icons";
@@ -204,7 +204,7 @@ const SongPage = () => {
 		const url = clipUrl(m.id);
 		const text = `${song.title} / ${song.artistName} の ${clock(m.seconds)}`;
 		if (navigator.share) {
-			await navigator.share({ title: "cool", text, url }).catch(() => undefined);
+			await navigator.share({ title: "cool", text: `${text} ${SHARE_TAGS}`, url }).catch(() => undefined);
 			return;
 		}
 		await navigator.clipboard.writeText(`${text}\n${url}`);
