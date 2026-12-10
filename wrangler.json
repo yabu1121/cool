@@ -21,7 +21,7 @@
 		{
 			"binding": "DB",
 			"database_name": "cool",
-			"database_id": "local-cool",
+			"database_id": "68498d9d-3624-4384-8e67-2d5f9ff2e0e2",
 			"migrations_dir": "drizzle"
 		}
 	],
