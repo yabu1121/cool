@@ -1,0 +1,130 @@
+import Foundation
+
+struct APIError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
+
+enum API {
+    static let base = URL(string: "https://cool.y4bu.net")!
+
+    static var deviceId: String {
+        let key = "cool:device"
+        if let id = UserDefaults.standard.string(forKey: key) { return id }
+        let id = UUID().uuidString.lowercased()
+        UserDefaults.standard.set(id, forKey: key)
+        return id
+    }
+
+    private static let decoder = JSONDecoder()
+
+    private static func send<T: Decodable>(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> T {
+        var req = URLRequest(url: URL(string: path, relativeTo: base)!)
+        req.httpMethod = method
+        if let body {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
+        let (data, res) = try await URLSession.shared.data(for: req)
+        let status = (res as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
+            throw APIError(message: message ?? "通信に失敗しました")
+        }
+        return try decoder.decode(T.self, from: data)
+    }
+
+    struct FeedResponse: Decodable { let moments: [FeedMoment] }
+    struct SongsResponse: Decodable { let songs: [SongSummary] }
+    struct ReactResponse: Decodable { let reactions: ReactionCounts }
+    struct MarkResponse: Decodable { let moment: Moment; let editToken: String }
+    struct OK: Decodable { let ok: Bool }
+
+    static func feed() async throws -> [FeedMoment] {
+        let r: FeedResponse = try await send("/api/moments")
+        return r.moments
+    }
+
+    static func weeklyTop() async throws -> [FeedMoment] {
+        let r: FeedResponse = try await send("/api/ranking?period=week&type=moments")
+        return r.moments
+    }
+
+    static func clippedSongs() async throws -> [SongSummary] {
+        let r: SongsResponse = try await send("/api/songs")
+        return r.songs
+    }
+
+    static func song(_ id: String) async throws -> SongDetail {
+        do {
+            return try await send("/api/songs/\(id)")
+        } catch let e as APIError where e.message.contains("取れませんでした") {
+            if let song = try? await ITunes.lookup(id) {
+                let _: OK = try await send("/api/songs", method: "POST", body: ["song": song.json])
+            }
+            return try await send("/api/songs/\(id)")
+        }
+    }
+
+    static func react(_ momentId: Int, _ reaction: Reaction, on: Bool) async throws -> ReactionCounts {
+        let r: ReactResponse = try await send("/api/moments/\(momentId)/reactions", method: on ? "POST" : "DELETE", body: ["deviceId": deviceId, "kind": reaction.rawValue])
+        return r.reactions
+    }
+
+    static func mark(_ songId: String, start: Double, end: Double, kind: Kind) async throws -> MarkResponse {
+        try await send("/api/songs/\(songId)/moments", method: "POST", body: [
+            "seconds": Int(start), "endSeconds": Int(end.rounded(.up)), "kind": kind.rawValue, "deviceId": deviceId,
+        ])
+    }
+}
+
+enum ITunes {
+    private struct Track: Decodable {
+        let kind: String?
+        let trackId: Int?
+        let trackName: String?
+        let artistId: Int?
+        let artistName: String?
+        let collectionName: String?
+        let artworkUrl100: String?
+        let trackViewUrl: String?
+        let trackTimeMillis: Int?
+
+        var song: Song? {
+            guard kind == "song", let trackId, let trackName, let artistId, let artistName else { return nil }
+            return Song(
+                id: String(trackId), title: trackName, artistId: String(artistId), artistName: artistName,
+                albumName: collectionName, artworkUrl: artworkUrl100?.replacingOccurrences(of: "100x100bb", with: "300x300bb"),
+                storeUrl: trackViewUrl, durationMs: trackTimeMillis, youtubeId: nil
+            )
+        }
+    }
+
+    private struct Results: Decodable { let results: [Track] }
+
+    private static func get(_ path: String, _ query: [String: String]) async throws -> [Song] {
+        var c = URLComponents(string: "https://itunes.apple.com/\(path)")!
+        c.queryItems = (["country": "JP", "lang": "ja_jp"].merging(query) { $1 }).map { URLQueryItem(name: $0.key, value: $0.value) }
+        let (data, _) = try await URLSession.shared.data(from: c.url!)
+        return try JSONDecoder().decode(Results.self, from: data).results.compactMap(\.song)
+    }
+
+    static func search(_ term: String) async throws -> [Song] {
+        try await get("search", ["term": term, "media": "music", "entity": "song", "limit": "20"])
+    }
+
+    static func lookup(_ id: String) async throws -> Song? {
+        try await get("lookup", ["id": id]).first
+    }
+}
+
+extension Song {
+    var json: [String: Any] {
+        var d: [String: Any] = ["id": id, "title": title, "artistId": artistId, "artistName": artistName]
+        if let albumName { d["albumName"] = albumName }
+        if let artworkUrl { d["artworkUrl"] = artworkUrl }
+        if let storeUrl { d["storeUrl"] = storeUrl }
+        if let durationMs { d["durationMs"] = durationMs }
+        return d
+    }
+}

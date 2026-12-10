@@ -1,0 +1,83 @@
+import SwiftUI
+
+enum Tab: Hashable { case feed, explore, ranking, collection }
+
+struct RootView: View {
+    @State private var tab: Tab = .feed
+    @State private var posting = false
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Group {
+                switch tab {
+                case .feed: FeedView()
+                case .explore: NavigationStack { ExploreView() }
+                case .ranking: NavigationStack { PlaceholderView(title: "ランキング") }
+                case .collection: NavigationStack { PlaceholderView(title: "コレクション") }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            BottomNav(tab: $tab) { posting = true }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 6)
+        }
+        .fullScreenCover(isPresented: $posting) {
+            NavigationStack { PostView() }
+        }
+    }
+}
+
+struct BottomNav: View {
+    @Binding var tab: Tab
+    var onCut: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            item(.feed, "フィード", "dot.radiowaves.left.and.right")
+            item(.explore, "曲を探す", "magnifyingglass")
+            Button(action: onCut) {
+                Text("切り抜く")
+                    .font(AppFont.jp(15))
+                    .foregroundStyle(Color.ink)
+                    .frame(width: 78, height: 78)
+                    .background(Color.sun, in: Circle())
+                    .overlay(Circle().strokeBorder(Color.ink, style: StrokeStyle(lineWidth: 1.5, dash: [3, 4])).padding(6))
+                    .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
+            }
+            .buttonStyle(.plain)
+            .offset(y: -16)
+            .frame(maxWidth: .infinity)
+            item(.ranking, "ランキング", "chart.bar")
+            item(.collection, "コレクション", "square.grid.2x2")
+        }
+        .frame(height: 64)
+        .background(.white, in: Capsule())
+        .shadow(color: .black.opacity(0.06), radius: 10, y: 2)
+    }
+
+    private func item(_ t: Tab, _ label: String, _ icon: String) -> some View {
+        Button { tab = t } label: {
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 18, weight: .semibold))
+                Text(label).font(AppFont.jp(10))
+            }
+            .foregroundStyle(tab == t ? Color.skyInk : Color.sub)
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct PlaceholderView: View {
+    let title: String
+    var body: some View {
+        ZStack {
+            SkyBackground()
+            VStack(spacing: 12) {
+                LogoDisc(size: 90, arc: true, spin: true)
+                Text(title).font(AppFont.jp(22))
+            }
+        }
+    }
+}
