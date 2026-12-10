@@ -21,15 +21,15 @@ https://cool.y4bu.net
 
 図の元は [docs/architecture/slides.md](docs/architecture/slides.md)（Slidev）。
 
-| 層 | 使っているもの |
-| --- | --- |
-| 画面 | React 19・React Router・Vite |
-| サーバー | Hono on Cloudflare Workers（静的ファイルも同じ Worker から配る） |
-| DB | Cloudflare D1（SQLite）・Drizzle ORM |
-| ログイン | Better Auth（Google） |
-| 外部 | YouTube IFrame Player API・YouTube Data API・iTunes Search API |
-| 共有カード | workers-og（satori と resvg）・Cache API |
-| テスト | Playwright（スマホ幅とパソコン幅の E2E） |
+| 層         | 使っているもの                                                   |
+| ---------- | ---------------------------------------------------------------- |
+| 画面       | React 19・React Router・Vite                                     |
+| サーバー   | Hono on Cloudflare Workers（静的ファイルも同じ Worker から配る） |
+| DB         | Cloudflare D1（SQLite）・Drizzle ORM                             |
+| ログイン   | Better Auth（Google）                                            |
+| 外部       | YouTube IFrame Player API・YouTube Data API・iTunes Search API   |
+| 共有カード | workers-og（satori と resvg）・Cache API                         |
+| テスト     | Playwright（スマホ幅とパソコン幅の E2E）                         |
 
 ### 決めたこと
 
@@ -64,6 +64,8 @@ npm install
 npm run db:migrate   # ローカルの D1 に表を作る
 npm run dev          # http://localhost:5173
 npm run e2e          # E2E
+npm run lint         # oxlint
+npm run format       # oxfmt で整形
 ```
 
 `.dev.vars` に `YOUTUBE_API_KEY`、`ADMIN_TOKEN`、`BETTER_AUTH_SECRET`、`BETTER_AUTH_URL`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET` を置く。なくても動くが、動画の自動検索・管理ページ・ログインが使えない。

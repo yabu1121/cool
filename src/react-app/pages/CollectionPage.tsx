@@ -48,9 +48,10 @@ const CollectionPage = () => {
 		return [...groups.entries()].map(([key, g]) => ({ key, label: g.label, shelves: [...g.shelves.values()] }));
 	}, [list]);
 
+	const [now] = useState(() => new Date());
 	const summary = useMemo(() => {
 		if (!me) return null;
-		const thisMonth = monthKey(new Date().toISOString());
+		const thisMonth = monthKey(now.toISOString());
 		const reacted = me.reacted.filter((m) => monthKey(m.at ?? m.createdAt) === thisMonth);
 		const mine = me.mine.filter((m) => monthKey(m.createdAt) === thisMonth);
 		const kindCount = new Map<string, number>();
@@ -60,7 +61,7 @@ const CollectionPage = () => {
 		for (const m of reacted) for (const k of m.kinds ?? []) rx.set(k, (rx.get(k) ?? 0) + 1);
 		const rxTotal = [...rx.values()].reduce((a, b) => a + b, 0);
 		return { reacted: reacted.length, mine: mine.length, topKind: topKind ? kindOf(topKind).label : "—", rx, rxTotal };
-	}, [me]);
+	}, [me, now]);
 
 	const sel = useMemo(() => {
 		for (const mo of months) for (const s of mo.shelves) if (`${mo.key}:${s.song.id}` === selected) return s;
@@ -85,7 +86,7 @@ const CollectionPage = () => {
 				<aside className="stack">
 					{summary && (
 						<section className="card boom" aria-label="今月">
-							<h2 className="section-title">{new Date().getMonth() + 1}月</h2>
+							<h2 className="section-title">{now.getMonth() + 1}月</h2>
 							<div className="stats">
 								<div>
 									<div className="num" style={{ fontSize: 34, lineHeight: 1.1 }}>
@@ -159,10 +160,26 @@ const CollectionPage = () => {
 
 				<div className="stack" style={{ gap: 22 }}>
 					<div className="seg" role="tablist" aria-label="表示" style={{ alignSelf: "flex-start" }}>
-						<button type="button" role="tab" aria-selected={tab === "reacted"} onClick={() => { setTab("reacted"); setSelected(null); }}>
+						<button
+							type="button"
+							role="tab"
+							aria-selected={tab === "reacted"}
+							onClick={() => {
+								setTab("reacted");
+								setSelected(null);
+							}}
+						>
 							反応した
 						</button>
-						<button type="button" role="tab" aria-selected={tab === "mine"} onClick={() => { setTab("mine"); setSelected(null); }}>
+						<button
+							type="button"
+							role="tab"
+							aria-selected={tab === "mine"}
+							onClick={() => {
+								setTab("mine");
+								setSelected(null);
+							}}
+						>
 							切り抜いた
 						</button>
 					</div>
@@ -170,9 +187,9 @@ const CollectionPage = () => {
 					{!me && !error && <p className="muted">読み込み中…</p>}
 					{me && months.length === 0 && (
 						<div className="empty">
-								<EmptyArt size={110} />
-								<p className="muted">{tab === "reacted" ? "リアクションした切り抜きがここに並びます。" : "切り抜いた曲がここに並びます。"}</p>
-							</div>
+							<EmptyArt size={110} />
+							<p className="muted">{tab === "reacted" ? "リアクションした切り抜きがここに並びます。" : "切り抜いた曲がここに並びます。"}</p>
+						</div>
 					)}
 					{months.map((mo) => (
 						<section key={mo.key} className="stack" style={{ gap: 10 }}>
@@ -191,7 +208,11 @@ const CollectionPage = () => {
 											aria-label={`${s.song.title} ${s.moments.length}件`}
 											onClick={() => setSelected(selected === id ? null : id)}
 										>
-											{s.song.artworkUrl ? <img src={s.song.artworkUrl.replace("300x300", "600x600")} alt="" /> : <span className="jacket-empty">{s.song.title}</span>}
+											{s.song.artworkUrl ? (
+												<img src={s.song.artworkUrl.replace("300x300", "600x600")} alt="" />
+											) : (
+												<span className="jacket-empty">{s.song.title}</span>
+											)}
 											<span className={`badge num ${s.moments.length >= 3 ? "hot" : ""}`}>{s.moments.length}</span>
 										</button>
 									);
@@ -200,7 +221,12 @@ const CollectionPage = () => {
 						</section>
 					))}
 					{me && tab === "mine" && me.mine.length > 0 && (
-						<p className="sub small">種類：{KINDS.filter((k) => me.mine.some((m) => m.kind === k.id)).map((k) => k.label).join("・")}</p>
+						<p className="sub small">
+							種類：
+							{KINDS.filter((k) => me.mine.some((m) => m.kind === k.id))
+								.map((k) => k.label)
+								.join("・")}
+						</p>
 					)}
 				</div>
 			</div>

@@ -111,7 +111,10 @@ const AdminPage = () => {
 							</span>
 							<div style={{ flex: 1, minWidth: 0 }}>
 								<Link to={`/c/${m.id}`} className="title">
-									{m.song.title}{" "}<span className="num">{clock(m.seconds)}–{clock(m.endSeconds)}</span>
+									{m.song.title}{" "}
+									<span className="num">
+										{clock(m.seconds)}–{clock(m.endSeconds)}
+									</span>
 								</Link>
 								<div className="small">{kindOf(m.kind).label}</div>
 								{m.body && <div style={{ fontWeight: 700 }}>{m.body}</div>}

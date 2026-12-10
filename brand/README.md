@@ -1,13 +1,13 @@
 # cool のロゴと画像
 
-| ファイル | 使いどころ |
-| --- | --- |
-| cool-logo.svg / .png | ロゴ（波線と cool、o がレコード）。白や明るい背景に |
-| cool-logo-on-dark.svg / .png | 暗い背景に |
-| cool-mark.svg | 印だけ（アイコン・ファビコンと同じ） |
-| cool-og.png | 横長 1200×630。紹介・共有カード（サイトの og.png と同じ） |
-| cool-square.png | 正方形 1080×1080。SNS のプロフィールや紹介に |
-| cool-app-icon.png | iOS アプリのアイコン 1024×1024。空色の背景に白い波線と、右下にはみ出す大きなレコード（app-icon.py の 07） |
+| ファイル                     | 使いどころ                                                                                                |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------- |
+| cool-logo.svg / .png         | ロゴ（波線と cool、o がレコード）。白や明るい背景に                                                       |
+| cool-logo-on-dark.svg / .png | 暗い背景に                                                                                                |
+| cool-mark.svg                | 印だけ（アイコン・ファビコンと同じ）                                                                      |
+| cool-og.png                  | 横長 1200×630。紹介・共有カード（サイトの og.png と同じ）                                                 |
+| cool-square.png              | 正方形 1080×1080。SNS のプロフィールや紹介に                                                              |
+| cool-app-icon.png            | iOS アプリのアイコン 1024×1024。空色の背景に白い波線と、右下にはみ出す大きなレコード（app-icon.py の 07） |
 
 - SVG の文字は Quicksand Bold を図形にしてあるので、フォントがなくても同じ形で出る
 - 作り直すときは `node brand/make-logo.mjs <出力先> public/favicon.svg`（fonts/Quicksand.ttf を Google Fonts から取って同じ階層に置く。opentype.js が要る）

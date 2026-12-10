@@ -18,9 +18,7 @@ export const createAuth = (env: AuthEnv) =>
 		database: drizzleAdapter(drizzle(env.DB), { provider: "sqlite", schema: { user, session, account, verification } }),
 		secret: env.BETTER_AUTH_SECRET,
 		baseURL: env.BETTER_AUTH_URL,
-		socialProviders: googleEnabled(env)
-			? { google: { clientId: env.GOOGLE_CLIENT_ID as string, clientSecret: env.GOOGLE_CLIENT_SECRET as string } }
-			: {},
+		socialProviders: googleEnabled(env) ? { google: { clientId: env.GOOGLE_CLIENT_ID as string, clientSecret: env.GOOGLE_CLIENT_SECRET as string } } : {},
 		plugins: [bearer(), oneTimeToken({ expiresIn: 3, disableClientRequest: true, storeToken: "hashed" })],
 	});
 

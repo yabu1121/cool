@@ -47,7 +47,7 @@ const ReactionBar = ({ momentId, counts, variant = "tiles", disabled = false }: 
 				);
 				return (
 					<button
-						key={`${r.id}-${on ? bump[r.id] ?? 0 : "off"}`}
+						key={`${r.id}-${on ? (bump[r.id] ?? 0) : "off"}`}
 						type="button"
 						aria-pressed={on}
 						aria-label={`${r.label} ${shown[r.id]}`}

@@ -3,7 +3,7 @@ theme: default
 colorSchema: light
 title: cool のアーキテクチャ
 draft: true
-titleTemplate: '%s'
+titleTemplate: "%s"
 transition: fade
 mdc: true
 lineNumbers: false
@@ -11,9 +11,9 @@ drawings:
   persist: false
 hideInToc: true
 fonts:
-  sans: 'Inter, Hiragino Sans, Noto Sans JP'
-  mono: 'Geist Mono, JetBrains Mono, SF Mono, Menlo'
-  local: ['Inter', 'Hiragino Sans', 'Noto Sans JP', 'Geist Mono', 'JetBrains Mono', 'SF Mono', 'Menlo']
+  sans: "Inter, Hiragino Sans, Noto Sans JP"
+  mono: "Geist Mono, JetBrains Mono, SF Mono, Menlo"
+  local: ["Inter", "Hiragino Sans", "Noto Sans JP", "Geist Mono", "JetBrains Mono", "SF Mono", "Menlo"]
 layout: default
 ---
 
@@ -57,6 +57,7 @@ layout: default
 <div class="u-12 u-muted">曲の検索はブラウザから Apple に直接送り、サーバーはあとで確かめ直す</div>
 
 ---
+
 hideInToc: true
 ---
 

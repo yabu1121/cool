@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-export const createListStore = <T,>(key: string) => {
+export const createListStore = <T>(key: string) => {
 	const listeners = new Set<() => void>();
 	const read = (): T[] => {
 		try {

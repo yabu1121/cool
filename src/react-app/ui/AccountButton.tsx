@@ -25,11 +25,7 @@ const AccountButton = ({ label = "ログイン" }: { label?: string }) => {
 	if (session?.user) {
 		return (
 			<Link to="/settings" className="account-btn" aria-label={`${session.user.name}（アカウント）`}>
-				{session.user.image ? (
-					<img src={session.user.image} alt="" width={36} height={36} />
-				) : (
-					<span className="num">{session.user.name.slice(0, 1)}</span>
-				)}
+				{session.user.image ? <img src={session.user.image} alt="" width={36} height={36} /> : <span className="num">{session.user.name.slice(0, 1)}</span>}
 			</Link>
 		);
 	}

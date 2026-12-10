@@ -3,9 +3,7 @@
 	"name": "cool",
 	"main": "./src/worker/index.ts",
 	"compatibility_date": "2025-10-08",
-	"compatibility_flags": [
-		"nodejs_compat"
-	],
+	"compatibility_flags": ["nodejs_compat"],
 	"observability": {
 		"enabled": true
 	},
@@ -13,14 +11,7 @@
 	"assets": {
 		"directory": "./dist/client",
 		"not_found_handling": "single-page-application",
-		"run_worker_first": [
-			"/api/*",
-			"/c/*",
-			"/songs/*",
-			"/og/*",
-			"/sitemap.xml",
-			"/app/*"
-		],
+		"run_worker_first": ["/api/*", "/c/*", "/songs/*", "/og/*", "/sitemap.xml", "/app/*"],
 		"binding": "ASSETS"
 	},
 	"d1_databases": [
@@ -58,8 +49,6 @@
 	"workers_dev": false,
 	"preview_urls": false,
 	"triggers": {
-		"crons": [
-			"0 * * * *"
-		]
+		"crons": ["0 * * * *"]
 	}
 }

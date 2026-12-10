@@ -77,7 +77,6 @@ const SettingsPage = () => {
 						<button type="submit" className="btn dark" style={{ alignSelf: "flex-start" }} disabled={state === "sending" || !agreedPrivacy}>
 							{state === "sending" ? "送っています…" : "送る"}
 						</button>
-						
 					</form>
 				)}
 			</section>

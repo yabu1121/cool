@@ -167,44 +167,32 @@ export const api = {
 		const found = await searchItunes(r.query).catch(() => []);
 		return { ...r, candidates: found.slice(0, 8).map((s) => ({ ...s, youtubeId: null })) };
 	},
-	setYoutube: (id: string, url: string) =>
-		request<{ youtubeId: string; kept: boolean }>(`/api/songs/${id}/youtube`, sendJson("PUT", { url })),
+	setYoutube: (id: string, url: string) => request<{ youtubeId: string; kept: boolean }>(`/api/songs/${id}/youtube`, sendJson("PUT", { url })),
 	mark: (id: string, input: { seconds: number; endSeconds: number; kind: Kind; body?: string }) =>
 		request<{ moment: Moment; editToken: string }>(`/api/songs/${id}/moments`, sendJson("POST", { ...input, deviceId: deviceId() })),
-	remove: (momentId: number, token?: string) =>
-		request<{ ok: true }>(`/api/moments/${momentId}`, sendJson("DELETE", token ? { token } : {})),
+	remove: (momentId: number, token?: string) => request<{ ok: true }>(`/api/moments/${momentId}`, sendJson("DELETE", token ? { token } : {})),
 	deleteAccount: (reasons: string[], note: string) =>
 		request<{ ok: true; purgeAt: string }>("/api/me/delete", sendJson("POST", { confirm: true, reasons, note })),
 	cancelDelete: () => request<{ ok: true }>("/api/me/delete/cancel", sendJson("POST", {})),
 	claim: () => request<{ ok: true }>("/api/me/claim", sendJson("POST", { deviceId: deviceId() })),
 	authConfig: () => request<{ google: boolean }>("/api/auth-config"),
-	edit: (momentId: number, token: string, body: string) =>
-		request<{ moment: Moment }>(`/api/moments/${momentId}`, sendJson("PATCH", { token, body })),
+	edit: (momentId: number, token: string, body: string) => request<{ moment: Moment }>(`/api/moments/${momentId}`, sendJson("PATCH", { token, body })),
 	react: (momentId: number, kind: Reaction, on: boolean) =>
-		request<{ reactions: ReactionCounts }>(
-			`/api/moments/${momentId}/reactions`,
-			sendJson(on ? "POST" : "DELETE", { deviceId: deviceId(), kind }),
-		),
+		request<{ reactions: ReactionCounts }>(`/api/moments/${momentId}/reactions`, sendJson(on ? "POST" : "DELETE", { deviceId: deviceId(), kind })),
 	moment: (momentId: string) => request<{ moment: Moment; song: Song }>(`/api/moments/${momentId}`),
 	me: () => request<Me>(`/api/me?deviceId=${encodeURIComponent(deviceId())}`),
-	rankMoments: (period: Period, kind: Kind | "all") =>
-		request<MomentRanking>(`/api/ranking?type=moments&period=${period}&kind=${kind}`),
-	rankSongs: (period: Period, kind: Kind | "all") =>
-		request<SongRanking>(`/api/ranking?type=songs&period=${period}&kind=${kind}`),
-	songs: (sort: "new" | "popular", kind?: Kind) =>
-		request<{ songs: SongSummary[] }>(`/api/songs?sort=${sort}${kind ? `&kind=${kind}` : ""}`),
-	report: (momentId: number, reason: string) =>
-		request<{ ok: true }>(`/api/moments/${momentId}/report`, sendJson("POST", { reason })),
+	rankMoments: (period: Period, kind: Kind | "all") => request<MomentRanking>(`/api/ranking?type=moments&period=${period}&kind=${kind}`),
+	rankSongs: (period: Period, kind: Kind | "all") => request<SongRanking>(`/api/ranking?type=songs&period=${period}&kind=${kind}`),
+	songs: (sort: "new" | "popular", kind?: Kind) => request<{ songs: SongSummary[] }>(`/api/songs?sort=${sort}${kind ? `&kind=${kind}` : ""}`),
+	report: (momentId: number, reason: string) => request<{ ok: true }>(`/api/moments/${momentId}/report`, sendJson("POST", { reason })),
 	contact: (body: string, replyTo: string) => request<{ ok: true }>("/api/contact", sendJson("POST", { body, replyTo })),
-	adminContacts: (token: string) =>
-		request<{ items: Contact[] }>("/api/admin/contacts", { headers: { Authorization: `Bearer ${token}` } }),
+	adminContacts: (token: string) => request<{ items: Contact[] }>("/api/admin/contacts", { headers: { Authorization: `Bearer ${token}` } }),
 	adminContactDone: (token: string, id: number, done: boolean) =>
 		request<{ id: number; done: boolean }>(`/api/admin/contacts/${id}`, {
 			...sendJson("POST", { done }),
 			headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
 		}),
-	adminReports: (token: string) =>
-		request<{ items: ReportItem[] }>("/api/admin/reports", { headers: { Authorization: `Bearer ${token}` } }),
+	adminReports: (token: string) => request<{ items: ReportItem[] }>("/api/admin/reports", { headers: { Authorization: `Bearer ${token}` } }),
 	adminHide: (token: string, momentId: number, hidden: boolean) =>
 		request<{ id: number; hidden: boolean }>(`/api/admin/moments/${momentId}`, {
 			...sendJson("POST", { hidden }),
@@ -238,8 +226,7 @@ export const clipUrl = (momentId: number) => `${location.origin}/c/${momentId}`;
 
 export const songLength = (song: Song) => (song.durationMs ? Math.ceil(song.durationMs / 1000) : 300);
 
-export const momentPath = (songId: string, start: number, end?: number) =>
-	`/songs/${songId}?t=${start}${end !== undefined ? `&e=${end}` : ""}`;
+export const momentPath = (songId: string, start: number, end?: number) => `/songs/${songId}?t=${start}${end !== undefined ? `&e=${end}` : ""}`;
 
 const KIND_TAGS: Partial<Record<Kind, string>> = {
 	guitar: "ギターソロ",

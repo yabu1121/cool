@@ -1,0 +1,20 @@
+name: iOS
+
+on:
+  pull_request:
+    paths: ["ios/**"]
+  push:
+    branches: [main]
+    paths: ["ios/**"]
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -project ios/Cool.xcodeproj -scheme Cool -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet build
