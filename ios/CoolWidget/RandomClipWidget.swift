@@ -23,24 +23,18 @@ struct RandomClipProvider: TimelineProvider {
 }
 
 struct RandomClipView: View {
+    @Environment(\.widgetFamily) private var family
     let entry: ClipEntry
 
     var body: some View {
         if let c = entry.clip {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .top) {
-                    MiniDial(clip: c, size: 62)
-                    Spacer()
-                    Image(systemName: "shuffle").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.sub)
-                }
-                Spacer(minLength: 0)
-                Text(c.range).font(rounded(17))
-                Text(c.title).font(rounded(13)).lineLimit(1)
-                Text(c.artist).font(rounded(11, .medium)).foregroundStyle(Color.sub).lineLimit(1)
+            if family == .systemMedium {
+                ClipMedium(clip: c, label: "だれかの切り抜き")
+            } else {
+                ClipSmall(clip: c, label: "だれかの切り抜き")
             }
-            .foregroundStyle(Color.ink)
         } else {
-            EmptyClip()
+            EmptyClip().padding(14)
         }
     }
 }
@@ -52,8 +46,9 @@ struct RandomClipWidget: Widget {
                 .modifier(SkyContainer())
                 .widgetURL(entry.clip?.url)
         }
+        .contentMarginsDisabled()
         .configurationDisplayName("だれかの切り抜き")
         .description("数時間ごとに、だれかの切り抜きを1つ")
-        .supportedFamilies([.systemSmall])
+        .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

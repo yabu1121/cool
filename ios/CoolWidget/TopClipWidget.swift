@@ -41,56 +41,13 @@ struct TopClipView: View {
         } else if family == .accessoryInline || family == .accessoryCircular || family == .accessoryRectangular {
             Text("cool")
         } else {
-            EmptyClip()
+            EmptyClip().padding(14)
         }
     }
 
-    private func small(_ c: Clip) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top) {
-                MiniDial(clip: c, size: 62)
-                Spacer()
-                Text("今週").font(rounded(11))
-                    .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background(Color.sun, in: Capsule())
-            }
-            Spacer(minLength: 0)
-            Text(c.range).font(rounded(17))
-            Text(c.title).font(rounded(13)).lineLimit(1)
-            Text(c.artist).font(rounded(11, .medium)).foregroundStyle(Color.sub).lineLimit(1)
-        }
-        .foregroundStyle(Color.ink)
-    }
+    private func small(_ c: Clip) -> some View { ClipSmall(clip: c, label: "今週いちばん") }
 
-    private func medium(_ c: Clip) -> some View {
-        HStack(spacing: 14) {
-            MiniDial(clip: c, size: 108)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("今週いちばん反応された切り抜き").font(rounded(10)).foregroundStyle(Color.sub)
-                Text(c.range).font(rounded(20))
-                Text(c.title).font(rounded(14)).lineLimit(1)
-                Text(c.artist).font(rounded(11, .medium)).foregroundStyle(Color.sub).lineLimit(1)
-                HStack(spacing: 5) {
-                    ForEach(WidgetReactions.kinds, id: \.id) { r in
-                        let on = WidgetReactions.mine(c.id, r.id)
-                        Button(intent: ReactIntent(momentId: c.id, kind: r.id)) {
-                            HStack(spacing: 2) {
-                                Image(systemName: r.symbol).font(.system(size: 10, weight: .bold))
-                                Text("\(c.reactions[r.id] ?? 0)").font(rounded(11))
-                            }
-                            .foregroundStyle(on ? r.fg : Color.sub)
-                            .padding(.horizontal, 7).padding(.vertical, 5)
-                            .background(on ? r.bg : Color.ring, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.top, 2)
-            }
-            .foregroundStyle(Color.ink)
-            Spacer(minLength: 0)
-        }
-    }
+    private func medium(_ c: Clip) -> some View { ClipMedium(clip: c, label: "今週いちばん反応された切り抜き") }
 
     private func circular(_ c: Clip) -> some View {
         ZStack {
@@ -123,6 +80,7 @@ struct TopClipWidget: Widget {
                 .modifier(SkyContainer())
                 .widgetURL(entry.clip?.url)
         }
+        .contentMarginsDisabled()
         .configurationDisplayName("今週の切り抜き")
         .description("今週いちばん反応された切り抜き。中の大きさでは、その場で反応できます")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])

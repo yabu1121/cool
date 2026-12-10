@@ -147,9 +147,9 @@ struct JacketGridView: View {
         let items = Array(all.prefix(cols * rows))
         VStack(alignment: .leading, spacing: small ? 6 : 8) {
             HStack {
-                Text(mine ? "切り抜いた曲" : "反応した曲").font(rounded(small ? 11 : 12)).foregroundStyle(Color.ink)
+                Heading(text: mine ? "切り抜いた曲" : "反応した曲", size: small ? 11 : 12)
                 Spacer(minLength: 0)
-                if !small { Text("\(all.count)曲").font(rounded(11, .medium)).foregroundStyle(Color.sub) }
+                if !small { Text("\(all.count)曲").font(WFont.num(11)).foregroundStyle(Color.skyInk) }
             }
             if items.isEmpty {
                 Text(mine ? "切り抜いた曲がここに並びます" : "反応した曲がここに並びます")
@@ -168,11 +168,12 @@ struct JacketGridView: View {
                                         if i < items.count, let img = items[i].image {
                                             Image(uiImage: img).resizable().scaledToFill()
                                         } else {
-                                            Color.ring
+                                            Color.white.opacity(0.45)
                                         }
                                     }
                                     .frame(width: side, height: side)
-                                    .clipShape(RoundedRectangle(cornerRadius: small ? 7 : 8, style: .continuous))
+                                    .clipShape(RoundedRectangle(cornerRadius: small ? 9 : 12, style: .continuous))
+                                    .shadow(color: Color.ink.opacity(i < items.count ? 0.18 : 0), radius: 4, y: 3)
                                 }
                             }
                         }
@@ -202,27 +203,29 @@ struct MyReactionsView: View {
 
     var body: some View {
         let d = entry.data
-        VStack(alignment: .leading, spacing: 4) {
-            Text("自分の切り抜きへの反応").font(rounded(11)).foregroundStyle(Color.sub)
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text("\(d?.reactionsOnMine ?? 0)").font(rounded(40))
-                Text("件").font(rounded(14))
-            }
-            Spacer(minLength: 0)
-            if let top = d?.topMine {
-                HStack(spacing: 8) {
-                    MiniDial(clip: top, size: 36)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(top.title).font(rounded(12)).lineLimit(1)
-                        Text(top.range).font(rounded(10, .medium)).foregroundStyle(Color.sub)
-                    }
+        ZStack(alignment: .topLeading) {
+            Cloud(width: 50).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing).offset(y: -6)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("自分の切り抜きへの反応").font(WFont.jp(10)).foregroundStyle(Color.skyInk)
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text("\(d?.reactionsOnMine ?? 0)").font(WFont.num(46))
+                    Text("件").font(WFont.jp(13))
                 }
-            } else {
-                Text("切り抜くと、ここに反応が出ます").font(rounded(11, .medium)).foregroundStyle(Color.sub)
+                Spacer(minLength: 0)
+                if let top = d?.topMine {
+                    HStack(spacing: 8) {
+                        Vinyl(clip: top, size: 36)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(top.title).font(WFont.jp(12)).lineLimit(1)
+                            Text(top.range).font(WFont.num(10)).foregroundStyle(Color.skyInk)
+                        }
+                    }
+                } else {
+                    Text("切り抜くと、ここに反応が出ます").font(WFont.jp(10)).foregroundStyle(Color.skyInk)
+                }
             }
         }
         .foregroundStyle(Color.ink)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

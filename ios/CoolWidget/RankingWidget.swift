@@ -29,36 +29,39 @@ struct RankingView: View {
     let entry: RankingEntry
 
     var body: some View {
-        let large = family == .systemLarge
-        let rows = Array(entry.clips.prefix(large ? 5 : 3))
+        let rows = Array(entry.clips.prefix(3))
         if rows.isEmpty {
             EmptyClip()
+        } else if family == .systemLarge {
+            ZStack {
+                VStack(alignment: .leading, spacing: 0) {
+                    Heading(text: "今週のランキング", size: 13)
+                    Spacer(minLength: 0)
+                    HStack(alignment: .center, spacing: 4) {
+                        ForEach([1, 0, 2].filter { $0 < rows.count }, id: \.self) { i in podium(rows[i], rank: i + 1) }
+                    }
+                    .frame(maxWidth: .infinity)
+                    Spacer(minLength: 0)
+                }
+                Cloud(width: 70).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            }
         } else {
-            VStack(alignment: .leading, spacing: large ? 10 : 6) {
-                Text("今週のランキング").font(rounded(13)).foregroundStyle(Color.ink)
-                if large, let first = rows.first {
-                    Link(destination: first.url) {
-                        HStack(spacing: 14) {
-                            MiniDial(clip: first, size: 112)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("1位").font(rounded(12))
-                                    .padding(.horizontal, 9).padding(.vertical, 3)
-                                    .background(Color.sun, in: Capsule())
-                                Text(first.range).font(rounded(22))
-                                Text(first.title).font(rounded(16)).lineLimit(1)
-                                Text(first.artist).font(rounded(12, .medium)).foregroundStyle(Color.sub).lineLimit(1)
-                                Text("+\(first.reactions.values.reduce(0, +))").font(rounded(13)).foregroundStyle(Color.sub)
+            VStack(alignment: .leading, spacing: 4) {
+                Heading(text: "今週のランキング")
+                ForEach(Array(rows.enumerated()), id: \.element.id) { i, c in
+                    Link(destination: c.url) {
+                        HStack(spacing: 10) {
+                            Text("\(i + 1)").font(WFont.num(i == 0 ? 20 : 16)).frame(width: 18)
+                                .foregroundStyle(i == 0 ? Color.ink : Color.skyInk)
+                            Vinyl(clip: c, size: 34, shadow: false)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(c.title).font(WFont.jp(13)).lineLimit(1)
+                                Text(c.range).font(WFont.num(10)).foregroundStyle(Color.skyInk)
                             }
                             Spacer(minLength: 0)
+                            Text("+\(c.reactions.values.reduce(0, +))").font(WFont.num(13))
                         }
                         .foregroundStyle(Color.ink)
-                    }
-                    ForEach(Array(rows.dropFirst().enumerated()), id: \.element.id) { i, c in
-                        row(c, rank: i + 2, dial: 44)
-                    }
-                } else {
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, c in
-                        row(c, rank: i + 1, dial: 34)
                     }
                 }
                 Spacer(minLength: 0)
@@ -66,19 +69,19 @@ struct RankingView: View {
         }
     }
 
-    private func row(_ c: Clip, rank: Int, dial: CGFloat) -> some View {
+    private func podium(_ c: Clip, rank: Int) -> some View {
         Link(destination: c.url) {
-            HStack(spacing: 10) {
-                Text("\(rank)").font(rounded(15)).frame(width: 16).foregroundStyle(rank == 1 ? Color.ink : Color.sub)
-                MiniDial(clip: c, size: dial)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(c.title).font(rounded(13)).lineLimit(1)
-                    Text("\(c.artist)・\(c.range)").font(rounded(10, .medium)).foregroundStyle(Color.sub).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                Text("+\(c.reactions.values.reduce(0, +))").font(rounded(12)).foregroundStyle(Color.sub)
+            VStack(spacing: 6) {
+                Text("\(rank)位").font(WFont.num(12))
+                    .padding(.horizontal, 10).padding(.vertical, 2)
+                    .background(rank == 1 ? Color.sun : .white.opacity(0.75), in: Capsule())
+                Vinyl(clip: c, size: rank == 1 ? 140 : 96)
+                Text(c.title).font(WFont.jp(13)).lineLimit(1)
+                Text(c.range).font(WFont.num(11)).foregroundStyle(Color.skyInk)
             }
             .foregroundStyle(Color.ink)
+            .frame(maxWidth: rank == 1 ? 150 : 100)
+            .offset(y: rank == 1 ? -14 : 10)
         }
     }
 }

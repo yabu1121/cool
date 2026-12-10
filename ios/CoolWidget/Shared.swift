@@ -168,9 +168,7 @@ struct MiniDial: View {
 
 struct SkyContainer: ViewModifier {
     func body(content: Content) -> some View {
-        content.containerBackground(for: .widget) {
-            LinearGradient(colors: [.skyPale, .white], startPoint: .top, endPoint: .bottom)
-        }
+        content.containerBackground(for: .widget) { SkyBackground() }
     }
 }
 
