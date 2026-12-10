@@ -8,6 +8,7 @@ import MomentMenu from "../ui/MomentMenu";
 import ReactionBar from "../ui/ReactionBar";
 import LoginNudge from "../ui/LoginNudge";
 import Scrubber from "../ui/Scrubber";
+import VideoToggle from "../ui/VideoToggle";
 import { blockedAuthors, visibleTo } from "../ui/store";
 import { tokens } from "../ui/tokens";
 
@@ -288,6 +289,7 @@ const SongPage = () => {
 									onMuted={setMuted}
 									onUnplayable={() => setBroken(true)}
 								/>
+								{!muted && <VideoToggle playing={playing} onToggle={() => player.current?.toggle()} />}
 								{muted && (
 									<button type="button" className="btn white unmute" onClick={() => player.current?.unmute()}>
 										タップで音を出す

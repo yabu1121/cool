@@ -8,6 +8,7 @@ import MomentMenu from "../ui/MomentMenu";
 import AccountButton from "../ui/AccountButton";
 import Logo from "../ui/Logo";
 import ReactionBar from "../ui/ReactionBar";
+import VideoToggle from "../ui/VideoToggle";
 import { blockedAuthors, visibleTo } from "../ui/store";
 
 type Tab = "new" | "top";
@@ -16,6 +17,7 @@ const SlideVideo = ({ m, active }: { m: FeedMoment; active: boolean }) => {
 	const player = useRef<PlayerHandle>(null);
 	const [muted, setMuted] = useState(false);
 	const [now, setNow] = useState(m.seconds);
+	const [playing, setPlaying] = useState(true);
 	const range = useMemo(() => ({ start: m.seconds, end: m.endSeconds }), [m.seconds, m.endSeconds]);
 
 	if (!m.song.youtubeId) {
@@ -40,28 +42,20 @@ const SlideVideo = ({ m, active }: { m: FeedMoment; active: boolean }) => {
 	}
 
 	return (
-		<div
-			className="video tappable"
-			role="button"
-			tabIndex={0}
-			aria-label="再生と一時停止"
-			onClick={() => (muted ? player.current?.unmute() : player.current?.toggle())}
-			onKeyDown={(e) => {
-				if (e.key === " " || e.key === "Enter") {
-					e.preventDefault();
-					player.current?.toggle();
-				}
-			}}
-		>
+		<div className="video tappable" onClick={() => (muted ? player.current?.unmute() : player.current?.toggle())}>
 			<YouTubePlayer
 				ref={player}
 				videoId={m.song.youtubeId}
 				startAt={m.seconds}
 				loop={range}
-				onTick={(t) => setNow(t)}
+				onTick={(t, p) => {
+					setNow(t);
+					setPlaying(p);
+				}}
 				onMuted={setMuted}
 				onUnplayable={() => undefined}
 			/>
+			{!muted && <VideoToggle playing={playing} onToggle={() => player.current?.toggle()} />}
 			{muted && (
 				<button type="button" className="btn white unmute" onClick={(e) => { e.stopPropagation(); player.current?.unmute(); }}>
 					タップで音を出す

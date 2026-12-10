@@ -4,6 +4,7 @@ import { api, clock, kindOf, songLength, type Moment, type Song } from "../api";
 import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
 import ReactionBar from "../ui/ReactionBar";
+import VideoToggle from "../ui/VideoToggle";
 
 const SharedPage = () => {
 	const { id = "" } = useParams();
@@ -12,6 +13,7 @@ const SharedPage = () => {
 	const [loop, setLoop] = useState(true);
 	const [muted, setMuted] = useState(false);
 	const player = useRef<PlayerHandle>(null);
+	const [playing, setPlaying] = useState(true);
 
 	useEffect(() => {
 		let on = true;
@@ -51,13 +53,14 @@ const SharedPage = () => {
 								videoId={song.youtubeId}
 								startAt={moment.seconds}
 								loop={loop ? range : null}
-								onTick={() => undefined}
+								onTick={(_, p) => setPlaying(p)}
 								onMuted={setMuted}
 								onUnplayable={() => undefined}
 							/>
 						) : (
 							<div className="video-empty">この曲の動画はまだありません</div>
 						)}
+						{song.youtubeId && !muted && <VideoToggle playing={playing} onToggle={() => player.current?.toggle()} />}
 						{muted && (
 							<button type="button" className="btn white unmute" onClick={() => player.current?.unmute()}>
 								タップで音を出す
