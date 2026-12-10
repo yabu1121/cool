@@ -101,6 +101,46 @@ enum API {
         let _: Out? = try? await send("/api/auth/sign-out", method: "POST", body: [:])
     }
 
+    struct RankedMoment: Decodable, Identifiable {
+        let id: Int
+        let seconds: Double
+        let endSeconds: Double
+        let kind: Kind
+        let likes: Int
+        let periodLikes: Int?
+        let song: Song
+    }
+
+    struct RankedSong: Decodable, Identifiable {
+        let song: Song
+        let posts: Int
+        let likes: Int
+        let score: Int
+        let sample: Moment?
+        var id: String { song.id }
+    }
+
+    private struct MomentRanking: Decodable { let moments: [RankedMoment] }
+    private struct SongRanking: Decodable { let songs: [RankedSong] }
+
+    private static func rankingPath(_ period: String, _ type: String, _ kind: Kind?) -> String {
+        var c = URLComponents()
+        c.path = "/api/ranking"
+        c.queryItems = [URLQueryItem(name: "period", value: period), URLQueryItem(name: "type", value: type)]
+        if let kind { c.queryItems?.append(URLQueryItem(name: "kind", value: kind.rawValue)) }
+        return c.string!
+    }
+
+    static func rankMoments(_ period: String, _ kind: Kind?) async throws -> [RankedMoment] {
+        let r: MomentRanking = try await send(rankingPath(period, "moments", kind))
+        return r.moments
+    }
+
+    static func rankSongs(_ period: String, _ kind: Kind?) async throws -> [RankedSong] {
+        let r: SongRanking = try await send(rankingPath(period, "songs", kind))
+        return r.songs
+    }
+
     static func clippedSongs() async throws -> [SongSummary] {
         let r: SongsResponse = try await send("/api/songs")
         return r.songs

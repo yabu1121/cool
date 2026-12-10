@@ -13,7 +13,7 @@ struct RootView: View {
                 switch tab {
                 case .feed: FeedView()
                 case .explore: NavigationStack { ExploreView() }
-                case .ranking: NavigationStack { PlaceholderView(title: "ランキング") }
+                case .ranking: NavigationStack { RankingView() }
                 case .collection: NavigationStack { CollectionView() }
                 }
             }
@@ -36,6 +36,7 @@ struct RootView: View {
             guard url.scheme == "cool" else { return }
             if url.host() == "post" { posting = true; return }
             if url.host() == "me" { tab = .collection; return }
+            if url.host() == "ranking" { tab = .ranking; return }
             guard url.host() == "c", let id = Int(url.lastPathComponent) else { return }
             Task {
                 if let r = try? await API.moment(id) {
