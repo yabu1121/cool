@@ -6,6 +6,7 @@ struct RootView: View {
     @State private var tab: Tab = .feed
     @State private var posting = false
     @State private var opened: OpenedClip?
+    @State private var openedSong: OpenedSong?
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -28,7 +29,13 @@ struct RootView: View {
         }
         .sheet(item: $opened) { o in
             NavigationStack {
-                SongView(songId: o.songId, clip: (o.start, o.end))
+                SongView(songId: o.songId, clip: (o.start, o.end), video: o.youtubeId)
+                    .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
+            }
+        }
+        .sheet(item: $openedSong) { o in
+            NavigationStack {
+                SongView(songId: o.id)
                     .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
             }
         }
@@ -37,14 +44,19 @@ struct RootView: View {
             if url.host() == "post" { posting = true; return }
             if url.host() == "me" { tab = .collection; return }
             if url.host() == "ranking" { tab = .ranking; return }
+            if url.host() == "songs", url.lastPathComponent.allSatisfy(\.isNumber) { openedSong = OpenedSong(id: url.lastPathComponent); return }
             guard url.host() == "c", let id = Int(url.lastPathComponent) else { return }
             Task {
                 if let r = try? await API.moment(id) {
-                    opened = OpenedClip(id: id, songId: r.song.id, start: r.moment.seconds, end: r.moment.endSeconds)
+                    opened = OpenedClip(id: id, songId: r.song.id, start: r.moment.seconds, end: r.moment.endSeconds, youtubeId: r.moment.youtubeId)
                 }
             }
         }
     }
+}
+
+struct OpenedSong: Identifiable {
+    let id: String
 }
 
 struct OpenedClip: Identifiable {
@@ -52,6 +64,7 @@ struct OpenedClip: Identifiable {
     let songId: String
     let start: Double
     let end: Double
+    let youtubeId: String?
 }
 
 struct BottomNav: View {

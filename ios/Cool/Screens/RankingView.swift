@@ -8,12 +8,14 @@ private struct RankRow: Identifiable, Hashable {
     let sub: String
     let score: Int
     let clip: Bool
+    var youtubeId: String? = nil
 }
 
 struct RankRoute: Hashable {
     let songId: String
     let start: Double?
     let end: Double?
+    var youtubeId: String? = nil
 }
 
 struct RankingView: View {
@@ -42,7 +44,7 @@ struct RankingView: View {
             }
         }
         .navigationDestination(for: RankRoute.self) { r in
-            SongView(songId: r.songId, clip: r.start.flatMap { s in r.end.map { (s, $0) } })
+            SongView(songId: r.songId, clip: r.start.flatMap { s in r.end.map { (s, $0) } }, video: r.youtubeId)
         }
         .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
         .task(id: "\(period)-\(songs)-\(kind?.rawValue ?? "all")") { await load() }
@@ -156,7 +158,7 @@ struct RankingView: View {
     }
 
     private func route(_ r: RankRow) -> RankRoute {
-        RankRoute(songId: r.song.id, start: r.clip ? r.start : nil, end: r.clip ? r.end : nil)
+        RankRoute(songId: r.song.id, start: r.clip ? r.start : nil, end: r.clip ? r.end : nil, youtubeId: r.clip ? r.youtubeId : nil)
     }
 
     private func load() async {
@@ -169,7 +171,7 @@ struct RankingView: View {
                 }
             } else {
                 rows = try await API.rankMoments(period, kind).map { m in
-                    RankRow(id: String(m.id), song: m.song, start: m.seconds, end: m.endSeconds, sub: "\(m.kind.label) \(clock(m.seconds))", score: period == "all" ? m.likes : (m.periodLikes ?? m.likes), clip: true)
+                    RankRow(id: String(m.id), song: m.song, start: m.seconds, end: m.endSeconds, sub: "\(m.kind.label) \(clock(m.seconds))", score: period == "all" ? m.likes : (m.periodLikes ?? m.likes), clip: true, youtubeId: m.youtubeId)
                 }
             }
         } catch {
