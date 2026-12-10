@@ -71,20 +71,50 @@ export const songQueryFromVideo = ({ title, channel }: VideoInfo): string => {
 };
 
 const squash = (v: string) => v.toLowerCase().replace(/[\s・._-]/g, "");
-const NOT_ORIGINAL =
-	/cover|カバー|歌ってみた|弾いてみた|叩いてみた|reaction|リアクション|解説|karaoke|カラオケ|instrumental|piano|ピアノ|lyrics?\s*video|歌詞/i;
+const NOT_ORIGINAL = /cover|カバー|歌ってみた|弾いてみた|叩いてみた|reaction|リアクション|反応|解説|karaoke|カラオケ|instrumental|piano|ピアノ|lyrics?|歌詞/i;
+const LIVE = /\blive\b|ライブ/i;
 
 type SearchItem = { id?: { videoId?: string }; snippet?: { title?: string; channelTitle?: string } };
+
+const norm = (v: string) =>
+	v
+		.replace(/&quot;/g, '"')
+		.replace(/&#39;/g, "'")
+		.replace(/&amp;/g, "&")
+		.normalize("NFKC")
+		.toLowerCase();
+const baseTitle = (title: string) =>
+	norm(title)
+		.replace(/\s*[(（[【].*$/, "")
+		.replace(/\s+-\s+.*$/, "")
+		.trim() || norm(title);
+
+export const titleMatches = (videoTitle: string, title: string, artist: string) => {
+	const t = squash(baseTitle(title));
+	if (!t) return false;
+	const vt = norm(videoTitle);
+	if (t.length > 3) return squash(vt).includes(t);
+	let rest = vt;
+	for (const r of NOISE) rest = rest.replace(r, " ");
+	return rest
+		.replace(norm(artist), " ")
+		.split(/[\s\-–—|/:：「」『』"“”'()（）]+/)
+		.some((part) => squash(part) === t);
+};
 
 const scoreVideo = (item: SearchItem, artist: string, title: string) => {
 	const videoTitle = item.snippet?.title ?? "";
 	const channel = item.snippet?.channelTitle ?? "";
 	let score = 0;
-	if (squash(channel).includes(squash(artist)) || squash(artist).includes(squash(channel))) score += 4;
-	if (/-\s*topic$/i.test(channel) || /official|公式/i.test(channel)) score += 2;
-	if (squash(videoTitle).includes(squash(title))) score += 2;
-	if (/official|mv|music video/i.test(videoTitle)) score += 1;
+	const sameArtist = squash(channel).includes(squash(artist)) || squash(artist).includes(squash(channel));
+	if (sameArtist) score += 4;
+	const topic = /-\s*topic$/i.test(channel);
+	const latin = (v: string) => /^[\x20-\x7e]+$/.test(v.trim());
+	const otherScript = latin(channel.replace(/\s*-\s*topic$/i, "")) !== latin(artist);
+	if ((topic && (sameArtist || otherScript)) || (!topic && /official|公式/i.test(channel))) score += 2;
+	if (/official|mv|pv|music video/i.test(videoTitle)) score += 1;
 	if (NOT_ORIGINAL.test(videoTitle) && !NOT_ORIGINAL.test(title)) score -= 6;
+	if (LIVE.test(videoTitle) && !LIVE.test(title)) score -= 2;
 	return score;
 };
 
@@ -100,12 +130,13 @@ export const findVideoId = async (apiKey: string, artist: string, title: string)
 		key: apiKey,
 	});
 	const res = await fetch(`https://www.googleapis.com/youtube/v3/search?${params}`);
-	if (!res.ok) return null;
+	if (!res.ok) throw new Error(`youtube ${res.status}`);
 	const data = (await res.json()) as { items?: SearchItem[] };
 	const ranked = (data.items ?? [])
-		.map((item, i) => ({ id: item.id?.videoId, score: scoreVideo(item, artist, title) - i * 0.1 }))
+		.filter((item) => titleMatches(item.snippet?.title ?? "", title, artist))
+		.map((item, i) => ({ id: item.id?.videoId, score: scoreVideo(item, artist, title) + 2 - i * 0.1 }))
 		.filter((r): r is { id: string; score: number } => !!r.id && YOUTUBE_ID.test(r.id))
 		.sort((a, b) => b.score - a.score);
 	const best = ranked[0];
-	return best && best.score >= 2 ? best.id : null;
+	return best && best.score >= 3 ? best.id : null;
 };

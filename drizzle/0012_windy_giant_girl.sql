@@ -1,0 +1,1 @@
+ALTER TABLE `songs` ADD `video_checked_at` integer;
