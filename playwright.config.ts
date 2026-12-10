@@ -7,7 +7,7 @@ export default defineConfig({
 	reporter: [["list"]],
 	outputDir: "e2e/.results",
 	use: {
-		baseURL: process.env.E2E_BASE_URL ?? "http://localhost:5179",
+		baseURL: process.env.E2E_BASE_URL ?? "http://localhost:5181",
 		channel: "chrome",
 		headless: true,
 		locale: "ja-JP",
@@ -19,8 +19,8 @@ export default defineConfig({
 		{ name: "desktop", use: { viewport: { width: 1440, height: 900 } } },
 	],
 	webServer: {
-		command: "npx vite --port 5179 --strictPort",
-		url: "http://localhost:5179/api/auth-config",
+		command: "sh e2e/server.sh",
+		url: "http://localhost:5181/api/auth-config",
 		reuseExistingServer: true,
 		timeout: 60_000,
 	},
