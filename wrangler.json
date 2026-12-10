@@ -14,8 +14,13 @@
 		"directory": "./dist/client",
 		"not_found_handling": "single-page-application",
 		"run_worker_first": [
-			"/api/*"
-		]
+			"/api/*",
+			"/c/*",
+			"/songs/*",
+			"/og/*",
+			"/sitemap.xml"
+		],
+		"binding": "ASSETS"
 	},
 	"d1_databases": [
 		{

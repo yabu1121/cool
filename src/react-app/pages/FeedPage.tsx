@@ -9,6 +9,7 @@ import AccountButton from "../ui/AccountButton";
 import Logo from "../ui/Logo";
 import ReactionBar from "../ui/ReactionBar";
 import { blockedAuthors, visibleTo } from "../ui/store";
+import EmptyArt from "../ui/EmptyArt";
 
 type Tab = "new" | "top";
 
@@ -137,6 +138,7 @@ const FeedPage = () => {
 				{!list && !loaded.error && <p className="muted slide">読み込み中…</p>}
 				{list && list.length === 0 && (
 					<div className="slide" style={{ justifyContent: "center", alignItems: "center", textAlign: "center" }}>
+						<EmptyArt size={140} />
 						<p className="muted">まだ切り抜きがありません。</p>
 						<Link to="/post" className="btn dark">
 							切り抜く

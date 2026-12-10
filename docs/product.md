@@ -99,3 +99,9 @@
 - YouTube のプレーヤーはテストの中だけ偽物に差し替える（ヘッドレスでは再生できないことがあり結果がぶれるため）。本物の再生は Chrome で目で確かめる
 - 画面の写真は e2e/.shots に出る。投稿の流れで作ったデータは最後に消す
 - 本番と同じヘッダー（public/_headers の CSP など）で試すときは、`npx vite preview --port 5180` を立ててから `E2E_BASE_URL=http://localhost:5180 npx playwright test`
+
+## 画像と SEO・AEO
+- ロゴと紹介用の画像は brand/（README あり）。アイコンは public/icons と favicon、manifest.webmanifest
+- 共有カード：サイト全体は public/og.png。切り抜きは /og/c/<番号>.png、曲は /og/s/<番号>.png を src/worker/share.ts がその場で作り、Cache API に7日置く（workers-og。フォントは Google Fonts から使う文字だけ取る）
+- /c/<番号> と /songs/<番号> は、サーバーが index.html の title・説明・canonical・og を書き換え、JSON-LD（CreativeWork / MusicRecording）と noscript の説明を足して返す。ない切り抜きは 404
+- /sitemap.xml はサーバーが作る（固定ページ＋切り抜きのある曲＋切り抜き、それぞれ最大5000）。robots.txt と llms.txt は public/

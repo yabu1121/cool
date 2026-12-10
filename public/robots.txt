@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /me
+
+Sitemap: https://cool.y4bu.net/sitemap.xml

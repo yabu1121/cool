@@ -7,6 +7,7 @@ import Account from "../ui/Account";
 import AccountButton from "../ui/AccountButton";
 import MomentMenu from "../ui/MomentMenu";
 import { tokens } from "../ui/tokens";
+import EmptyArt from "../ui/EmptyArt";
 
 type Tab = "reacted" | "mine";
 
@@ -168,7 +169,10 @@ const CollectionPage = () => {
 					{error && <p className="error">{error}</p>}
 					{!me && !error && <p className="muted">読み込み中…</p>}
 					{me && months.length === 0 && (
-						<p className="muted">{tab === "reacted" ? "リアクションした切り抜きがここに並びます。" : "切り抜いた曲がここに並びます。"}</p>
+						<div className="empty">
+								<EmptyArt size={110} />
+								<p className="muted">{tab === "reacted" ? "リアクションした切り抜きがここに並びます。" : "切り抜いた曲がここに並びます。"}</p>
+							</div>
 					)}
 					{months.map((mo) => (
 						<section key={mo.key} className="stack" style={{ gap: 10 }}>

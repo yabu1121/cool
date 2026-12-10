@@ -10,6 +10,7 @@ import LoginNudge from "../ui/LoginNudge";
 import Scrubber from "../ui/Scrubber";
 import { blockedAuthors, visibleTo } from "../ui/store";
 import { tokens } from "../ui/tokens";
+import EmptyArt from "../ui/EmptyArt";
 
 const REACTION_LEAD = 1;
 const TAP_LENGTH = 10;
@@ -488,7 +489,12 @@ const SongPage = () => {
 								))}
 							</select>
 						</div>
-						{shown.length === 0 && <p className="muted">まだ切り抜かれていません。</p>}
+						{shown.length === 0 && (
+							<div className="empty">
+								<EmptyArt size={96} />
+								<p className="muted">まだ切り抜かれていません。</p>
+							</div>
+						)}
 						<ul className="list boom-list" style={{ marginTop: 8 }}>
 							{shown.map((m) => {
 								const mine = myTokens[m.id] !== undefined || (detail.ownIds ?? []).includes(m.id);

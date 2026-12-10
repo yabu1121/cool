@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { api, clock, KINDS, kindOf, songLength, type Kind, type Period, type Song } from "../api";
 import Dial from "../ui/Dial";
 import { blockedAuthors, visibleTo } from "../ui/store";
+import EmptyArt from "../ui/EmptyArt";
 
 const PERIODS: { id: Period; label: string }[] = [
 	{ id: "week", label: "今週" },
@@ -111,7 +112,12 @@ const RankingPage = () => {
 
 			{loaded.error && loaded.key === key && <p className="error">{loaded.error}</p>}
 			{!rows && <p className="muted">読み込み中…</p>}
-			{rows && rows.length === 0 && <p className="muted">{periodLabel}はまだありません。</p>}
+			{rows && rows.length === 0 && (
+				<div className="empty">
+					<EmptyArt size={110} />
+					<p className="muted">{periodLabel}はまだありません。</p>
+				</div>
+			)}
 
 			<div className="rank-grid">
 				{podium.length > 0 && (

@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { contacts, likes, MOMENT_KINDS, moments, REACTIONS, reports, songs, type MomentKind, type Reaction } from "./db/schema";
 import { createAuth, currentUser, googleEnabled } from "./auth";
 import { lookupSong, searchSongs } from "./itunes";
+import { mountShare } from "./share";
 import { fetchVideoInfo, findVideoId, parseYoutubeLink, songQueryFromVideo } from "./youtube";
 
 type Bindings = Env & { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string };
@@ -775,5 +776,7 @@ app.post("/api/admin/contacts/:id", async (c) => {
 	if (!row) return c.json({ error: "見つかりません" }, 404);
 	return c.json(row);
 });
+
+mountShare(app as unknown as Parameters<typeof mountShare>[0]);
 
 export default app;
