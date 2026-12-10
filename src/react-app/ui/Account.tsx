@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { authClient } from "../auth";
+import Consent from "./Consent";
 
 type Props = { compact?: boolean };
 
@@ -60,6 +61,7 @@ const Account = ({ compact = false }: Props) => {
 					Google でログイン
 				</button>
 			)}
+			{google && <Consent action="ログインする" />}
 		</div>
 	);
 };

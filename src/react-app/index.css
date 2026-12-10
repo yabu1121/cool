@@ -1850,3 +1850,16 @@ select {
 		animation: none;
 	}
 }
+
+.consent {
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.6;
+	color: var(--sub);
+	text-align: center;
+}
+
+.consent a {
+	color: var(--sky-deep);
+	text-decoration: underline;
+}

@@ -37,13 +37,9 @@ const AccountButton = ({ label = "ログイン" }: { label?: string }) => {
 	if (!google) return null;
 
 	return (
-		<button
-			type="button"
-			className="btn white small login-btn"
-			onClick={() => authClient.signIn.social({ provider: "google", callbackURL: location.pathname })}
-		>
+		<Link to="/settings#account" className="btn white small login-btn">
 			{label}
-		</button>
+		</Link>
 	);
 };
 

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router";
 import { api } from "../api";
 import Account from "../ui/Account";
+import Consent from "../ui/Consent";
 import { blockedAuthors } from "../ui/store";
 
 const SettingsPage = () => {
@@ -13,7 +14,7 @@ const SettingsPage = () => {
 	const { hash } = useLocation();
 
 	useEffect(() => {
-		if (hash === "#contact") document.getElementById("contact")?.scrollIntoView({ behavior: "smooth" });
+		if (hash === "#contact" || hash === "#account") document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "smooth" });
 	}, [hash]);
 
 	const submit = async (e: FormEvent) => {
@@ -35,7 +36,7 @@ const SettingsPage = () => {
 				<h1 className="page-title">その他</h1>
 			</div>
 
-			<section className="card stack boom">
+			<section id="account" className="card stack boom" style={{ scrollMarginTop: 20 }}>
 				<h2 className="section-title">アカウント</h2>
 				<Account />
 			</section>
@@ -73,6 +74,7 @@ const SettingsPage = () => {
 						<button type="submit" className="btn dark" style={{ alignSelf: "flex-start" }} disabled={state === "sending"}>
 							{state === "sending" ? "送っています…" : "送る"}
 						</button>
+						<Consent action="送る" privacyOnly left />
 					</form>
 				)}
 			</section>

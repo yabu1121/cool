@@ -7,6 +7,7 @@ import { Back, Pause, Play } from "../ui/Icons";
 import MomentMenu from "../ui/MomentMenu";
 import ReactionBar from "../ui/ReactionBar";
 import LoginNudge from "../ui/LoginNudge";
+import Consent from "../ui/Consent";
 import Scrubber from "../ui/Scrubber";
 import { blockedAuthors, visibleTo } from "../ui/store";
 import { tokens } from "../ui/tokens";
@@ -418,6 +419,7 @@ const SongPage = () => {
 											</button>
 										))}
 									</div>
+									<Consent action="投稿する" />
 									<button
 										type="button"
 										className="text-btn"
