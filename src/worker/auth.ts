@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { bearer, oneTimeToken } from "better-auth/plugins";
 import { drizzle } from "drizzle-orm/d1";
 import { account, session, user, verification } from "./db/auth-schema";
 
@@ -20,6 +21,7 @@ export const createAuth = (env: AuthEnv) =>
 		socialProviders: googleEnabled(env)
 			? { google: { clientId: env.GOOGLE_CLIENT_ID as string, clientSecret: env.GOOGLE_CLIENT_SECRET as string } }
 			: {},
+		plugins: [bearer(), oneTimeToken({ expiresIn: 3, disableClientRequest: true, storeToken: "hashed" })],
 	});
 
 export const currentUser = async (env: AuthEnv, headers: Headers) => {

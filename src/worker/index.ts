@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { and, count, desc, eq, inArray, max, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
+import { verification } from "./db/auth-schema";
 import { contacts, likes, MOMENT_KINDS, moments, REACTIONS, reports, songs, type MomentKind, type Reaction } from "./db/schema";
 import { createAuth, currentUser, googleEnabled } from "./auth";
 import { lookupSong, searchSongs } from "./itunes";
@@ -22,6 +23,94 @@ app.use("/api/*", async (c, next) => {
 app.on(["GET", "POST"], "/api/auth/*", (c) => createAuth(c.env).handler(c.req.raw));
 
 app.get("/api/auth-config", (c) => c.json({ google: googleEnabled(c.env) }));
+
+const APP_STATE = /^[A-Za-z0-9_-]{16,64}$/;
+const APP_CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
+const APP_COOKIE = "cool_app";
+const APP_CODE_TTL = 3 * 60 * 1000;
+
+const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+const readCookie = (header: string | undefined, name: string) =>
+	(header ?? "")
+		.split(";")
+		.map((v) => v.trim())
+		.find((v) => v.startsWith(`${name}=`))
+		?.slice(name.length + 1);
+
+const appCookie = (url: string, value: string, maxAge: number) =>
+	`${APP_COOKIE}=${value}; Path=/app; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${url.startsWith("https:") ? "; Secure" : ""}`;
+
+app.get("/app/login", async (c) => {
+	const state = c.req.query("state") ?? "";
+	const challenge = c.req.query("challenge") ?? "";
+	if (!APP_STATE.test(state) || !APP_CHALLENGE.test(challenge) || !googleEnabled(c.env)) return c.text("ログインを始められませんでした", 400);
+	const res = await createAuth(c.env).api.signInSocial({
+		body: { provider: "google", callbackURL: `/app/done?state=${state}`, errorCallbackURL: `/app/done?state=${state}&error=1` },
+		headers: c.req.raw.headers,
+		asResponse: true,
+	});
+	const data = (await res.json().catch(() => null)) as { url?: string } | null;
+	if (!data?.url) return c.text("ログインを始められませんでした", 502);
+	const out = new Headers({ Location: data.url, "Cache-Control": "no-store" });
+	for (const cookie of res.headers.getSetCookie()) out.append("Set-Cookie", cookie);
+	out.append("Set-Cookie", appCookie(c.req.url, `${state}.${challenge}`, 600));
+	return new Response(null, { status: 302, headers: out });
+});
+
+app.get("/app/done", async (c) => {
+	const state = c.req.query("state") ?? "";
+	if (!APP_STATE.test(state)) return c.text("ログインできませんでした", 400);
+	const [cookieState, challenge] = (readCookie(c.req.header("Cookie"), APP_COOKIE) ?? "").split(".");
+	const back = new URL("cool://auth");
+	back.searchParams.set("state", state);
+	const headers = new Headers({ "Cache-Control": "no-store" });
+	headers.append("Set-Cookie", appCookie(c.req.url, "", 0));
+	let code: string | null = null;
+	if (!c.req.query("error") && cookieState === state && challenge && APP_CHALLENGE.test(challenge)) {
+		const ott = await createAuth(c.env)
+			.api.generateOneTimeToken({ headers: c.req.raw.headers })
+			.catch(() => null);
+		if (ott?.token) {
+			code = base64url(crypto.getRandomValues(new Uint8Array(32)));
+			const now = new Date();
+			await db(c.env)
+				.insert(verification)
+				.values({
+					id: crypto.randomUUID(),
+					identifier: `app-code:${code}`,
+					value: JSON.stringify({ ott: ott.token, challenge }),
+					expiresAt: new Date(now.getTime() + APP_CODE_TTL),
+					createdAt: now,
+					updatedAt: now,
+				});
+		}
+	}
+	if (code) back.searchParams.set("code", code);
+	else back.searchParams.set("error", "1");
+	headers.set("Location", back.toString());
+	return new Response(null, { status: 302, headers });
+});
+
+app.post("/api/app/exchange", async (c) => {
+	const input = await c.req.json<{ code?: unknown; verifier?: unknown }>().catch(() => null);
+	const code = typeof input?.code === "string" ? input.code : "";
+	const verifier = typeof input?.verifier === "string" ? input.verifier : "";
+	if (!/^[A-Za-z0-9_-]{43}$/.test(code) || !/^[A-Za-z0-9_-]{43,128}$/.test(verifier)) return c.json({ error: "ログインできませんでした" }, 400);
+	const [row] = await db(c.env)
+		.delete(verification)
+		.where(eq(verification.identifier, `app-code:${code}`))
+		.returning();
+	if (!row || row.expiresAt.getTime() < Date.now()) return c.json({ error: "ログインできませんでした" }, 400);
+	const { ott, challenge } = JSON.parse(row.value) as { ott: string; challenge: string };
+	const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+	if (!sameText(base64url(digest), challenge)) return c.json({ error: "ログインできませんでした" }, 400);
+	const session = await createAuth(c.env)
+		.api.verifyOneTimeToken({ body: { token: ott } })
+		.catch(() => null);
+	if (!session?.session?.token) return c.json({ error: "ログインできませんでした" }, 400);
+	return c.json({ token: session.session.token });
+});
 
 const BODY_MAX = 200;
 const RANGE_MAX = 60;

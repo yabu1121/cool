@@ -18,7 +18,8 @@
 			"/c/*",
 			"/songs/*",
 			"/og/*",
-			"/sitemap.xml"
+			"/sitemap.xml",
+			"/app/*"
 		],
 		"binding": "ASSETS"
 	},
