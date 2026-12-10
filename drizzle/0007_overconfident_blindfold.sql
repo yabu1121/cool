@@ -1,0 +1,1 @@
+ALTER TABLE `songs` ADD `verified` integer DEFAULT true NOT NULL;

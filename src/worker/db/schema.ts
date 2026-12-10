@@ -17,6 +17,7 @@ export const songs = sqliteTable("songs", {
 	storeUrl: text("store_url"),
 	durationMs: integer("duration_ms"),
 	youtubeId: text("youtube_id"),
+	verified: integer("verified", { mode: "boolean" }).notNull().default(true),
 	createdAt: integer("created_at", { mode: "timestamp" })
 		.notNull()
 		.default(sql`(unixepoch())`),

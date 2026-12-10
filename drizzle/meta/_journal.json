@@ -50,6 +50,13 @@
       "when": 1796879916569,
       "tag": "0006_unknown_ronan",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796880255891,
+      "tag": "0007_overconfident_blindfold",
+      "breakpoints": true
     }
   ]
 }

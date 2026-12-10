@@ -72,7 +72,17 @@ const findSong = async (env: Env, id: string) => {
 
 const ensureSong = async (env: Env, id: string) => {
 	const found = await findSong(env, id);
-	if (found) return found;
+	if (found?.verified) return found;
+	if (found) {
+		const checked = await lookupSong(id).catch(() => undefined);
+		if (checked === undefined) return found;
+		if (checked === null) {
+			await db(env).delete(songs).where(and(eq(songs.id, id), eq(songs.verified, false), sql`not exists (select 1 from moments where moments.song_id = ${id})`));
+			return null;
+		}
+		await db(env).update(songs).set({ ...checked, verified: true }).where(eq(songs.id, id));
+		return findSong(env, id);
+	}
 	const song = await lookupSong(id);
 	if (!song) return null;
 	await db(env).insert(songs).values(song).onConflictDoNothing();
@@ -127,7 +137,7 @@ app.post("/api/songs", async (c) => {
 	if (verified === null) return c.json({ error: "曲が見つかりません" }, 404);
 	await db(c.env)
 		.insert(songs)
-		.values(verified ?? { id, title, artistId, artistName, albumName, artworkUrl, storeUrl, durationMs })
+		.values(verified ?? { id, title, artistId, artistName, albumName, artworkUrl, storeUrl, durationMs, verified: false })
 		.onConflictDoNothing();
 	return c.json({ ok: true });
 });
