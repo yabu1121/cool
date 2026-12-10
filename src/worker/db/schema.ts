@@ -58,11 +58,12 @@ export const reports = sqliteTable(
 			.notNull()
 			.references(() => moments.id),
 		reason: text("reason").notNull(),
+		reporterKey: text("reporter_key").notNull().default(""),
 		createdAt: integer("created_at", { mode: "timestamp" })
 			.notNull()
 			.default(sql`(unixepoch())`),
 	},
-	(t) => [index("reports_moment_idx").on(t.momentId)],
+	(t) => [index("reports_moment_idx").on(t.momentId), uniqueIndex("reports_moment_reporter_idx").on(t.momentId, t.reporterKey)],
 );
 
 export const likes = sqliteTable(

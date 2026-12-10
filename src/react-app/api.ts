@@ -163,7 +163,7 @@ export const api = {
 	songs: (sort: "new" | "popular", kind?: Kind) =>
 		request<{ songs: SongSummary[] }>(`/api/songs?sort=${sort}${kind ? `&kind=${kind}` : ""}`),
 	report: (momentId: number, reason: string) =>
-		request<{ ok: true }>(`/api/moments/${momentId}/report`, sendJson("POST", { reason })),
+		request<{ ok: true }>(`/api/moments/${momentId}/report`, sendJson("POST", { reason, deviceId: deviceId() })),
 	contact: (body: string, replyTo: string) => request<{ ok: true }>("/api/contact", sendJson("POST", { body, replyTo })),
 	adminContacts: (token: string) =>
 		request<{ items: Contact[] }>("/api/admin/contacts", { headers: { Authorization: `Bearer ${token}` } }),

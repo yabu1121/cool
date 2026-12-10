@@ -571,13 +571,23 @@ app.get("/api/songs", async (c) => {
 app.post("/api/moments/:id/report", async (c) => {
 	const id = c.req.param("id");
 	if (!MOMENT_ID.test(id)) return c.json({ error: "見つかりません" }, 404);
-	const input = await c.req.json<{ reason?: unknown }>().catch(() => null);
+	const input = await c.req.json<{ reason?: unknown; deviceId?: unknown }>().catch(() => null);
 	const reason = REPORT_REASONS.find((r) => r === input?.reason);
 	if (!reason) return c.json({ error: "理由を選んでください" }, 400);
 	const [target] = await db(c.env).select({ id: moments.id }).from(moments).where(eq(moments.id, Number(id))).limit(1);
 	if (!target) return c.json({ error: "見つかりません" }, 404);
-	await db(c.env).insert(reports).values({ momentId: target.id, reason });
-	const [{ n }] = await db(c.env).select({ n: count() }).from(reports).where(eq(reports.momentId, target.id));
+	const u = await currentUser(c.env, c.req.raw.headers);
+	const deviceId = typeof input?.deviceId === "string" && DEVICE_ID.test(input.deviceId) ? input.deviceId : null;
+	const reporterKey = u
+		? `user:${u.id}`
+		: deviceId
+			? `d:${await authorKeyOf(deviceId)}`
+			: `ip:${await authorKeyOf(`ip:${clientKey((n) => c.req.header(n))}`)}`;
+	await db(c.env).insert(reports).values({ momentId: target.id, reason, reporterKey }).onConflictDoNothing();
+	const [{ n }] = await db(c.env)
+		.select({ n: sql<number>`count(DISTINCT ${reports.reporterKey})` })
+		.from(reports)
+		.where(eq(reports.momentId, target.id));
 	if (n >= AUTO_HIDE_REPORTS) await db(c.env).update(moments).set({ hidden: true }).where(eq(moments.id, target.id));
 	return c.json({ ok: true });
 });
