@@ -95,10 +95,10 @@ const SharedPage = () => {
 						</button>
 					</div>
 					<ReactionBar momentId={moment.id} counts={moment.reactions} />
-					<Link to={`/songs/${song.id}`} className="btn dark block">
+					<Link to={`/songs/${song.id}${moment.youtubeId ? `?v=${moment.youtubeId}` : ""}`} className="btn dark block">
 						自分もこの曲を切り抜く
 					</Link>
-					<Link to={`/songs/${song.id}`} className="btn block">
+					<Link to={`/songs/${song.id}${moment.youtubeId ? `?v=${moment.youtubeId}` : ""}`} className="btn block">
 						この曲のほかの切り抜き
 					</Link>
 				</section>

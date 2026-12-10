@@ -1946,3 +1946,44 @@ select {
 	padding: 0;
 	margin-bottom: 4px;
 }
+
+.video-list {
+	display: grid;
+	gap: 2px;
+}
+
+.video-list .result[aria-pressed="true"] {
+	background: var(--pale);
+}
+
+.video-list .thumb {
+	width: 112px;
+	height: 63px;
+	border-radius: 10px;
+}
+
+.video-meta {
+	display: grid;
+	gap: 4px;
+	min-width: 0;
+	justify-items: start;
+}
+
+.video-title {
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	font-size: 14px;
+	font-weight: 700;
+	line-height: 1.4;
+}
+
+.video-meta .chip {
+	padding: 2px 10px;
+	font-size: 11px;
+}
+
+.chip.kind-official {
+	background: var(--yellow);
+}

@@ -192,7 +192,7 @@ const FeedPage = () => {
 								<ReactionBar momentId={m.id} counts={m.reactions} />
 
 								<div className="row">
-									<Link to={`/songs/${m.song.id}`} className="btn small yellow">
+									<Link to={`/songs/${m.song.id}${m.youtubeId ? `?v=${m.youtubeId}` : ""}`} className="btn small yellow">
 										この曲で切り抜く
 									</Link>
 									<MomentMenu moment={m} song={m.song} />

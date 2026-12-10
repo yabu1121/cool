@@ -12,13 +12,24 @@ import {
 	REACTIONS,
 	reports,
 	songs,
+	songVideos,
 	type MomentKind,
 	type Reaction,
 } from "./db/schema";
 import { createAuth, currentUser, googleEnabled } from "./auth";
 import { lookupSong, searchSongs } from "./itunes";
 import { mountShare } from "./share";
-import { checkPastedVideo, fetchVideoInfo, fetchVideoSeconds, findVideoId, parseYoutubeLink, songQueryFromVideo } from "./youtube";
+import {
+	checkPastedVideo,
+	classifyVideo,
+	fetchVideoDetails,
+	fetchVideoInfo,
+	parseYoutubeLink,
+	searchVideos,
+	songQueryFromVideo,
+	usableVideo,
+	type VideoCandidate,
+} from "./youtube";
 
 type Bindings = Env & { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string };
 
@@ -243,20 +254,61 @@ const loadSong = async (env: Env, id: string) => {
 
 const VIDEO_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
 
-const attachVideo = async (env: Bindings, song: typeof songs.$inferSelect) => {
-	if (song.youtubeId || !env.YOUTUBE_API_KEY) return song;
-	if (song.videoCheckedAt && Date.now() - song.videoCheckedAt.getTime() < VIDEO_RETRY_MS) return song;
-	const youtubeId = await findVideoId(env.YOUTUBE_API_KEY, song.artistName, song.title).catch(() => undefined);
-	if (youtubeId === undefined) return song;
-	if (!youtubeId) {
-		await db(env).update(songs).set({ videoCheckedAt: new Date() }).where(eq(songs.id, song.id));
-		return song;
-	}
+const videoFields = {
+	youtubeId: songVideos.youtubeId,
+	title: songVideos.title,
+	channel: songVideos.channel,
+	seconds: songVideos.seconds,
+	views: songVideos.views,
+	kind: songVideos.kind,
+};
+
+const listVideos = async (env: Env, song: { id: string; title: string; artistName: string; youtubeId: string | null }) =>
+	(await db(env).select(videoFields).from(songVideos).where(eq(songVideos.songId, song.id)))
+		.filter((v) => v.youtubeId === song.youtubeId || usableVideo(v.title, song))
+		.map((v) => ({ ...v, kind: classifyVideo(v.title, v.channel, song) }));
+
+const saveVideos = async (env: Env, songId: string, list: VideoCandidate[]) => {
+	if (list.length === 0) return;
 	await db(env)
-		.update(songs)
-		.set({ youtubeId })
-		.where(and(eq(songs.id, song.id), sql`${songs.youtubeId} is null`));
-	return (await findSong(env, song.id)) ?? song;
+		.insert(songVideos)
+		.values(list.map((v) => ({ songId, ...v })))
+		.onConflictDoUpdate({ target: [songVideos.songId, songVideos.youtubeId], set: { views: sql`excluded.views`, seconds: sql`excluded.seconds` } });
+};
+
+const ensureVideos = async (env: Bindings, song: typeof songs.$inferSelect) => {
+	let videos = await listVideos(env, song);
+	const fresh = song.videoCheckedAt && Date.now() - song.videoCheckedAt.getTime() < VIDEO_RETRY_MS;
+	if (videos.length === 0 && !fresh && env.YOUTUBE_API_KEY) {
+		const found = await searchVideos(env.YOUTUBE_API_KEY, song).catch(() => null);
+		if (found) {
+			await saveVideos(env, song.id, found);
+			await db(env).update(songs).set({ videoCheckedAt: new Date() }).where(eq(songs.id, song.id));
+			videos = await listVideos(env, song);
+		}
+	}
+	if (song.youtubeId && !videos.some((v) => v.youtubeId === song.youtubeId)) {
+		const info = await fetchVideoInfo(song.youtubeId).catch(() => null);
+		const legacy: VideoCandidate = {
+			youtubeId: song.youtubeId,
+			title: info?.title ?? song.title,
+			channel: info?.channel ?? "",
+			seconds: null,
+			views: null,
+			kind: info ? classifyVideo(info.title, info.channel, song) : "other",
+		};
+		await saveVideos(env, song.id, [legacy]);
+		videos = [...videos, legacy];
+	}
+	if (!song.youtubeId && videos.length > 0) {
+		const first = videos.find((v) => v.kind === "official") ?? videos[0];
+		await db(env)
+			.update(songs)
+			.set({ youtubeId: first.youtubeId })
+			.where(and(eq(songs.id, song.id), sql`${songs.youtubeId} is null`));
+		song = { ...song, youtubeId: first.youtubeId };
+	}
+	return { song, videos };
 };
 
 const isHost = (v: unknown, ok: (host: string) => boolean) => {
@@ -368,7 +420,7 @@ app.get("/api/songs/:id", async (c) => {
 	}
 	const loaded = await loadSong(c.env, id);
 	if ("error" in loaded) return c.json({ error: loaded.error }, loaded.status);
-	const song = await attachVideo(c.env, loaded.song);
+	const { song, videos } = await ensureVideos(c.env, loaded.song);
 	const list = await db(c.env)
 		.select(publicMoment)
 		.from(moments)
@@ -384,7 +436,7 @@ app.get("/api/songs/:id", async (c) => {
 					.where(and(eq(moments.songId, song.id), eq(moments.userId, u.id)))
 			).map((r) => r.id)
 		: [];
-	return c.json({ song, moments: await withReactions(c.env, list), ownIds });
+	return c.json({ song, videos, moments: await withReactions(c.env, list), ownIds });
 });
 
 app.put("/api/songs/:id/youtube", async (c) => {
@@ -395,18 +447,28 @@ app.put("/api/songs/:id/youtube", async (c) => {
 	if (!link) return c.json({ error: "YouTube の動画のリンクを貼ってください" }, 400);
 
 	const { song } = loaded;
-	if (song.youtubeId === link.id) return c.json({ youtubeId: link.id, kept: false });
-	if (song.youtubeId) {
-		const [used] = await db(c.env).select({ id: moments.id }).from(moments).where(eq(moments.songId, song.id)).limit(1);
-		if (used) return c.json({ youtubeId: song.youtubeId, kept: true });
-	}
-	const video = await fetchVideoInfo(link.id).catch(() => null);
-	if (!video) return c.json({ error: "この動画は埋め込めないようです" }, 400);
-	const seconds = c.env.YOUTUBE_API_KEY ? await fetchVideoSeconds(c.env.YOUTUBE_API_KEY, link.id).catch(() => null) : null;
-	const problem = checkPastedVideo(video, song, seconds);
+	const [have] = await db(c.env)
+		.select(videoFields)
+		.from(songVideos)
+		.where(and(eq(songVideos.songId, song.id), eq(songVideos.youtubeId, link.id)))
+		.limit(1);
+	if (have) return c.json({ youtubeId: link.id, video: have });
+	const info = await fetchVideoInfo(link.id).catch(() => null);
+	if (!info) return c.json({ error: "この動画は埋め込めないようです" }, 400);
+	const detail = c.env.YOUTUBE_API_KEY ? (await fetchVideoDetails(c.env.YOUTUBE_API_KEY, [link.id]).catch(() => null))?.get(link.id) : undefined;
+	const problem = checkPastedVideo(info, song, detail?.seconds ?? null);
 	if (problem) return c.json({ error: problem }, 400);
-	await db(c.env).update(songs).set({ youtubeId: link.id }).where(eq(songs.id, song.id));
-	return c.json({ youtubeId: link.id, kept: false });
+	const video: VideoCandidate = {
+		youtubeId: link.id,
+		title: info.title,
+		channel: info.channel,
+		seconds: detail?.seconds ?? null,
+		views: detail?.views ?? null,
+		kind: classifyVideo(info.title, info.channel, song),
+	};
+	await saveVideos(c.env, song.id, [video]);
+	if (!song.youtubeId) await db(c.env).update(songs).set({ youtubeId: link.id }).where(eq(songs.id, song.id));
+	return c.json({ youtubeId: link.id, video });
 });
 
 app.post("/api/songs/:id/moments", async (c) => {
@@ -417,11 +479,21 @@ app.post("/api/songs/:id/moments", async (c) => {
 	const { success } = await c.env.POST_LIMIT.limit({ key: clientKey((n) => c.req.header(n)) });
 	if (!success) return c.json(TOO_MANY, 429);
 
-	const input = await c.req.json<{ seconds?: unknown; endSeconds?: unknown; kind?: unknown; body?: unknown; deviceId?: unknown }>().catch(() => null);
+	const input = await c.req
+		.json<{ seconds?: unknown; endSeconds?: unknown; kind?: unknown; body?: unknown; deviceId?: unknown; youtubeId?: unknown }>()
+		.catch(() => null);
+	const youtubeId = typeof input?.youtubeId === "string" ? input.youtubeId : song.youtubeId;
+	if (!youtubeId) return c.json({ error: "動画を選んでください" }, 400);
+	const [chosen] = await db(c.env)
+		.select({ seconds: songVideos.seconds })
+		.from(songVideos)
+		.where(and(eq(songVideos.songId, song.id), eq(songVideos.youtubeId, youtubeId)))
+		.limit(1);
+	if (!chosen && youtubeId !== song.youtubeId) return c.json({ error: "この曲の動画ではありません" }, 400);
 	const authorKey = typeof input?.deviceId === "string" && DEVICE_ID.test(input.deviceId) ? await authorKeyOf(input.deviceId) : null;
 	const seconds = typeof input?.seconds === "number" ? Math.floor(input.seconds) : NaN;
 	const endSeconds = typeof input?.endSeconds === "number" ? Math.ceil(input.endSeconds) : NaN;
-	const maxSeconds = song.durationMs ? Math.ceil(song.durationMs / 1000) : 60 * 60;
+	const maxSeconds = chosen?.seconds ?? (song.durationMs ? Math.ceil(song.durationMs / 1000) : 60 * 60);
 	const body = typeof input?.body === "string" ? input.body.trim() : "";
 
 	if (!Number.isFinite(seconds) || !Number.isFinite(endSeconds) || seconds < 0 || endSeconds > maxSeconds) {
@@ -440,7 +512,7 @@ app.post("/api/songs/:id/moments", async (c) => {
 			songId: song.id,
 			seconds,
 			endSeconds,
-			youtubeId: song.youtubeId,
+			youtubeId,
 			kind: input.kind,
 			body,
 			authorName: ANON,
