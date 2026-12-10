@@ -113,8 +113,8 @@ export type VideoCandidate = {
 
 const COVER = /cover|カバー|歌ってみた|弾いてみた|叩いてみた|演奏してみた|弾き語り|アレンジ|arrange|remix|リミックス/i;
 const EXCLUDE =
-	/実況|配信|切り抜き|ゲーム|プレイ|gameplay|stream|vlog|reaction|リアクション|反応|解説|lyrics?|歌詞|karaoke|カラオケ|耐久|instrumental|tab譜|コード譜|chord|tutorial|弾き方|練習|教則|×|mashup|マッシュアップ|シンクロ|mad\b/i;
-const STREAM = /実況|配信|切り抜き|ゲーム|プレイ|gameplay|stream|vlog|reaction|リアクション|反応|解説/i;
+	/実況|切り抜き|ゲーム|プレイ|gameplay|stream|vlog|reaction|リアクション|反応|解説|lyrics?|歌詞|karaoke|カラオケ|耐久|instrumental|tab譜|コード譜|chord|tutorial|弾き方|練習|教則|×|mashup|マッシュアップ|シンクロ|mad\b/i;
+const STREAM = /実況|切り抜き|ゲーム|プレイ|gameplay|stream|vlog|reaction|リアクション|反応|解説/i;
 
 const officialChannel = (channel: string, artist: string) => {
 	const sameArtist = squash(channel).includes(squash(artist)) || squash(artist).includes(squash(channel));
@@ -196,7 +196,7 @@ export const searchVideos = async (apiKey: string, song: { title: string; artist
 
 export const checkPastedVideo = (video: VideoInfo, song: { title: string; artistName: string; durationMs: number | null }, seconds: number | null) => {
 	if (STREAM.test(video.title) && !STREAM.test(song.title)) {
-		return "実況や配信の動画は使えません。曲そのものの動画（公式の MV や音源、ライブ映像やカバー）のリンクを貼ってください";
+		return "実況や切り抜きの動画は使えません。曲そのものの動画（公式の MV や音源、ライブ映像やカバー）のリンクを貼ってください";
 	}
 	if (!titleMatches(video.title, song.title, song.artistName)) {
 		return "この曲の動画ではないようです。曲名が入った動画のリンクを貼ってください";
