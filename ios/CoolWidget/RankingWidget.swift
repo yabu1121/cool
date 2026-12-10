@@ -29,29 +29,56 @@ struct RankingView: View {
     let entry: RankingEntry
 
     var body: some View {
-        let rows = Array(entry.clips.prefix(family == .systemLarge ? 5 : 3))
+        let large = family == .systemLarge
+        let rows = Array(entry.clips.prefix(large ? 5 : 3))
         if rows.isEmpty {
             EmptyClip()
         } else {
-            VStack(alignment: .leading, spacing: family == .systemLarge ? 10 : 6) {
+            VStack(alignment: .leading, spacing: large ? 10 : 6) {
                 Text("今週のランキング").font(rounded(13)).foregroundStyle(Color.ink)
-                ForEach(Array(rows.enumerated()), id: \.element.id) { i, c in
-                    Link(destination: c.url) {
-                        HStack(spacing: 10) {
-                            Text("\(i + 1)").font(rounded(15)).frame(width: 16).foregroundStyle(i == 0 ? Color.ink : Color.sub)
-                            MiniDial(clip: c, size: family == .systemLarge ? 50 : 34)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(c.title).font(rounded(13)).lineLimit(1)
-                                Text("\(c.artist)・\(c.range)").font(rounded(10, .medium)).foregroundStyle(Color.sub).lineLimit(1)
+                if large, let first = rows.first {
+                    Link(destination: first.url) {
+                        HStack(spacing: 14) {
+                            MiniDial(clip: first, size: 112)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("1位").font(rounded(12))
+                                    .padding(.horizontal, 9).padding(.vertical, 3)
+                                    .background(Color.sun, in: Capsule())
+                                Text(first.range).font(rounded(22))
+                                Text(first.title).font(rounded(16)).lineLimit(1)
+                                Text(first.artist).font(rounded(12, .medium)).foregroundStyle(Color.sub).lineLimit(1)
+                                Text("+\(first.reactions.values.reduce(0, +))").font(rounded(13)).foregroundStyle(Color.sub)
                             }
                             Spacer(minLength: 0)
-                            Text("+\(c.reactions.values.reduce(0, +))").font(rounded(12)).foregroundStyle(Color.sub)
                         }
                         .foregroundStyle(Color.ink)
+                    }
+                    ForEach(Array(rows.dropFirst().enumerated()), id: \.element.id) { i, c in
+                        row(c, rank: i + 2, dial: 44)
+                    }
+                } else {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, c in
+                        row(c, rank: i + 1, dial: 34)
                     }
                 }
                 Spacer(minLength: 0)
             }
+        }
+    }
+
+    private func row(_ c: Clip, rank: Int, dial: CGFloat) -> some View {
+        Link(destination: c.url) {
+            HStack(spacing: 10) {
+                Text("\(rank)").font(rounded(15)).frame(width: 16).foregroundStyle(rank == 1 ? Color.ink : Color.sub)
+                MiniDial(clip: c, size: dial)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(c.title).font(rounded(13)).lineLimit(1)
+                    Text("\(c.artist)・\(c.range)").font(rounded(10, .medium)).foregroundStyle(Color.sub).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Text("+\(c.reactions.values.reduce(0, +))").font(rounded(12)).foregroundStyle(Color.sub)
+            }
+            .foregroundStyle(Color.ink)
         }
     }
 }
