@@ -71,8 +71,8 @@ export const songQueryFromVideo = ({ title, channel }: VideoInfo): string => {
 };
 
 const squash = (v: string) => v.toLowerCase().replace(/[\s・._-]/g, "");
-const NOT_ORIGINAL =
-	/cover|カバー|歌ってみた|弾いてみた|叩いてみた|reaction|リアクション|解説|karaoke|カラオケ|instrumental|piano|ピアノ|lyrics?\s*video|歌詞/i;
+const NOT_ORIGINAL = /cover|カバー|歌ってみた|弾いてみた|叩いてみた|reaction|リアクション|反応|解説|karaoke|カラオケ|instrumental|piano|ピアノ|lyrics?|歌詞/i;
+const LIVE = /\blive\b|ライブ/i;
 
 type SearchItem = { id?: { videoId?: string }; snippet?: { title?: string; channelTitle?: string } };
 
@@ -108,8 +108,9 @@ const scoreVideo = (item: SearchItem, artist: string, title: string) => {
 	let score = 0;
 	if (squash(channel).includes(squash(artist)) || squash(artist).includes(squash(channel))) score += 4;
 	if (/-\s*topic$/i.test(channel) || /official|公式/i.test(channel)) score += 2;
-	if (/official|mv|music video/i.test(videoTitle)) score += 1;
+	if (/official|mv|pv|music video/i.test(videoTitle)) score += 1;
 	if (NOT_ORIGINAL.test(videoTitle) && !NOT_ORIGINAL.test(title)) score -= 6;
+	if (LIVE.test(videoTitle) && !LIVE.test(title)) score -= 2;
 	return score;
 };
 
@@ -133,5 +134,5 @@ export const findVideoId = async (apiKey: string, artist: string, title: string)
 		.filter((r): r is { id: string; score: number } => !!r.id && YOUTUBE_ID.test(r.id))
 		.sort((a, b) => b.score - a.score);
 	const best = ranked[0];
-	return best && best.score >= 2 ? best.id : null;
+	return best && best.score >= 3 ? best.id : null;
 };
