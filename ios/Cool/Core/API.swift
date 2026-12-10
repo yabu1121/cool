@@ -146,11 +146,12 @@ enum API {
         return r.songs
     }
 
-    static func song(_ id: String) async throws -> SongDetail {
+    static func song(_ id: String, known: Song? = nil) async throws -> SongDetail {
         do {
             return try await send("/api/songs/\(id)")
         } catch let e as APIError where e.message.contains("取れませんでした") {
-            if let song = try? await ITunes.lookup(id) {
+            let found: Song? = if let known, known.id == id { known } else { try? await ITunes.lookup(id) }
+            if let song = found {
                 let _: OK = try await send("/api/songs", method: "POST", body: ["song": song.json])
             }
             return try await send("/api/songs/\(id)")

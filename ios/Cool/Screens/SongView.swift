@@ -4,6 +4,7 @@ import WidgetKit
 struct SongView: View {
     let songId: String
     var clip: (Double, Double)? = nil
+    var known: Song? = nil
     @State private var detail: SongDetail?
     @State private var error: String?
     @StateObject private var player = PlayerController()
@@ -215,7 +216,7 @@ struct SongView: View {
 
     private func load() async {
         do {
-            detail = try await API.song(songId)
+            detail = try await API.song(songId, known: known)
         } catch {
             self.error = error.localizedDescription
         }

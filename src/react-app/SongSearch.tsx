@@ -30,6 +30,7 @@ const LinkResolver = ({ url }: { url: string }) => {
 	const choose = async (song: Song) => {
 		setBusy(true);
 		try {
+			await api.saveSong(song).catch(() => undefined);
 			const { youtubeId } = await api.setYoutube(song.id, url);
 			const sameVideo = youtubeId === data.youtubeId;
 			navigate(sameVideo && data.start !== null ? momentPath(song.id, data.start) : `/songs/${song.id}`);
@@ -102,7 +103,7 @@ const SongSearch = ({ placeholder = "曲名・アーティスト名、または 
 				<ul className="results">
 					{current.songs.map((s) => (
 						<li key={s.id}>
-							<Link to={`/songs/${s.id}`} className="result">
+							<Link to={`/songs/${s.id}`} state={{ song: s }} className="result">
 								{s.artworkUrl && <img className="art" src={s.artworkUrl} alt="" width={48} height={48} />}
 								<span>
 									<span className="title">{s.title}</span>
