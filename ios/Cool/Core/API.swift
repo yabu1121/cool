@@ -72,8 +72,11 @@ enum API {
         let song: Song
     }
 
+    struct Deletion: Decodable, Equatable { let purgeAt: String }
+
     struct MeResponse: Decodable {
         let user: AuthUser?
+        let deletion: Deletion?
         let reacted: [MeMoment]
         let mine: [MeMoment]
     }
@@ -94,6 +97,17 @@ enum API {
 
     static func claim() async throws {
         let _: OK = try await send("/api/me/claim", method: "POST", body: ["deviceId": deviceId])
+    }
+
+    private struct DeleteResponse: Decodable { let purgeAt: String }
+
+    static func deleteAccount(reasons: [String], note: String) async throws -> String {
+        let r: DeleteResponse = try await send("/api/me/delete", method: "POST", body: ["confirm": true, "reasons": reasons, "note": note])
+        return r.purgeAt
+    }
+
+    static func cancelDelete() async throws {
+        let _: OK = try await send("/api/me/delete/cancel", method: "POST", body: [:])
     }
 
     static func signOut() async {

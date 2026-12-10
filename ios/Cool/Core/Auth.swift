@@ -51,14 +51,18 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
     static let shared = AuthStore()
 
     @Published private(set) var user: AuthUser?
+    @Published private(set) var deletion: API.Deletion?
     @Published private(set) var busy = false
     @Published var error: String?
 
     var token: String? { Keychain.read() }
 
     func refresh() async {
-        guard token != nil else { user = nil; return }
-        if let me = try? await API.me() { user = me.user }
+        guard token != nil else { user = nil; deletion = nil; return }
+        if let me = try? await API.me() {
+            user = me.user
+            deletion = me.deletion
+        }
     }
 
     func signIn() {
@@ -107,10 +111,25 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
         }
     }
 
+    func requestDeletion(reasons: [String], note: String) async throws -> String {
+        let purgeAt = try await API.deleteAccount(reasons: reasons, note: note)
+        Keychain.write(nil)
+        user = nil
+        deletion = nil
+        WidgetCenter.shared.reloadAllTimelines()
+        return purgeAt
+    }
+
+    func cancelDeletion() async {
+        try? await API.cancelDelete()
+        await refresh()
+    }
+
     func signOut() async {
         await API.signOut()
         Keychain.write(nil)
         user = nil
+        deletion = nil
         WidgetCenter.shared.reloadAllTimelines()
     }
 

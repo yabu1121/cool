@@ -5,6 +5,7 @@ struct CollectionView: View {
     @ObservedObject private var agreements = Stores.agreements
     @State private var me: API.MeResponse?
     @State private var tab = 0
+    @State private var deleting = false
 
     var body: some View {
         ZStack {
@@ -26,6 +27,7 @@ struct CollectionView: View {
             }
         }
         .navigationDestination(for: Song.self) { SongView(songId: $0.id) }
+        .navigationDestination(isPresented: $deleting) { DeleteAccountView() }
         .task { await load() }
         .onChange(of: auth.user) { Task { await load() } }
     }
@@ -38,16 +40,35 @@ struct CollectionView: View {
     @ViewBuilder private var account: some View {
         Card {
             if let u = auth.user {
-                HStack(spacing: 12) {
-                    AsyncImage(url: u.image.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: { Color.ink }
-                        .frame(width: 40, height: 40).clipShape(Circle())
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(u.name).font(AppFont.jp(15)).lineLimit(1)
-                        Text(u.email).font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 12) {
+                        AsyncImage(url: u.image.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: { Color.ink }
+                            .frame(width: 40, height: 40).clipShape(Circle())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(u.name).font(AppFont.jp(15)).lineLimit(1)
+                            Text(u.email).font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
+                        }
+                        Spacer()
+                        if auth.deletion == nil {
+                            Button("ログアウト") { Task { await auth.signOut() } }
+                                .buttonStyle(PillButtonStyle())
+                        }
                     }
-                    Spacer()
-                    Button("ログアウト") { Task { await auth.signOut() } }
-                        .buttonStyle(PillButtonStyle())
+                    if let d = auth.deletion {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("\(whenText(d.purgeAt))に削除されます").font(AppFont.jp(15))
+                            Text("取り消すと、切り抜きもまた見えるようになります").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+                        }
+                        HStack(spacing: 14) {
+                            Button("削除を取り消す") { Task { await auth.cancelDeletion(); await load() } }
+                                .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
+                            Button("ログアウト") { Task { await auth.signOut() } }
+                                .font(AppFont.jp(13)).foregroundStyle(Color.sub)
+                        }
+                    } else {
+                        Button("アカウントを削除") { deleting = true }
+                            .font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+                    }
                 }
             } else {
                 VStack(alignment: .leading, spacing: 10) {
