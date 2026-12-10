@@ -1,7 +1,9 @@
 import SwiftUI
+import WidgetKit
 
 struct SongView: View {
     let songId: String
+    var clip: (Double, Double)? = nil
     @State private var detail: SongDetail?
     @State private var error: String?
     @StateObject private var player = PlayerController()
@@ -53,7 +55,7 @@ struct SongView: View {
         Card(padding: 8) {
             VideoBox {
                 if let vid = song.youtubeId {
-                    YouTubePlayer(videoId: vid, start: 0, controller: player)
+                    YouTubePlayer(videoId: vid, start: clip?.0 ?? 0, loop: clip, controller: player)
                 } else {
                     Text("この曲の動画はまだありません").font(AppFont.jp(13)).foregroundStyle(Color.skyPale)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -203,6 +205,7 @@ struct SongView: View {
                 posted = r.moment
                 draft = nil
                 detail?.moments.insert(r.moment, at: 0)
+                WidgetCenter.shared.reloadAllTimelines()
             } catch {
                 formError = error.localizedDescription
             }

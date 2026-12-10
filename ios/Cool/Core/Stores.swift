@@ -7,14 +7,14 @@ final class LocalSet: ObservableObject {
 
     init(_ key: String) {
         self.key = key
-        items = Set(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        items = Set(Shared.defaults.stringArray(forKey: key) ?? [])
     }
 
     func contains(_ v: String) -> Bool { items.contains(v) }
 
     func set(_ v: String, _ on: Bool) {
         if on { items.insert(v) } else { items.remove(v) }
-        UserDefaults.standard.set(Array(items), forKey: key)
+        Shared.defaults.set(Array(items), forKey: key)
     }
 }
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 struct ReactionBar: View {
     let momentId: Int
@@ -49,6 +50,7 @@ struct ReactionBar: View {
         Task {
             do {
                 counts = try await API.react(momentId, r, on: on)
+                WidgetCenter.shared.reloadAllTimelines()
             } catch {
                 mine.set(key, !on)
                 counts = before

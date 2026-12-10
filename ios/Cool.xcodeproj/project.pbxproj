@@ -6,11 +6,45 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		6F280B0CBECA2DC8D612714F /* CoolWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A93839B2DD062AA4E59B22F0 /* CoolWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		F5DBF7EF3A8B33949AD1E586 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4DC844ABCCFC0D132D087C1C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CA706AA55DCF646E1B08D77E;
+			remoteInfo = CoolWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		229D40006AFDE250D8DCFB9A /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				6F280B0CBECA2DC8D612714F /* CoolWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		A93839B2DD062AA4E59B22F0 /* CoolWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CoolWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		D2A57DC1D883FD21FB995169 /* Cool.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Cool.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		4C5C6E6DE5695F8286C2DE41 /* CoolWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = CoolWidget;
+			sourceTree = "<group>";
+		};
 		AAE3C71672121C2397F9F81F /* Cool */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Cool;
@@ -26,12 +60,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D01E2E2A184F02C57B1B91A1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		F82C06BF29B68F0EB5A72E1D /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				A93839B2DD062AA4E59B22F0 /* CoolWidget.appex */,
 				D2A57DC1D883FD21FB995169 /* Cool.app */,
 			);
 			name = Products;
@@ -40,6 +82,7 @@
 		FAD58DE7366495DB4650CFEF = {
 			isa = PBXGroup;
 			children = (
+				4C5C6E6DE5695F8286C2DE41 /* CoolWidget */,
 				AAE3C71672121C2397F9F81F /* Cool */,
 				F82C06BF29B68F0EB5A72E1D /* Products */,
 			);
@@ -55,10 +98,12 @@
 				25D902C24283AB8CFBAC54DF /* Sources */,
 				8F51EF3B9040A527832BEBBA /* Frameworks */,
 				9B207167E5381C47682C6B4F /* Resources */,
+				229D40006AFDE250D8DCFB9A /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				283A444DE02D9CF539542D5B /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				AAE3C71672121C2397F9F81F /* Cool */,
@@ -69,6 +114,28 @@
 			productName = Cool;
 			productReference = D2A57DC1D883FD21FB995169 /* Cool.app */;
 			productType = "com.apple.product-type.application";
+		};
+		CA706AA55DCF646E1B08D77E /* CoolWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 76FD6B7D2E11CEE48CB5C5FA /* Build configuration list for PBXNativeTarget "CoolWidget" */;
+			buildPhases = (
+				EDFA0370AED5D7F6ED40E9D1 /* Sources */,
+				D01E2E2A184F02C57B1B91A1 /* Frameworks */,
+				6E3C99DC0BDA8202782FBB43 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4C5C6E6DE5695F8286C2DE41 /* CoolWidget */,
+			);
+			name = CoolWidget;
+			packageProductDependencies = (
+			);
+			productName = CoolWidget;
+			productReference = A93839B2DD062AA4E59B22F0 /* CoolWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -81,6 +148,9 @@
 				LastUpgradeCheck = 2720;
 				TargetAttributes = {
 					058DE92451763E137316DF3A = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					CA706AA55DCF646E1B08D77E = {
 						CreatedOnToolsVersion = 27.2;
 					};
 				};
@@ -100,11 +170,19 @@
 			projectRoot = "";
 			targets = (
 				058DE92451763E137316DF3A /* Cool */,
+				CA706AA55DCF646E1B08D77E /* CoolWidget */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		6E3C99DC0BDA8202782FBB43 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		9B207167E5381C47682C6B4F /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -122,18 +200,59 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		EDFA0370AED5D7F6ED40E9D1 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		283A444DE02D9CF539542D5B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CA706AA55DCF646E1B08D77E /* CoolWidget */;
+			targetProxy = F5DBF7EF3A8B33949AD1E586 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		4A2A277904615F59FDCC5D36 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = CoolWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "CoolWidget-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = cool;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = net.y4bu.cool.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 		626726E60BD1215F36719A30 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Cool.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Cool-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = cool;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -198,10 +317,12 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Cool.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Cool-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = cool;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -219,9 +340,42 @@
 			};
 			name = Release;
 		};
+		F42A0BF5B96426F51F3FA2E9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = CoolWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "CoolWidget-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = cool;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = net.y4bu.cool.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		76FD6B7D2E11CEE48CB5C5FA /* Build configuration list for PBXNativeTarget "CoolWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F42A0BF5B96426F51F3FA2E9 /* Debug */,
+				4A2A277904615F59FDCC5D36 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		9873F885523C5B8D7C91F5AE /* Build configuration list for PBXProject "Cool" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
