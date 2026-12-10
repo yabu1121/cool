@@ -131,11 +131,8 @@ struct SongView: View {
                                 .frame(width: 112, height: 63).clipShape(RoundedRectangle(cornerRadius: 10))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(v.title).font(AppFont.jp(13)).lineLimit(2).multilineTextAlignment(.leading)
-                                Text([v.channel, v.seconds.map { clock($0) }, v.viewsText].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ・ "))
+                                Text([v.channel, v.seconds.map { clock($0) }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ・ "))
                                     .font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
-                                Text(v.label).font(AppFont.jp(10))
-                                    .padding(.horizontal, 8).padding(.vertical, 2)
-                                    .background(v.kind == "official" ? Color.sun : Color.pale, in: Capsule())
                             }
                             Spacer(minLength: 0)
                         }
