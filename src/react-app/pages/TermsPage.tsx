@@ -62,7 +62,7 @@ const TermsPage = () => (
 			<p>本規約は日本法に従って解釈されます。本サービスに関して紛争が生じた場合は、運営者の所在地を管轄する裁判所を第一審の専属的合意管轄裁判所とします。</p>
 
 			<h2>11. 運営者と問い合わせ</h2>
-			<p>運営者：<a href="https://y4bu.net" target="_blank" rel="noopener noreferrer">那須隼人</a>（個人）</p>
+			<p>運営者：<a href="https://y4bu.net" target="_blank" rel="noopener noreferrer">那須隼人</a></p>
 			<p>
 				本規約についての問い合わせは、<Link to="/settings#contact">問い合わせフォーム</Link>からお願いします。
 			</p>

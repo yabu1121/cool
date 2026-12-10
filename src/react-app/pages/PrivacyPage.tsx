@@ -123,7 +123,7 @@ const PrivacyPage = () => (
 			<p>本ポリシーは、必要に応じて変更します。変更後の内容は、本サービス上に表示した時点から効力を持ちます。</p>
 
 			<h2>8. 運営者と問い合わせ</h2>
-			<p>運営者：<a href="https://y4bu.net" target="_blank" rel="noopener noreferrer">那須隼人</a>（個人）</p>
+			<p>運営者：<a href="https://y4bu.net" target="_blank" rel="noopener noreferrer">那須隼人</a></p>
 			<p>
 				本ポリシーについての問い合わせは、<Link to="/settings#contact">問い合わせフォーム</Link>からお願いします。
 			</p>
