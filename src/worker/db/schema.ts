@@ -40,6 +40,7 @@ export const moments = sqliteTable(
 		authorKey: text("author_key"),
 		userId: text("user_id"),
 		hidden: integer("hidden", { mode: "boolean" }).notNull().default(false),
+		deleting: integer("deleting", { mode: "boolean" }).notNull().default(false),
 		createdAt: integer("created_at", { mode: "timestamp" })
 			.notNull()
 			.default(sql`(unixepoch())`),
@@ -95,6 +96,14 @@ export const likes = sqliteTable(
 );
 
 export const DELETE_REASONS = ["unused", "confusing", "missing", "bugs", "privacy", "other_service", "recreate", "other"] as const;
+
+export const pendingDeletions = sqliteTable("pending_deletions", {
+	userId: text("user_id").primaryKey(),
+	purgeAt: integer("purge_at", { mode: "timestamp" }).notNull(),
+	createdAt: integer("created_at", { mode: "timestamp" })
+		.notNull()
+		.default(sql`(unixepoch())`),
+});
 
 export const accountDeletions = sqliteTable("account_deletions", {
 	id: integer("id").primaryKey({ autoIncrement: true }),

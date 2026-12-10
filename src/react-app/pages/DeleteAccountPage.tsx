@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { api } from "../api";
 import { authClient } from "../auth";
 import { tokens } from "../ui/tokens";
+import { whenText } from "../ui/when";
 
 type Step = "form" | "confirm" | "deleting" | "done";
 
@@ -27,6 +28,7 @@ const DeleteAccountPage = () => {
 	const [checked, setChecked] = useState(false);
 	const [step, setStep] = useState<Step>("form");
 	const [error, setError] = useState<string | null>(null);
+	const [purgeAt, setPurgeAt] = useState<string | null>(null);
 
 	const submit = (e: FormEvent) => {
 		e.preventDefault();
@@ -37,7 +39,8 @@ const DeleteAccountPage = () => {
 		setStep("deleting");
 		setError(null);
 		try {
-			await api.deleteAccount(reasons, other ? note : "");
+			const r = await api.deleteAccount(reasons, other ? note : "");
+			setPurgeAt(r.purgeAt);
 			tokens.clear();
 			await authClient.signOut().catch(() => undefined);
 			setStep("done");
@@ -51,9 +54,12 @@ const DeleteAccountPage = () => {
 		return (
 			<div className="wrap">
 				<section className="card stack boom" style={{ maxWidth: 560, margin: "40px auto" }}>
-					<h1 className="page-title">アカウントを削除しました</h1>
+					<h1 className="page-title">削除を受け付けました</h1>
+					<p style={{ margin: 0 }}>
+						<b>{purgeAt ? whenText(purgeAt) : "3日後"}</b>に、アカウントと切り抜き・リアクション・コレクションがすべて消えます。
+					</p>
 					<p className="muted" style={{ margin: 0 }}>
-						これまでありがとうございました。
+						それまでに同じアカウントでログインすると、削除を取り消せます。
 					</p>
 					<button type="button" className="btn dark" style={{ alignSelf: "flex-start" }} onClick={() => navigate("/")}>
 						フィードへ
@@ -97,9 +103,10 @@ const DeleteAccountPage = () => {
 								<li>アカウントとログインの記録</li>
 								<li>このアカウントで付けたリアクション</li>
 								<li>このアカウントの切り抜き（ほかの人が付けたリアクションも一緒に消えます）</li>
+								<li>コレクション（反応した曲・切り抜いた曲）</li>
 							</ul>
 							<p className="sub small" style={{ margin: 0 }}>
-								削除すると元に戻せません。
+								申し込むとすぐにログアウトし、切り抜きは見えなくなります。3日後にすべて消え、元に戻せません。3日のうちに同じアカウントでログインすれば、取り消せます。
 							</p>
 						</div>
 						<fieldset className="stack reasons" style={{ gap: 8 }}>
@@ -136,7 +143,7 @@ const DeleteAccountPage = () => {
 							本当に削除しますか？
 						</h2>
 						<p className="muted" style={{ margin: 0 }}>
-							アカウントと、切り抜き・リアクションがすべて消えます。元に戻せません。
+							3日後に、アカウントと切り抜き・リアクション・コレクションがすべて消えます。それまでは、同じアカウントでログインすれば取り消せます。
 						</p>
 						{error && <p className="error">{error}</p>}
 						<div className="row" style={{ justifyContent: "space-between" }}>
@@ -144,7 +151,7 @@ const DeleteAccountPage = () => {
 								戻る
 							</button>
 							<button type="button" className="btn danger" onClick={remove} disabled={step === "deleting"}>
-								{step === "deleting" ? "削除しています…" : "削除する"}
+								{step === "deleting" ? "受け付けています…" : "削除する"}
 							</button>
 						</div>
 					</div>

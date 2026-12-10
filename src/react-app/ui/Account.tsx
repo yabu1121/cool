@@ -4,6 +4,7 @@ import { api } from "../api";
 import { authClient } from "../auth";
 import Consent from "./Consent";
 import { useAgreed } from "./agreements";
+import { whenText } from "./when";
 
 type Props = { compact?: boolean };
 
@@ -12,6 +13,20 @@ const Account = ({ compact = false }: Props) => {
 	const [google, setGoogle] = useState<boolean | null>(null);
 	const [busy, setBusy] = useState(false);
 	const agreed = useAgreed("all");
+	const [deletion, setDeletion] = useState<{ purgeAt: string } | null>(null);
+	const userId = session?.user?.id;
+
+	useEffect(() => {
+		if (!userId) return;
+		api.me().then((m) => setDeletion(m.deletion)).catch(() => undefined);
+	}, [userId]);
+
+	const cancelDelete = async () => {
+		setBusy(true);
+		await api.cancelDelete().catch(() => undefined);
+		setDeletion(null);
+		setBusy(false);
+	};
 
 	useEffect(() => {
 		api
@@ -21,6 +36,19 @@ const Account = ({ compact = false }: Props) => {
 	}, []);
 
 	if (isPending) return null;
+
+	if (session?.user && deletion) {
+		return (
+			<div className={compact ? "card stack login-banner" : "stack"} style={{ gap: 10 }}>
+				<p style={{ margin: 0 }}>
+					このアカウントは <b>{whenText(deletion.purgeAt)}</b> に削除されます。
+				</p>
+				<button type="button" className="btn dark" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={cancelDelete}>
+					削除を取り消す
+				</button>
+			</div>
+		);
+	}
 
 	if (session?.user) {
 		if (compact) return null;

@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { and, count, desc, eq, inArray, max, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { user, verification } from "./db/auth-schema";
-import { DELETE_REASONS, contacts, likes, MOMENT_KINDS, moments, REACTIONS, reports, songs, type MomentKind, type Reaction } from "./db/schema";
+import { DELETE_REASONS, contacts, likes, pendingDeletions, MOMENT_KINDS, moments, REACTIONS, reports, songs, type MomentKind, type Reaction } from "./db/schema";
 import { createAuth, currentUser, googleEnabled } from "./auth";
 import { lookupSong, searchSongs } from "./itunes";
 import { mountShare } from "./share";
@@ -123,7 +123,7 @@ const ANON = "名無し";
 const AUTO_HIDE_REPORTS = 3;
 const INDEX_SCAN = 2000;
 const REPORT_REASONS = ["関係ない内容", "悪口・嫌がらせ", "歌詞の書き写し", "宣伝・スパム", "その他"] as const;
-const visible = eq(moments.hidden, false);
+const visible = and(eq(moments.hidden, false), eq(moments.deleting, false));
 const VARIANT = /live|first take|instrumental|inst\.|off vocal|remix|karaoke|acoustic|ver\.|version|ライブ|カラオケ/i;
 
 const db = (env: Env) => drizzle(env.DB);
@@ -590,6 +590,38 @@ const DELETE_REASON_LABEL: Record<(typeof DELETE_REASONS)[number], string> = {
 	other: "その他",
 };
 
+const DELETE_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
+
+const purgeUser = (env: Env, userId: string) => {
+	const userKey = `user:${userId}`;
+	return env.DB.batch([
+		env.DB.prepare("DELETE FROM likes WHERE moment_id IN (SELECT id FROM moments WHERE user_id = ?1)").bind(userId),
+		env.DB.prepare("DELETE FROM reports WHERE moment_id IN (SELECT id FROM moments WHERE user_id = ?1)").bind(userId),
+		env.DB.prepare("DELETE FROM moments WHERE user_id = ?1").bind(userId),
+		env.DB.prepare(
+			"UPDATE moments SET agrees = max(agrees - (SELECT count(*) FROM likes l WHERE l.moment_id = moments.id AND l.device_id = ?1), 0) WHERE id IN (SELECT moment_id FROM likes WHERE device_id = ?1)",
+		).bind(userKey),
+		env.DB.prepare("DELETE FROM likes WHERE device_id = ?1").bind(userKey),
+		env.DB.prepare("DELETE FROM reports WHERE reporter_key = ?1").bind(userKey),
+		env.DB.prepare("DELETE FROM session WHERE user_id = ?1").bind(userId),
+		env.DB.prepare("DELETE FROM account WHERE user_id = ?1").bind(userId),
+		env.DB.prepare("DELETE FROM user WHERE id = ?1").bind(userId),
+		env.DB.prepare("DELETE FROM pending_deletions WHERE user_id = ?1").bind(userId),
+	]);
+};
+
+const notifySlack = (c: { env: Bindings; executionCtx: { waitUntil: (p: Promise<unknown>) => void } }, text: string) => {
+	const hook = (c.env as Bindings & { SLACK_WEBHOOK_URL?: string }).SLACK_WEBHOOK_URL;
+	if (!hook) return;
+	c.executionCtx.waitUntil(
+		fetch(hook, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ text, unfurl_links: false }),
+		}).catch(() => undefined),
+	);
+};
+
 app.post("/api/me/delete", async (c) => {
 	const u = await currentUser(c.env, c.req.raw.headers);
 	if (!u) return c.json({ error: "ログインしてください" }, 401);
@@ -599,35 +631,29 @@ app.post("/api/me/delete", async (c) => {
 		? [...new Set(input.reasons.filter((r): r is (typeof DELETE_REASONS)[number] => (DELETE_REASONS as readonly unknown[]).includes(r)))]
 		: [];
 	const note = typeof input.note === "string" ? input.note.trim().slice(0, 500) : "";
-	const userKey = `user:${u.id}`;
+	const purgeAt = new Date(Date.now() + DELETE_GRACE_MS);
 	await c.env.DB.batch([
-		c.env.DB.prepare("DELETE FROM likes WHERE moment_id IN (SELECT id FROM moments WHERE user_id = ?1)").bind(u.id),
-		c.env.DB.prepare("DELETE FROM reports WHERE moment_id IN (SELECT id FROM moments WHERE user_id = ?1)").bind(u.id),
-		c.env.DB.prepare("DELETE FROM moments WHERE user_id = ?1").bind(u.id),
-		c.env.DB.prepare(
-			"UPDATE moments SET agrees = max(agrees - (SELECT count(*) FROM likes l WHERE l.moment_id = moments.id AND l.device_id = ?1), 0) WHERE id IN (SELECT moment_id FROM likes WHERE device_id = ?1)",
-		).bind(userKey),
-		c.env.DB.prepare("DELETE FROM likes WHERE device_id = ?1").bind(userKey),
-		c.env.DB.prepare("DELETE FROM reports WHERE reporter_key = ?1").bind(userKey),
+		c.env.DB.prepare("INSERT OR REPLACE INTO pending_deletions (user_id, purge_at) VALUES (?1, ?2)").bind(u.id, Math.floor(purgeAt.getTime() / 1000)),
+		c.env.DB.prepare("UPDATE moments SET deleting = 1 WHERE user_id = ?1").bind(u.id),
 		c.env.DB.prepare("DELETE FROM session WHERE user_id = ?1").bind(u.id),
-		c.env.DB.prepare("DELETE FROM account WHERE user_id = ?1").bind(u.id),
-		c.env.DB.prepare("DELETE FROM user WHERE id = ?1").bind(u.id),
 		c.env.DB.prepare("INSERT INTO account_deletions (reasons, note) VALUES (?1, ?2)").bind(reasons.join(","), note),
 	]);
-	const hook = (c.env as Bindings & { SLACK_WEBHOOK_URL?: string }).SLACK_WEBHOOK_URL;
-	if (hook) {
-		const safe = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-		c.executionCtx.waitUntil(
-			fetch(hook, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					text: `*cool のアカウントが削除されました*${reasons.length ? `\n理由: ${reasons.map((r) => DELETE_REASON_LABEL[r]).join("、")}` : ""}${note ? `\nその他: ${safe(note)}` : ""}`,
-					unfurl_links: false,
-				}),
-			}).catch(() => undefined),
-		);
-	}
+	const safe = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+	notifySlack(
+		c,
+		`*cool のアカウントの削除の申し込み*（3日後に削除）${reasons.length ? `\n理由: ${reasons.map((r) => DELETE_REASON_LABEL[r]).join("、")}` : ""}${note ? `\nその他: ${safe(note)}` : ""}`,
+	);
+	return c.json({ ok: true, purgeAt });
+});
+
+app.post("/api/me/delete/cancel", async (c) => {
+	const u = await currentUser(c.env, c.req.raw.headers);
+	if (!u) return c.json({ error: "ログインしてください" }, 401);
+	await c.env.DB.batch([
+		c.env.DB.prepare("DELETE FROM pending_deletions WHERE user_id = ?1").bind(u.id),
+		c.env.DB.prepare("UPDATE moments SET deleting = 0 WHERE user_id = ?1").bind(u.id),
+	]);
+	notifySlack(c, "*cool のアカウントの削除が取り消されました*");
 	return c.json({ ok: true });
 });
 
@@ -660,8 +686,10 @@ app.get("/api/me", async (c) => {
 		if (!e.kinds.includes(r.kind)) e.kinds.push(r.kind);
 		reacted.set(r.moment.id, e);
 	}
+	const [pending] = u ? await db(c.env).select().from(pendingDeletions).where(eq(pendingDeletions.userId, u.id)).limit(1) : [];
 	return c.json({
 		user: u ? { name: u.name, email: u.email, image: u.image ?? null } : null,
+		deletion: pending ? { purgeAt: pending.purgeAt } : null,
 		reacted: [...reacted.values()].map((e) => ({ ...e.moment, song: e.song, kinds: e.kinds, at: e.at })),
 		mine: mineRows.map((r) => ({ ...r.moment, song: r.song })),
 	});
@@ -1018,4 +1046,10 @@ app.post("/api/admin/stats", async (c) => {
 
 mountShare(app as unknown as Parameters<typeof mountShare>[0]);
 
-export default app;
+export default {
+	fetch: app.fetch,
+	scheduled: async (_event: ScheduledController, env: Bindings, ctx: ExecutionContext) => {
+		const due = await env.DB.prepare("SELECT user_id FROM pending_deletions WHERE purge_at <= ?1").bind(Math.floor(Date.now() / 1000)).all<{ user_id: string }>();
+		for (const row of due.results) ctx.waitUntil(purgeUser(env, row.user_id));
+	},
+} satisfies ExportedHandler<Bindings>;
