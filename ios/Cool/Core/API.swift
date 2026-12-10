@@ -6,13 +6,19 @@ struct APIError: LocalizedError {
 }
 
 enum API {
-    static let base = URL(string: "https://cool.y4bu.net")!
+    static let base: URL = {
+        #if DEBUG
+        return URL(string: "http://localhost:5179")!
+        #else
+        return URL(string: "https://cool.y4bu.net")!
+        #endif
+    }()
 
     static var deviceId: String {
         let key = "cool:device"
-        if let id = UserDefaults.standard.string(forKey: key) { return id }
+        if let id = Shared.defaults.string(forKey: key) { return id }
         let id = UUID().uuidString.lowercased()
-        UserDefaults.standard.set(id, forKey: key)
+        Shared.defaults.set(id, forKey: key)
         return id
     }
 
@@ -21,6 +27,9 @@ enum API {
     private static func send<T: Decodable>(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> T {
         var req = URLRequest(url: URL(string: path, relativeTo: base)!)
         req.httpMethod = method
+        if let token = Keychain.read() {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
         if let body {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             req.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -48,6 +57,48 @@ enum API {
     static func weeklyTop() async throws -> [FeedMoment] {
         let r: FeedResponse = try await send("/api/ranking?period=week&type=moments")
         return r.moments
+    }
+
+    struct MomentResponse: Decodable { let moment: Moment; let song: Song }
+
+    static func moment(_ id: Int) async throws -> MomentResponse {
+        try await send("/api/moments/\(id)")
+    }
+
+    struct MeMoment: Decodable, Identifiable {
+        let id: Int
+        let seconds: Double
+        let endSeconds: Double
+        let song: Song
+    }
+
+    struct MeResponse: Decodable {
+        let user: AuthUser?
+        let reacted: [MeMoment]
+        let mine: [MeMoment]
+    }
+
+    static func me() async throws -> MeResponse {
+        var c = URLComponents()
+        c.path = "/api/me"
+        c.queryItems = [URLQueryItem(name: "deviceId", value: deviceId)]
+        return try await send(c.string!)
+    }
+
+    private struct Exchanged: Decodable { let token: String }
+
+    static func exchange(_ code: String, verifier: String) async throws -> String {
+        let r: Exchanged = try await send("/api/app/exchange", method: "POST", body: ["code": code, "verifier": verifier])
+        return r.token
+    }
+
+    static func claim() async throws {
+        let _: OK = try await send("/api/me/claim", method: "POST", body: ["deviceId": deviceId])
+    }
+
+    static func signOut() async {
+        struct Out: Decodable {}
+        let _: Out? = try? await send("/api/auth/sign-out", method: "POST", body: [:])
     }
 
     static func clippedSongs() async throws -> [SongSummary] {

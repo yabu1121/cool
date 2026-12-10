@@ -5,6 +5,7 @@ enum Tab: Hashable { case feed, explore, ranking, collection }
 struct RootView: View {
     @State private var tab: Tab = .feed
     @State private var posting = false
+    @State private var opened: OpenedClip?
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -13,7 +14,7 @@ struct RootView: View {
                 case .feed: FeedView()
                 case .explore: NavigationStack { ExploreView() }
                 case .ranking: NavigationStack { PlaceholderView(title: "ランキング") }
-                case .collection: NavigationStack { PlaceholderView(title: "コレクション") }
+                case .collection: NavigationStack { CollectionView() }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -25,7 +26,31 @@ struct RootView: View {
         .fullScreenCover(isPresented: $posting) {
             NavigationStack { PostView() }
         }
+        .sheet(item: $opened) { o in
+            NavigationStack {
+                SongView(songId: o.songId, clip: (o.start, o.end))
+                    .navigationDestination(for: Song.self) { SongView(songId: $0.id) }
+            }
+        }
+        .onOpenURL { url in
+            guard url.scheme == "cool" else { return }
+            if url.host() == "post" { posting = true; return }
+            if url.host() == "me" { tab = .collection; return }
+            guard url.host() == "c", let id = Int(url.lastPathComponent) else { return }
+            Task {
+                if let r = try? await API.moment(id) {
+                    opened = OpenedClip(id: id, songId: r.song.id, start: r.moment.seconds, end: r.moment.endSeconds)
+                }
+            }
+        }
     }
+}
+
+struct OpenedClip: Identifiable {
+    let id: Int
+    let songId: String
+    let start: Double
+    let end: Double
 }
 
 struct BottomNav: View {

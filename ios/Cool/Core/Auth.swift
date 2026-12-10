@@ -1,0 +1,122 @@
+import AuthenticationServices
+import CryptoKit
+import Foundation
+import Security
+import UIKit
+import WidgetKit
+
+enum Keychain {
+    private static var service: String { "net.y4bu.cool.session.\(API.base.host() ?? "cool")" }
+    private static let group = "group.net.y4bu.cool"
+
+    private static func query(shared: Bool) -> [String: Any] {
+        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
+        if shared { q[kSecAttrAccessGroup as String] = group }
+        return q
+    }
+
+    static func read() -> String? {
+        for shared in [true, false] {
+            var q = query(shared: shared)
+            q[kSecReturnData as String] = true
+            var out: AnyObject?
+            if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data {
+                return String(data: d, encoding: .utf8)
+            }
+        }
+        return nil
+    }
+
+    static func write(_ value: String?) {
+        SecItemDelete(query(shared: true) as CFDictionary)
+        SecItemDelete(query(shared: false) as CFDictionary)
+        guard let value else { return }
+        for shared in [true, false] {
+            var add = query(shared: shared)
+            add[kSecValueData as String] = Data(value.utf8)
+            add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            if SecItemAdd(add as CFDictionary, nil) == errSecSuccess { return }
+        }
+    }
+}
+
+struct AuthUser: Decodable, Equatable {
+    let name: String
+    let email: String
+    let image: String?
+}
+
+@MainActor
+final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
+    static let shared = AuthStore()
+
+    @Published private(set) var user: AuthUser?
+    @Published private(set) var busy = false
+    @Published var error: String?
+
+    var token: String? { Keychain.read() }
+
+    func refresh() async {
+        guard token != nil else { user = nil; return }
+        if let me = try? await API.me() { user = me.user }
+    }
+
+    func signIn() {
+        let state = Self.randomURLSafe()
+        let verifier = Self.randomURLSafe()
+        let challenge = Self.base64url(Data(SHA256.hash(data: Data(verifier.utf8))))
+        var c = URLComponents(url: API.base.appending(path: "app/login"), resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "state", value: state), URLQueryItem(name: "challenge", value: challenge)]
+        busy = true
+        error = nil
+        let session = ASWebAuthenticationSession(url: c.url!, callback: .customScheme("cool")) { [weak self] url, err in
+            Task { @MainActor in await self?.finish(url: url, err: err, state: state, verifier: verifier) }
+        }
+        session.presentationContextProvider = self
+        session.prefersEphemeralWebBrowserSession = true
+        session.start()
+    }
+
+    private static func base64url(_ d: Data) -> String {
+        d.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+
+    private static func randomURLSafe() -> String {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        return base64url(Data(bytes))
+    }
+
+    private func finish(url: URL?, err: Error?, state: String, verifier: String) async {
+        defer { busy = false }
+        if let err = err as? ASWebAuthenticationSessionError, err.code == .canceledLogin { return }
+        guard let url, let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              q.first(where: { $0.name == "state" })?.value == state,
+              let code = q.first(where: { $0.name == "code" })?.value else {
+            error = "ログインできませんでした"
+            return
+        }
+        do {
+            let token = try await API.exchange(code, verifier: verifier)
+            Keychain.write(token)
+            try? await API.claim()
+            await refresh()
+            WidgetCenter.shared.reloadAllTimelines()
+        } catch {
+            self.error = "ログインできませんでした"
+        }
+    }
+
+    func signOut() async {
+        await API.signOut()
+        Keychain.write(nil)
+        user = nil
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        MainActor.assumeIsolated {
+            UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first ?? ASPresentationAnchor()
+        }
+    }
+}
