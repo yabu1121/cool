@@ -23,7 +23,12 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
 
 const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-const cut = (v: string, n: number) => (Array.from(v).length > n ? `${Array.from(v).slice(0, n - 1).join("")}…` : v);
+const cut = (v: string, n: number) =>
+	Array.from(v).length > n
+		? `${Array.from(v)
+				.slice(0, n - 1)
+				.join("")}…`
+		: v;
 
 type Meta = {
 	title: string;
@@ -252,12 +257,7 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 				.groupBy(moments.songId)
 				.orderBy(desc(sql`max(${moments.createdAt})`))
 				.limit(5000),
-			db(c.env)
-				.select({ id: moments.id, at: moments.createdAt })
-				.from(moments)
-				.where(eq(moments.hidden, false))
-				.orderBy(desc(moments.createdAt))
-				.limit(5000),
+			db(c.env).select({ id: moments.id, at: moments.createdAt }).from(moments).where(eq(moments.hidden, false)).orderBy(desc(moments.createdAt)).limit(5000),
 		]);
 		const day = (v: number | Date) => new Date(typeof v === "number" ? v * 1000 : v).toISOString().slice(0, 10);
 		const urls = [
@@ -265,9 +265,13 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 			...songRows.map((s) => `<url><loc>${origin}/songs/${s.id}</loc><lastmod>${day(s.at)}</lastmod></url>`),
 			...momentRows.map((m) => `<url><loc>${origin}/c/${m.id}</loc><lastmod>${day(m.at)}</lastmod></url>`),
 		];
-		return c.body(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`, 200, {
-			"Content-Type": "application/xml; charset=utf-8",
-			"Cache-Control": "public, max-age=3600",
-		});
+		return c.body(
+			`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`,
+			200,
+			{
+				"Content-Type": "application/xml; charset=utf-8",
+				"Cache-Control": "public, max-age=3600",
+			},
+		);
 	});
 };

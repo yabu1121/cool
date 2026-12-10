@@ -54,9 +54,7 @@ const RankingPage = () => {
 							scoreLabel: "切り抜き＋リアクション",
 						})),
 					);
-		req
-			.then((rows) => on && setLoaded({ key, rows, error: null }))
-			.catch((e: Error) => on && setLoaded({ key, rows: null, error: e.message }));
+		req.then((rows) => on && setLoaded({ key, rows, error: null })).catch((e: Error) => on && setLoaded({ key, rows: null, error: e.message }));
 		return () => {
 			on = false;
 		};

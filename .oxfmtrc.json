@@ -1,0 +1,6 @@
+{
+	"$schema": "./node_modules/oxfmt/configuration_schema.json",
+	"useTabs": true,
+	"printWidth": 160,
+	"ignorePatterns": ["dist", ".wrangler", "worker-configuration.d.ts", "drizzle", "ios", "e2e/.results"]
+}

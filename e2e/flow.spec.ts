@@ -3,7 +3,11 @@ import { expect, test } from "./fixtures";
 test("曲を探して、時間で区間を決めて投稿し、反応して、消す", async ({ page }) => {
 	await page.goto("/post");
 	await page.getByRole("searchbox").fill("マリーゴールド あいみょん");
-	await page.getByRole("button", { name: /マリーゴールド/ }).or(page.getByRole("link", { name: /マリーゴールド/ })).first().click();
+	await page
+		.getByRole("button", { name: /マリーゴールド/ })
+		.or(page.getByRole("link", { name: /マリーゴールド/ }))
+		.first()
+		.click();
 	await expect(page).toHaveURL(/\/songs\/\d+/);
 
 	const time = page.getByRole("textbox", { name: "時間" });

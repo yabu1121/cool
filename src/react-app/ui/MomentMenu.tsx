@@ -94,7 +94,11 @@ const MomentMenu = ({ moment, song, mine = false, onDelete }: Props) => {
 			<a href={`https://x.com/intent/post?text=${encodeURIComponent(tagged)}&url=${encodeURIComponent(url)}`} target="_blank" rel="noopener noreferrer">
 				X
 			</a>
-			<a href={`https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">
+			<a
+				href={`https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`}
+				target="_blank"
+				rel="noopener noreferrer"
+			>
 				LINE
 			</a>
 			<button

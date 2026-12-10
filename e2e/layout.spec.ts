@@ -30,8 +30,15 @@ const layoutProblems = (page: Page) =>
 			const r = el.getBoundingClientRect();
 			const s = getComputedStyle(el);
 			if (r.width === 0 || r.height === 0 || s.visibility === "hidden" || s.opacity === "0") continue;
-			if ((r.right > vw + 1 || r.left < -1) && !clipped(el)) problems.push(`off screen: <${el.tagName.toLowerCase()}> "${(el.textContent ?? "").trim().slice(0, 30)}"`);
-			if (el.scrollWidth > el.clientWidth + 2 && s.overflow === "visible" && s.textOverflow !== "ellipsis" && !["INPUT", "SELECT"].includes(el.tagName) && s.whiteSpace === "nowrap")
+			if ((r.right > vw + 1 || r.left < -1) && !clipped(el))
+				problems.push(`off screen: <${el.tagName.toLowerCase()}> "${(el.textContent ?? "").trim().slice(0, 30)}"`);
+			if (
+				el.scrollWidth > el.clientWidth + 2 &&
+				s.overflow === "visible" &&
+				s.textOverflow !== "ellipsis" &&
+				!["INPUT", "SELECT"].includes(el.tagName) &&
+				s.whiteSpace === "nowrap"
+			)
 				problems.push(`text overflows: "${(el.textContent ?? "").trim().slice(0, 30)}"`);
 		}
 		const pinned = (el: Element) => {
@@ -59,7 +66,9 @@ const layoutProblems = (page: Page) =>
 				if (w > 6 && h > 6) {
 					const top = document.elementFromPoint(Math.max(x.left, y.left) + w / 2, Math.max(x.top, y.top) + h / 2);
 					if (top && (a.contains(top) || b.contains(top)))
-						problems.push(`controls overlap: "${(a.textContent || a.getAttribute("aria-label") || "").trim().slice(0, 20)}" / "${(b.textContent || b.getAttribute("aria-label") || "").trim().slice(0, 20)}"`);
+						problems.push(
+							`controls overlap: "${(a.textContent || a.getAttribute("aria-label") || "").trim().slice(0, 20)}" / "${(b.textContent || b.getAttribute("aria-label") || "").trim().slice(0, 20)}"`,
+						);
 				}
 			}
 		}
@@ -70,10 +79,11 @@ const hiddenUnderNav = (page: Page) =>
 	page.evaluate(async () => {
 		const nav = document.querySelector(".bottomnav");
 		if (!nav || getComputedStyle(nav).display === "none") return [];
-		const scroller = [...document.querySelectorAll("*")].find((el) => {
-			const s = getComputedStyle(el);
-			return /(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 4;
-		}) ?? document.scrollingElement!;
+		const scroller =
+			[...document.querySelectorAll("*")].find((el) => {
+				const s = getComputedStyle(el);
+				return /(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 4;
+			}) ?? document.scrollingElement!;
 		scroller.scrollTop = scroller.scrollHeight;
 		window.scrollTo(0, document.documentElement.scrollHeight);
 		await new Promise((r) => setTimeout(r, 400));

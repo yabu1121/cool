@@ -262,8 +262,6 @@ select {
 	animation: spin 9s linear infinite;
 }
 
-
-
 .logo b {
 	font-family: var(--num);
 	font-size: 24px;

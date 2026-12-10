@@ -57,15 +57,22 @@ const NOISE = [
 export const songQueryFromVideo = ({ title, channel }: VideoInfo): string => {
 	let t = title;
 	for (const re of NOISE) t = t.replace(re, " ");
-	t = t.replace(/["“”「」『』]/g, " ").replace(/\s*[/／|｜]\s*/g, " ").replace(/\s+-\s+/g, " ");
-	const artist = channel.replace(/\s*-\s*Topic$/i, "").replace(/\s*(official|公式).*$/i, "").trim();
+	t = t
+		.replace(/["“”「」『』]/g, " ")
+		.replace(/\s*[/／|｜]\s*/g, " ")
+		.replace(/\s+-\s+/g, " ");
+	const artist = channel
+		.replace(/\s*-\s*Topic$/i, "")
+		.replace(/\s*(official|公式).*$/i, "")
+		.trim();
 	const cleaned = t.replace(/\s+/g, " ").trim();
 	if (artist && !cleaned.toLowerCase().includes(artist.toLowerCase())) return `${artist} ${cleaned}`.trim();
 	return cleaned;
 };
 
 const squash = (v: string) => v.toLowerCase().replace(/[\s・._-]/g, "");
-const NOT_ORIGINAL = /cover|カバー|歌ってみた|弾いてみた|叩いてみた|reaction|リアクション|解説|karaoke|カラオケ|instrumental|piano|ピアノ|lyrics?\s*video|歌詞/i;
+const NOT_ORIGINAL =
+	/cover|カバー|歌ってみた|弾いてみた|叩いてみた|reaction|リアクション|解説|karaoke|カラオケ|instrumental|piano|ピアノ|lyrics?\s*video|歌詞/i;
 
 type SearchItem = { id?: { videoId?: string }; snippet?: { title?: string; channelTitle?: string } };
 

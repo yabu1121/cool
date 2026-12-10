@@ -52,7 +52,14 @@ const SlideVideo = ({ m, active }: { m: FeedMoment; active: boolean }) => {
 				onUnplayable={() => undefined}
 			/>
 			{muted && (
-				<button type="button" className="btn white unmute" onClick={(e) => { e.stopPropagation(); player.current?.unmute(); }}>
+				<button
+					type="button"
+					className="btn white unmute"
+					onClick={(e) => {
+						e.stopPropagation();
+						player.current?.unmute();
+					}}
+				>
 					タップで音を出す
 				</button>
 			)}
@@ -76,18 +83,13 @@ const FeedPage = () => {
 	useEffect(() => {
 		let on = true;
 		const req = tab === "new" ? api.feed().then((r) => r.moments) : api.rankMoments("week", "all").then((r) => r.moments);
-		req
-			.then((list) => on && setLoaded({ tab, list, error: null }))
-			.catch((e: Error) => on && setLoaded({ tab, list: null, error: e.message }));
+		req.then((list) => on && setLoaded({ tab, list, error: null })).catch((e: Error) => on && setLoaded({ tab, list: null, error: e.message }));
 		return () => {
 			on = false;
 		};
 	}, [tab]);
 
-	const list = useMemo(
-		() => (loaded.tab === tab && loaded.list ? visibleTo(loaded.list, blocked) : null),
-		[loaded, tab, blocked],
-	);
+	const list = useMemo(() => (loaded.tab === tab && loaded.list ? visibleTo(loaded.list, blocked) : null), [loaded, tab, blocked]);
 
 	useEffect(() => {
 		const root = box.current;
@@ -119,17 +121,17 @@ const FeedPage = () => {
 					<Logo size={24} waveColor="#FFFFFF" />
 				</Link>
 				<div className="row" style={{ gap: 8 }}>
-				<div className="seg light" role="tablist" aria-label="並び">
-					<button type="button" role="tab" aria-selected={tab === "new"} onClick={() => pickTab("new")}>
-						新着
-					</button>
-					<button type="button" role="tab" aria-selected={tab === "top"} onClick={() => pickTab("top")}>
-						今週の人気
-					</button>
-				</div>
-				<span className="sp-only">
-					<AccountButton />
-				</span>
+					<div className="seg light" role="tablist" aria-label="並び">
+						<button type="button" role="tab" aria-selected={tab === "new"} onClick={() => pickTab("new")}>
+							新着
+						</button>
+						<button type="button" role="tab" aria-selected={tab === "top"} onClick={() => pickTab("top")}>
+							今週の人気
+						</button>
+					</div>
+					<span className="sp-only">
+						<AccountButton />
+					</span>
 				</div>
 			</header>
 
@@ -164,14 +166,7 @@ const FeedPage = () => {
 
 							<section className="card slide-info boom" style={{ animationDelay: "0.1s" }}>
 								<div className="row" style={{ gap: 16 }}>
-									<Dial
-										size={120}
-										len={len}
-										start={m.seconds}
-										end={m.endSeconds}
-										art={m.song.artworkUrl}
-										playing={i === active}
-									/>
+									<Dial size={120} len={len} start={m.seconds} end={m.endSeconds} art={m.song.artworkUrl} playing={i === active} />
 									<div className="stack" style={{ gap: 10, minWidth: 0 }}>
 										<div className="time-big">
 											{clock(m.seconds)}

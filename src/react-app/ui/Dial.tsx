@@ -20,7 +20,21 @@ const R = 44;
 
 const MAX = 60;
 
-const Dial = ({ size, len, start = -1, end = -1, others = [], art, center = "", now = -1, playing = true, label, onSeek, onRange, editable = false }: Props) => {
+const Dial = ({
+	size,
+	len,
+	start = -1,
+	end = -1,
+	others = [],
+	art,
+	center = "",
+	now = -1,
+	playing = true,
+	label,
+	onSeek,
+	onRange,
+	editable = false,
+}: Props) => {
 	const id = useId().replace(/:/g, "");
 	const svg = useRef<SVGSVGElement>(null);
 	const drag = useRef<"start" | "end" | "seek" | null>(null);
@@ -84,7 +98,10 @@ const Dial = ({ size, len, start = -1, end = -1, others = [], art, center = "", 
 	};
 
 	const deg = (t: number) => `${((t / total) * 360).toFixed(2)}deg`;
-	const othersD = others.map(([s, e]) => arc(s, e)).filter(Boolean).join(" ");
+	const othersD = others
+		.map(([s, e]) => arc(s, e))
+		.filter(Boolean)
+		.join(" ");
 	const clipD = arc(start, end);
 	const hasHead = (clipD && playing) || now >= 0;
 	const headStyle = {
@@ -115,9 +132,7 @@ const Dial = ({ size, len, start = -1, end = -1, others = [], art, center = "", 
 				</clipPath>
 			</defs>
 			<circle cx="50" cy="50" r={R} fill="none" stroke="#E0EFF8" strokeWidth="7" />
-			{othersD && (
-				<path className="arc" d={othersD} pathLength={100} fill="none" stroke="#8CC4E6" strokeWidth="7" strokeLinecap="round" />
-			)}
+			{othersD && <path className="arc" d={othersD} pathLength={100} fill="none" stroke="#8CC4E6" strokeWidth="7" strokeLinecap="round" />}
 			{clipD && (
 				<>
 					<path d={clipD} fill="none" stroke="#2A323D" strokeWidth="11" strokeLinecap="round" />
@@ -127,17 +142,7 @@ const Dial = ({ size, len, start = -1, end = -1, others = [], art, center = "", 
 			<g className="spin-in">
 				<g className="spin">
 					<circle cx="50" cy="50" r="35" fill={isImage ? "#2A323D" : (art ?? "#1F6F78")} />
-					{isImage && (
-						<image
-							href={art ?? undefined}
-							x="15"
-							y="15"
-							width="70"
-							height="70"
-							preserveAspectRatio="xMidYMid slice"
-							clipPath={`url(#rec-${id})`}
-						/>
-					)}
+					{isImage && <image href={art ?? undefined} x="15" y="15" width="70" height="70" preserveAspectRatio="xMidYMid slice" clipPath={`url(#rec-${id})`} />}
 					<circle cx="50" cy="50" r="29" fill="none" stroke="#FFFFFF" strokeOpacity="0.25" strokeWidth="0.6" />
 					<circle cx="50" cy="50" r="23" fill="none" stroke="#FFFFFF" strokeOpacity="0.25" strokeWidth="0.6" />
 					<path d="M50 17a33 33 0 0 1 28 15.5" fill="none" stroke="#FFFFFF" strokeOpacity="0.4" strokeWidth="3" strokeLinecap="round" />

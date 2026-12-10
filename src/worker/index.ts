@@ -2,7 +2,19 @@ import { Hono } from "hono";
 import { and, count, desc, eq, inArray, max, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { user, verification } from "./db/auth-schema";
-import { DELETE_REASONS, contacts, likes, pendingDeletions, MOMENT_KINDS, moments, REACTIONS, reports, songs, type MomentKind, type Reaction } from "./db/schema";
+import {
+	DELETE_REASONS,
+	contacts,
+	likes,
+	pendingDeletions,
+	MOMENT_KINDS,
+	moments,
+	REACTIONS,
+	reports,
+	songs,
+	type MomentKind,
+	type Reaction,
+} from "./db/schema";
 import { createAuth, currentUser, googleEnabled } from "./auth";
 import { lookupSong, searchSongs } from "./itunes";
 import { mountShare } from "./share";
@@ -29,7 +41,11 @@ const APP_CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
 const APP_COOKIE = "cool_app";
 const APP_CODE_TTL = 3 * 60 * 1000;
 
-const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const base64url = (bytes: Uint8Array) =>
+	btoa(String.fromCharCode(...bytes))
+		.replace(/\+/g, "-")
+		.replace(/\//g, "_")
+		.replace(/=+$/, "");
 
 const readCookie = (header: string | undefined, name: string) =>
 	(header ?? "")
@@ -183,8 +199,7 @@ app.use("/api/*", async (c, next) => {
 	return next();
 });
 
-const isKind = (v: unknown): v is MomentKind =>
-	typeof v === "string" && (MOMENT_KINDS as readonly string[]).includes(v);
+const isKind = (v: unknown): v is MomentKind => typeof v === "string" && (MOMENT_KINDS as readonly string[]).includes(v);
 
 const findSong = async (env: Env, id: string) => {
 	const [found] = await db(env).select().from(songs).where(eq(songs.id, id)).limit(1);
@@ -198,10 +213,15 @@ const ensureSong = async (env: Env, id: string) => {
 		const checked = await lookupSong(id).catch(() => undefined);
 		if (checked === undefined) return found;
 		if (checked === null) {
-			await db(env).delete(songs).where(and(eq(songs.id, id), eq(songs.verified, false), sql`not exists (select 1 from moments where moments.song_id = ${id})`));
+			await db(env)
+				.delete(songs)
+				.where(and(eq(songs.id, id), eq(songs.verified, false), sql`not exists (select 1 from moments where moments.song_id = ${id})`));
 			return null;
 		}
-		await db(env).update(songs).set({ ...checked, verified: true }).where(eq(songs.id, id));
+		await db(env)
+			.update(songs)
+			.set({ ...checked, verified: true })
+			.where(eq(songs.id, id));
 		return findSong(env, id);
 	}
 	const song = await lookupSong(id);
@@ -224,7 +244,10 @@ const attachVideo = async (env: Bindings, song: typeof songs.$inferSelect) => {
 	if (song.youtubeId || !env.YOUTUBE_API_KEY) return song;
 	const youtubeId = await findVideoId(env.YOUTUBE_API_KEY, song.artistName, song.title).catch(() => null);
 	if (!youtubeId) return song;
-	await db(env).update(songs).set({ youtubeId }).where(and(eq(songs.id, song.id), sql`${songs.youtubeId} is null`));
+	await db(env)
+		.update(songs)
+		.set({ youtubeId })
+		.where(and(eq(songs.id, song.id), sql`${songs.youtubeId} is null`));
 	return (await findSong(env, song.id)) ?? song;
 };
 
@@ -250,8 +273,14 @@ app.post("/api/songs", async (c) => {
 	if (!s || !id || !title || !artistName || !artistId) return c.json({ error: "曲の情報が正しくありません" }, 400);
 	const albumName = s.albumName == null ? null : text(s.albumName, 200);
 	const artworkUrl = s.artworkUrl == null ? null : isHost(s.artworkUrl, (h) => h.endsWith(".mzstatic.com")) ? (s.artworkUrl as string) : undefined;
-	const storeUrl = s.storeUrl == null ? null : isHost(s.storeUrl, (h) => h === "music.apple.com" || h === "itunes.apple.com") ? (s.storeUrl as string) : undefined;
-	const durationMs = s.durationMs == null ? null : Number.isInteger(s.durationMs) && (s.durationMs as number) > 0 && (s.durationMs as number) < 3_600_000 ? (s.durationMs as number) : undefined;
+	const storeUrl =
+		s.storeUrl == null ? null : isHost(s.storeUrl, (h) => h === "music.apple.com" || h === "itunes.apple.com") ? (s.storeUrl as string) : undefined;
+	const durationMs =
+		s.durationMs == null
+			? null
+			: Number.isInteger(s.durationMs) && (s.durationMs as number) > 0 && (s.durationMs as number) < 3_600_000
+				? (s.durationMs as number)
+				: undefined;
 	if (artworkUrl === undefined || storeUrl === undefined || durationMs === undefined) return c.json({ error: "曲の情報が正しくありません" }, 400);
 	if (await findSong(c.env, id)) return c.json({ ok: true });
 	const verified = await lookupSong(id).catch(() => undefined);
@@ -290,7 +319,12 @@ app.post("/api/resolve", async (c) => {
 		? await db(c.env)
 				.select({ id: songs.id, youtubeId: songs.youtubeId })
 				.from(songs)
-				.where(inArray(songs.id, top.map((s) => s.id)))
+				.where(
+					inArray(
+						songs.id,
+						top.map((s) => s.id),
+					),
+				)
 		: [];
 	const videoOf = new Map(known.map((k) => [k.id, k.youtubeId]));
 	return c.json({
@@ -310,7 +344,10 @@ app.get("/api/moments", async (c) => {
 		.where(visible)
 		.orderBy(desc(moments.createdAt), desc(moments.id))
 		.limit(FEED_SIZE);
-	const list = await withReactions(c.env, rows.map(({ moment, song }) => ({ ...moment, song })));
+	const list = await withReactions(
+		c.env,
+		rows.map(({ moment, song }) => ({ ...moment, song })),
+	);
 	return c.json({ moments: list });
 });
 
@@ -357,7 +394,11 @@ app.put("/api/songs/:id/youtube", async (c) => {
 	}
 	const video = await fetchVideoInfo(link.id).catch(() => null);
 	if (!video) return c.json({ error: "この動画は埋め込めないようです" }, 400);
-	const norm = (v: string) => v.normalize("NFKC").toLowerCase().replace(/[\s・'"’()（）「」\-_.]/g, "");
+	const norm = (v: string) =>
+		v
+			.normalize("NFKC")
+			.toLowerCase()
+			.replace(/[\s・'"’()（）「」\-_.]/g, "");
 	const hay = norm(`${video.title} ${video.channel}`);
 	if (!hay.includes(norm(song.title)) && !hay.includes(norm(song.artistName))) {
 		return c.json({ error: "この曲の動画ではないようです（曲名かアーティスト名が入った動画にしてください）" }, 400);
@@ -374,11 +415,8 @@ app.post("/api/songs/:id/moments", async (c) => {
 	const { success } = await c.env.POST_LIMIT.limit({ key: clientKey((n) => c.req.header(n)) });
 	if (!success) return c.json(TOO_MANY, 429);
 
-	const input = await c.req
-		.json<{ seconds?: unknown; endSeconds?: unknown; kind?: unknown; body?: unknown; deviceId?: unknown }>()
-		.catch(() => null);
-	const authorKey =
-		typeof input?.deviceId === "string" && DEVICE_ID.test(input.deviceId) ? await authorKeyOf(input.deviceId) : null;
+	const input = await c.req.json<{ seconds?: unknown; endSeconds?: unknown; kind?: unknown; body?: unknown; deviceId?: unknown }>().catch(() => null);
+	const authorKey = typeof input?.deviceId === "string" && DEVICE_ID.test(input.deviceId) ? await authorKeyOf(input.deviceId) : null;
 	const seconds = typeof input?.seconds === "number" ? Math.floor(input.seconds) : NaN;
 	const endSeconds = typeof input?.endSeconds === "number" ? Math.ceil(input.endSeconds) : NaN;
 	const maxSeconds = song.durationMs ? Math.ceil(song.durationMs / 1000) : 60 * 60;
@@ -396,7 +434,17 @@ app.post("/api/songs/:id/moments", async (c) => {
 	const editToken = crypto.randomUUID();
 	const [moment] = await db(c.env)
 		.insert(moments)
-		.values({ songId: song.id, seconds, endSeconds, kind: input.kind, body, authorName: ANON, editToken, authorKey, userId: (await currentUser(c.env, c.req.raw.headers))?.id ?? null })
+		.values({
+			songId: song.id,
+			seconds,
+			endSeconds,
+			kind: input.kind,
+			body,
+			authorName: ANON,
+			editToken,
+			authorKey,
+			userId: (await currentUser(c.env, c.req.raw.headers))?.id ?? null,
+		})
 		.returning(publicMoment);
 	return c.json({ moment, editToken }, 201);
 });
@@ -406,12 +454,7 @@ app.delete("/api/moments/:id", async (c) => {
 	if (!MOMENT_ID.test(id)) return c.json({ error: "見つかりません" }, 404);
 	const input = await c.req.json<{ token?: unknown }>().catch(() => null);
 	const u = await currentUser(c.env, c.req.raw.headers);
-	const owner =
-		typeof input?.token === "string"
-			? eq(moments.editToken, input.token)
-			: u
-				? eq(moments.userId, u.id)
-				: null;
+	const owner = typeof input?.token === "string" ? eq(moments.editToken, input.token) : u ? eq(moments.userId, u.id) : null;
 	if (!owner) return c.json({ error: "この切り抜きは消せません" }, 403);
 	const [target] = await db(c.env)
 		.select({ id: moments.id })
@@ -479,7 +522,10 @@ const countsFor = async (env: Env, ids: number[]) => {
 };
 
 const withReactions = async <T extends { id: number }>(env: Env, list: T[]) => {
-	const map = await countsFor(env, list.map((m) => m.id));
+	const map = await countsFor(
+		env,
+		list.map((m) => m.id),
+	);
 	return list.map((m) => ({ ...m, reactions: map.get(m.id) ?? emptyCounts() }));
 };
 
@@ -516,7 +562,11 @@ app.post("/api/moments/:id/reactions", async (c) => {
 			.limit(1);
 		if (taken) return c.json({ error: "この回線からはもう反応しています" }, 409);
 	}
-	const inserted = await db(c.env).insert(likes).values({ ...r, ipKey }).onConflictDoNothing().returning({ id: likes.id });
+	const inserted = await db(c.env)
+		.insert(likes)
+		.values({ ...r, ipKey })
+		.onConflictDoNothing()
+		.returning({ id: likes.id });
 	if (inserted.length > 0) {
 		await db(c.env)
 			.update(moments)
@@ -680,7 +730,10 @@ app.get("/api/me", async (c) => {
 			.orderBy(desc(moments.createdAt))
 			.limit(300),
 	]);
-	const reacted = new Map<number, { moment: (typeof reactedRows)[number]["moment"]; song: (typeof reactedRows)[number]["song"]; kinds: Reaction[]; at: Date }>();
+	const reacted = new Map<
+		number,
+		{ moment: (typeof reactedRows)[number]["moment"]; song: (typeof reactedRows)[number]["song"]; kinds: Reaction[]; at: Date }
+	>();
 	for (const r of reactedRows) {
 		const e = reacted.get(r.moment.id) ?? { moment: r.moment, song: r.song, kinds: [], at: r.at };
 		if (!e.kinds.includes(r.kind)) e.kinds.push(r.kind);
@@ -709,10 +762,7 @@ app.get("/api/ranking", async (c) => {
 
 	if (type === "moments") {
 		const n = since ? sql<number>`count(${likes.id})` : moments.likes;
-		const base = db(c.env)
-			.select({ moment: publicMoment, song: songs, n })
-			.from(moments)
-			.innerJoin(songs, eq(moments.songId, songs.id));
+		const base = db(c.env).select({ moment: publicMoment, song: songs, n }).from(moments).innerJoin(songs, eq(moments.songId, songs.id));
 		const rows = since
 			? await base
 					.innerJoin(likes, eq(likes.momentId, moments.id))
@@ -720,10 +770,7 @@ app.get("/api/ranking", async (c) => {
 					.groupBy(moments.id)
 					.orderBy(desc(n), desc(moments.createdAt))
 					.limit(RANKING_SIZE)
-			: await base
-					.where(and(visible, kindFilter))
-					.orderBy(desc(moments.likes), desc(moments.createdAt))
-					.limit(RANKING_SIZE);
+			: await base.where(and(visible, kindFilter)).orderBy(desc(moments.likes), desc(moments.createdAt)).limit(RANKING_SIZE);
 		return c.json({
 			period,
 			kind,
@@ -822,14 +869,17 @@ app.get("/api/songs", async (c) => {
 		e.marks.push({ seconds: m.seconds, endSeconds: m.endSeconds, kind: m.kind });
 		bySong.set(m.songId, e);
 	}
-	const entries = [...bySong.values()]
-		.sort((a, b) => (sort === "popular" ? b.score - a.score : b.lastAt - a.lastAt))
-		.slice(0, 50);
+	const entries = [...bySong.values()].sort((a, b) => (sort === "popular" ? b.score - a.score : b.lastAt - a.lastAt)).slice(0, 50);
 	if (entries.length === 0) return c.json({ songs: [] });
 	const songRows = await db(c.env)
 		.select()
 		.from(songs)
-		.where(inArray(songs.id, entries.map((e) => e.songId)));
+		.where(
+			inArray(
+				songs.id,
+				entries.map((e) => e.songId),
+			),
+		);
 	const songById = new Map(songRows.map((s) => [s.id, s]));
 	return c.json({
 		songs: entries.flatMap((e) => {
@@ -845,7 +895,11 @@ app.post("/api/moments/:id/report", async (c) => {
 	const input = await c.req.json<{ reason?: unknown }>().catch(() => null);
 	const reason = REPORT_REASONS.find((r) => r === input?.reason);
 	if (!reason) return c.json({ error: "理由を選んでください" }, 400);
-	const [target] = await db(c.env).select({ id: moments.id }).from(moments).where(eq(moments.id, Number(id))).limit(1);
+	const [target] = await db(c.env)
+		.select({ id: moments.id })
+		.from(moments)
+		.where(eq(moments.id, Number(id)))
+		.limit(1);
 	if (!target) return c.json({ error: "見つかりません" }, 404);
 	const u = await currentUser(c.env, c.req.raw.headers);
 	const reporterKey = u ? `user:${u.id}` : `ip:${await ipKeyOf((n) => c.req.header(n))}`;
@@ -968,7 +1022,19 @@ app.post("/api/admin/stats", async (c) => {
 	const [excludedRows, momentRows, likeRows, userRows] = await Promise.all([
 		emails.length ? db(c.env).select({ id: user.id }).from(user).where(inArray(user.email, emails)) : Promise.resolve([]),
 		db(c.env)
-			.select({ id: moments.id, at: moments.createdAt, authorKey: moments.authorKey, userId: moments.userId, kind: moments.kind, seconds: moments.seconds, endSeconds: moments.endSeconds, likes: moments.likes, hidden: moments.hidden, title: songs.title, artist: songs.artistName })
+			.select({
+				id: moments.id,
+				at: moments.createdAt,
+				authorKey: moments.authorKey,
+				userId: moments.userId,
+				kind: moments.kind,
+				seconds: moments.seconds,
+				endSeconds: moments.endSeconds,
+				likes: moments.likes,
+				hidden: moments.hidden,
+				title: songs.title,
+				artist: songs.artistName,
+			})
 			.from(moments)
 			.innerJoin(songs, eq(moments.songId, songs.id))
 			.orderBy(desc(moments.createdAt)),
@@ -1040,7 +1106,18 @@ app.post("/api/admin/stats", async (c) => {
 		recent: momentRows
 			.filter((m) => !excluded.has(m.userId ? `user:${m.userId}` : ""))
 			.slice(0, 10)
-			.map((m) => ({ id: m.id, at: m.at, title: m.title, artist: m.artist, kind: m.kind, seconds: m.seconds, endSeconds: m.endSeconds, reactions: m.likes, hidden: m.hidden, loggedIn: !!m.userId })),
+			.map((m) => ({
+				id: m.id,
+				at: m.at,
+				title: m.title,
+				artist: m.artist,
+				kind: m.kind,
+				seconds: m.seconds,
+				endSeconds: m.endSeconds,
+				reactions: m.likes,
+				hidden: m.hidden,
+				loggedIn: !!m.userId,
+			})),
 	});
 });
 
@@ -1049,7 +1126,9 @@ mountShare(app as unknown as Parameters<typeof mountShare>[0]);
 export default {
 	fetch: app.fetch,
 	scheduled: async (_event: ScheduledController, env: Bindings, ctx: ExecutionContext) => {
-		const due = await env.DB.prepare("SELECT user_id FROM pending_deletions WHERE purge_at <= ?1").bind(Math.floor(Date.now() / 1000)).all<{ user_id: string }>();
+		const due = await env.DB.prepare("SELECT user_id FROM pending_deletions WHERE purge_at <= ?1")
+			.bind(Math.floor(Date.now() / 1000))
+			.all<{ user_id: string }>();
 		for (const row of due.results) ctx.waitUntil(purgeUser(env, row.user_id));
 	},
 } satisfies ExportedHandler<Bindings>;

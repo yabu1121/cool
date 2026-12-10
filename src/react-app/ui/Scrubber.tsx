@@ -58,10 +58,22 @@ const Scrubber = ({ duration, now, marks, range, editable, onSeek, onRange }: Pr
 
 	return (
 		<div className="scrub">
-			<div className="scrub-bar" ref={bar} onPointerDown={(e) => onSeek(secAt(e.clientX))} role="slider" aria-label="再生位置" aria-valuemin={0} aria-valuemax={duration} aria-valuenow={Math.floor(now)} aria-valuetext={clock(now)} tabIndex={0} onKeyDown={(e) => {
-				if (e.key === "ArrowRight") onSeek(Math.min(duration, Math.floor(now) + 5));
-				if (e.key === "ArrowLeft") onSeek(Math.max(0, Math.floor(now) - 5));
-			}}>
+			<div
+				className="scrub-bar"
+				ref={bar}
+				onPointerDown={(e) => onSeek(secAt(e.clientX))}
+				role="slider"
+				aria-label="再生位置"
+				aria-valuemin={0}
+				aria-valuemax={duration}
+				aria-valuenow={Math.floor(now)}
+				aria-valuetext={clock(now)}
+				tabIndex={0}
+				onKeyDown={(e) => {
+					if (e.key === "ArrowRight") onSeek(Math.min(duration, Math.floor(now) + 5));
+					if (e.key === "ArrowLeft") onSeek(Math.max(0, Math.floor(now) - 5));
+				}}
+			>
 				<div className="scrub-track" />
 				{marks.map(([s, e], i) => (
 					<span key={i} className="scrub-mark" style={{ left: pct(s), width: pct(e - s) }} />
@@ -71,8 +83,22 @@ const Scrubber = ({ duration, now, marks, range, editable, onSeek, onRange }: Pr
 						{editable && (
 							<>
 								<span className="scrub-mid" onPointerDown={begin("move")} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
-								<span className="scrub-handle l" aria-label="始まりをずらす" onPointerDown={begin("start")} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
-								<span className="scrub-handle r" aria-label="終わりをずらす" onPointerDown={begin("end")} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
+								<span
+									className="scrub-handle l"
+									aria-label="始まりをずらす"
+									onPointerDown={begin("start")}
+									onPointerMove={move}
+									onPointerUp={end}
+									onPointerCancel={end}
+								/>
+								<span
+									className="scrub-handle r"
+									aria-label="終わりをずらす"
+									onPointerDown={begin("end")}
+									onPointerMove={move}
+									onPointerUp={end}
+									onPointerCancel={end}
+								/>
 							</>
 						)}
 					</div>

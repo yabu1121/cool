@@ -51,7 +51,9 @@ const YoutubeForm = ({ songId, broken, onSet }: { songId: string; broken: boolea
 	return (
 		<form className="card stack" onSubmit={submit}>
 			<p className="muted" style={{ margin: 0 }}>
-				{broken ? "この動画はここでは再生できません。別の公式動画のリンクを貼ってください。" : "この曲の動画がまだありません。公式の YouTube リンクを貼ってください。"}
+				{broken
+					? "この動画はここでは再生できません。別の公式動画のリンクを貼ってください。"
+					: "この曲の動画がまだありません。公式の YouTube リンクを貼ってください。"}
 			</p>
 			<input className="input" type="url" placeholder="https://youtu.be/..." value={url} onChange={(e) => setUrl(e.target.value)} required />
 			{error && <p className="error">{error}</p>}
@@ -156,6 +158,7 @@ const SongPage = () => {
 		}
 		finishMark(holdFrom, currentTime());
 	};
+	// oxlint-disable-next-line react/refs -- キー操作から最新の tapMark を呼ぶため。早期 return の後なので useEffect に入れられない
 	tapRef.current = tapMark;
 
 	const nudge = (edge: "start" | "end", delta: number) => {
@@ -278,7 +281,12 @@ const SongPage = () => {
 				<div className="stack">
 					{song.youtubeId && !broken ? (
 						<div className="card boom" style={{ padding: 8 }}>
-							<div className="video tappable" onClick={(e) => { if (!(e.target as HTMLElement).closest("button")) player.current?.toggle(); }}>
+							<div
+								className="video tappable"
+								onClick={(e) => {
+									if (!(e.target as HTMLElement).closest("button")) player.current?.toggle();
+								}}
+							>
 								<YouTubePlayer
 									ref={player}
 									videoId={song.youtubeId}
@@ -328,7 +336,11 @@ const SongPage = () => {
 									{["ここから", "ここまで", "種類"].map((label, i) => {
 										const n = i + 1;
 										return (
-											<li key={n} aria-current={Math.min(step, 3) === n ? "step" : undefined} className={step === 4 || n < step ? "done" : n === step ? "now" : ""}>
+											<li
+												key={n}
+												aria-current={Math.min(step, 3) === n ? "step" : undefined}
+												className={step === 4 || n < step ? "done" : n === step ? "now" : ""}
+											>
 												<span className="num">{n}</span>
 												{label}
 											</li>
@@ -381,12 +393,24 @@ const SongPage = () => {
 
 							{step <= 2 && (
 								<>
-									<button type="button" className={`btn block tap ${step === 2 ? "yellow" : "dark"} ${playing || holdFrom !== null ? "pulse" : ""}`} disabled={!playing && holdFrom === null} onClick={tapMark}>
+									<button
+										type="button"
+										className={`btn block tap ${step === 2 ? "yellow" : "dark"} ${playing || holdFrom !== null ? "pulse" : ""}`}
+										disabled={!playing && holdFrom === null}
+										onClick={tapMark}
+									>
 										{step === 2 ? "ここまで" : playing ? "ここから" : "再生するとタップできます"}
 									</button>
 									<form className="row typed" onSubmit={markTyped}>
 										<span className="muted">時間で選ぶ</span>
-										<input className="input" inputMode="numeric" placeholder="2:14" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="時間" />
+										<input
+											className="input"
+											inputMode="numeric"
+											placeholder="2:14"
+											value={typed}
+											onChange={(e) => setTyped(e.target.value)}
+											aria-label="時間"
+										/>
 										<button type="submit" className="btn small">
 											決める
 										</button>
@@ -417,12 +441,19 @@ const SongPage = () => {
 									<Consent />
 									<div className="kinds">
 										{KINDS.map((k) => (
-											<button key={k.id} type="button" className="btn" style={{ background: "var(--pale)" }} disabled={posting || !agreed} onClick={() => post(k.id)}>
+											<button
+												key={k.id}
+												type="button"
+												className="btn"
+												style={{ background: "var(--pale)" }}
+												disabled={posting || !agreed}
+												onClick={() => post(k.id)}
+											>
 												{k.label}
 											</button>
 										))}
 									</div>
-									
+
 									<button
 										type="button"
 										className="text-btn"
@@ -440,7 +471,10 @@ const SongPage = () => {
 							{posted && (
 								<form className="stack" onSubmit={saveNote}>
 									<p className="section-title" style={{ margin: 0 }}>
-										{kindOf(posted.moment.kind).label}{" "}<span className="num">{clock(posted.moment.seconds)}–{clock(posted.moment.endSeconds)}</span>
+										{kindOf(posted.moment.kind).label}{" "}
+										<span className="num">
+											{clock(posted.moment.seconds)}–{clock(posted.moment.endSeconds)}
+										</span>
 									</p>
 									{posted.moment.body ? (
 										<p style={{ margin: 0, fontWeight: 700 }}>{posted.moment.body}</p>
@@ -506,7 +540,12 @@ const SongPage = () => {
 								return (
 									<li key={m.id} className="stack" style={{ gap: 10, padding: "14px 0" }}>
 										<div className="row" style={{ gap: 12, alignItems: "flex-start" }}>
-											<button type="button" aria-label={`${clock(m.seconds)}から再生`} style={{ border: 0, padding: 0, background: "none" }} onClick={() => listen({ start: m.seconds, end: m.endSeconds })}>
+											<button
+												type="button"
+												aria-label={`${clock(m.seconds)}から再生`}
+												style={{ border: 0, padding: 0, background: "none" }}
+												onClick={() => listen({ start: m.seconds, end: m.endSeconds })}
+											>
 												<Dial size={56} len={duration} start={m.seconds} end={m.endSeconds} art={song.artworkUrl} playing={false} />
 											</button>
 											<div style={{ flex: 1, minWidth: 0 }}>
