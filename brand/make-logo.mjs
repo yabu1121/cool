@@ -14,11 +14,11 @@ const disc = (cx, cy, r, arc, ink) => {
 	const k = r / 50;
 	const t = (v) => (v * k).toFixed(2);
 	return `<g transform="translate(${(cx - r).toFixed(2)} ${(cy - r).toFixed(2)})">
-  <circle cx="${t(50)}" cy="${t(50)}" r="${t(44)}" fill="none" stroke="${arc ? "#E0EFF8" : ink}" stroke-width="${t(12)}"/>
+  <circle cx="${t(50)}" cy="${t(50)}" r="${t(44)}" fill="none" stroke="${arc ? (ink === INK ? "#E0EFF8" : "#64AFDD") : ink}" stroke-width="${t(12)}"/>
   ${arc ? `<path d="M${t(50)} ${t(6)}a${t(44)} ${t(44)} 0 0 1 ${t(40)} ${t(26)}" fill="none" stroke="#FFD84D" stroke-width="${t(14)}" stroke-linecap="round"/>` : ""}
   <circle cx="${t(50)}" cy="${t(50)}" r="${t(28)}" fill="${ink}"/>
-  <path d="M${t(50)} ${t(28)}a${t(22)} ${t(22)} 0 0 1 ${t(19)} ${t(11)}" fill="none" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="${t(5)}" stroke-linecap="round"/>
-  <circle cx="${t(50)}" cy="${t(50)}" r="${t(6)}" fill="#F7F8F9"/>
+  <path d="M${t(50)} ${t(28)}a${t(22)} ${t(22)} 0 0 1 ${t(19)} ${t(11)}" fill="none" stroke="${ink === INK ? "#FFFFFF" : INK}" stroke-opacity="0.45" stroke-width="${t(5)}" stroke-linecap="round"/>
+  <circle cx="${t(50)}" cy="${t(50)}" r="${t(6)}" fill="${ink === INK ? "#F7F8F9" : INK}"/>
 </g>`;
 };
 
@@ -61,5 +61,5 @@ const out = process.argv[2];
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(`${out}/cool-logo.svg`, logo().svg);
 fs.writeFileSync(`${out}/cool-logo-on-dark.svg`, logo({ wave: "#BFE3F6", ink: "#FFFFFF" }).svg);
-fs.copyFileSync(process.argv[3], `${out}/cool-mark.svg`);
+if (process.argv[3]) fs.copyFileSync(process.argv[3], `${out}/cool-mark.svg`);
 console.log("ok", logo().w.toFixed(1), logo().h.toFixed(1));

@@ -6,15 +6,15 @@
   <circle cx="35.52" cy="35.52" r="31.26" fill="none" stroke="#FFFFFF" stroke-width="8.52"/>
   
   <circle cx="35.52" cy="35.52" r="19.89" fill="#FFFFFF"/>
-  <path d="M35.52 19.89a15.63 15.63 0 0 1 13.50 7.81" fill="none" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="3.55" stroke-linecap="round"/>
-  <circle cx="35.52" cy="35.52" r="4.26" fill="#F7F8F9"/>
+  <path d="M35.52 19.89a15.63 15.63 0 0 1 13.50 7.81" fill="none" stroke="#2A323D" stroke-opacity="0.45" stroke-width="3.55" stroke-linecap="round"/>
+  <circle cx="35.52" cy="35.52" r="4.26" fill="#2A323D"/>
 </g>
 <g transform="translate(133.04 -62.27)">
-  <circle cx="35.52" cy="35.52" r="31.26" fill="none" stroke="#E0EFF8" stroke-width="8.52"/>
+  <circle cx="35.52" cy="35.52" r="31.26" fill="none" stroke="#64AFDD" stroke-width="8.52"/>
   <path d="M35.52 4.26a31.26 31.26 0 0 1 28.42 18.47" fill="none" stroke="#FFD84D" stroke-width="9.95" stroke-linecap="round"/>
   <circle cx="35.52" cy="35.52" r="19.89" fill="#FFFFFF"/>
-  <path d="M35.52 19.89a15.63 15.63 0 0 1 13.50 7.81" fill="none" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="3.55" stroke-linecap="round"/>
-  <circle cx="35.52" cy="35.52" r="4.26" fill="#F7F8F9"/>
+  <path d="M35.52 19.89a15.63 15.63 0 0 1 13.50 7.81" fill="none" stroke="#2A323D" stroke-opacity="0.45" stroke-width="3.55" stroke-linecap="round"/>
+  <circle cx="35.52" cy="35.52" r="4.26" fill="#2A323D"/>
 </g>
 <path d="M228.58-67.90L228.58-6.10Q228.58-3.50 226.83-1.75Q225.08 0 222.48 0L222.48 0Q219.98 0 218.28-1.75Q216.58-3.50 216.58-6.10L216.58-6.10L216.58-67.90Q216.58-70.50 218.33-72.25Q220.08-74 222.68-74L222.68-74Q225.28-74 226.93-72.25Q228.58-70.50 228.58-67.90L228.58-67.90Z" fill="#FFFFFF"/>
 </svg>
