@@ -10,6 +10,14 @@ type Bindings = Env & { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string
 
 const app = new Hono<{ Bindings: Bindings }>();
 
+app.use("/api/*", async (c, next) => {
+	await next();
+	c.header("X-Content-Type-Options", "nosniff");
+	c.header("X-Frame-Options", "DENY");
+	c.header("Referrer-Policy", "strict-origin-when-cross-origin");
+	c.header("Cache-Control", c.res.headers.get("Cache-Control") ?? "no-store");
+});
+
 app.on(["GET", "POST"], "/api/auth/*", (c) => createAuth(c.env).handler(c.req.raw));
 
 app.get("/api/auth-config", (c) => c.json({ google: googleEnabled(c.env) }));
@@ -53,10 +61,33 @@ const authorKeyOf = async (deviceId: string) => {
 	return [...new Uint8Array(digest).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
 };
 
+const ipKeyOf = (header: (name: string) => string | undefined) => authorKeyOf(`ip:${clientKey(header)}`);
+
+const sameText = (a: string, b: string) => {
+	const enc = new TextEncoder();
+	const x = enc.encode(a);
+	const y = enc.encode(b);
+	let diff = x.length ^ y.length;
+	for (let i = 0; i < Math.max(x.length, y.length); i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+	return diff === 0;
+};
+
 const TOO_MANY = { error: "操作が多すぎます。少し待ってからもう一度どうぞ" };
 
+const sameOrigin = (origin: string | undefined, url: string) => {
+	if (!origin) return true;
+	try {
+		return new URL(origin).host === new URL(url).host;
+	} catch {
+		return false;
+	}
+};
+
 app.use("/api/*", async (c, next) => {
-	if (c.req.method === "GET" || c.req.path.startsWith("/api/admin/")) return next();
+	if (c.req.method === "GET" || c.req.method === "HEAD") return next();
+	if (!c.req.path.startsWith("/api/auth/") && !sameOrigin(c.req.header("Origin"), c.req.url)) {
+		return c.json({ error: "このサイトからの操作ではありません" }, 403);
+	}
 	const { success } = await c.env.WRITE_LIMIT.limit({ key: clientKey((n) => c.req.header(n)) });
 	if (!success) return c.json(TOO_MANY, 429);
 	return next();
@@ -194,7 +225,13 @@ app.get("/api/moments", async (c) => {
 });
 
 app.get("/api/songs/:id", async (c) => {
-	const loaded = await loadSong(c.env, c.req.param("id"));
+	const id = c.req.param("id");
+	const known = SONG_ID.test(id) ? await findSong(c.env, id) : null;
+	if (!known?.verified || !known.youtubeId) {
+		const { success } = await c.env.WRITE_LIMIT.limit({ key: `lookup:${clientKey((n) => c.req.header(n))}` });
+		if (!success) return c.json(TOO_MANY, 429);
+	}
+	const loaded = await loadSong(c.env, id);
 	if ("error" in loaded) return c.json({ error: loaded.error }, loaded.status);
 	const song = await attachVideo(c.env, loaded.song);
 	const list = await db(c.env)
@@ -223,9 +260,17 @@ app.put("/api/songs/:id/youtube", async (c) => {
 	if (!link) return c.json({ error: "YouTube の動画のリンクを貼ってください" }, 400);
 
 	const { song } = loaded;
-	if (song.youtubeId && song.youtubeId !== link.id) {
+	if (song.youtubeId === link.id) return c.json({ youtubeId: link.id, kept: false });
+	if (song.youtubeId) {
 		const [used] = await db(c.env).select({ id: moments.id }).from(moments).where(eq(moments.songId, song.id)).limit(1);
 		if (used) return c.json({ youtubeId: song.youtubeId, kept: true });
+	}
+	const video = await fetchVideoInfo(link.id).catch(() => null);
+	if (!video) return c.json({ error: "この動画は埋め込めないようです" }, 400);
+	const norm = (v: string) => v.normalize("NFKC").toLowerCase().replace(/[\s・'"’()（）「」\-_.]/g, "");
+	const hay = norm(`${video.title} ${video.channel}`);
+	if (!hay.includes(norm(song.title)) && !hay.includes(norm(song.artistName))) {
+		return c.json({ error: "この曲の動画ではないようです（曲名かアーティスト名が入った動画にしてください）" }, 400);
 	}
 	await db(c.env).update(songs).set({ youtubeId: link.id }).where(eq(songs.id, song.id));
 	return c.json({ youtubeId: link.id, kept: false });
@@ -371,7 +416,17 @@ app.post("/api/moments/:id/reactions", async (c) => {
 		.where(and(eq(moments.id, r.momentId), visible))
 		.limit(1);
 	if (!target) return c.json({ error: "見つかりません" }, 404);
-	const inserted = await db(c.env).insert(likes).values(r).onConflictDoNothing().returning({ id: likes.id });
+	const anonymous = !r.deviceId.startsWith("user:");
+	const ipKey = anonymous ? await ipKeyOf((n) => c.req.header(n)) : null;
+	if (ipKey) {
+		const [taken] = await db(c.env)
+			.select({ id: likes.id })
+			.from(likes)
+			.where(and(eq(likes.momentId, r.momentId), eq(likes.kind, r.kind), eq(likes.ipKey, ipKey), sql`${likes.deviceId} <> ${r.deviceId}`))
+			.limit(1);
+		if (taken) return c.json({ error: "この回線からはもう反応しています" }, 409);
+	}
+	const inserted = await db(c.env).insert(likes).values({ ...r, ipKey }).onConflictDoNothing().returning({ id: likes.id });
 	if (inserted.length > 0) {
 		await db(c.env)
 			.update(moments)
@@ -623,7 +678,7 @@ app.post("/api/moments/:id/report", async (c) => {
 	const [target] = await db(c.env).select({ id: moments.id }).from(moments).where(eq(moments.id, Number(id))).limit(1);
 	if (!target) return c.json({ error: "見つかりません" }, 404);
 	const u = await currentUser(c.env, c.req.raw.headers);
-	const reporterKey = u ? `user:${u.id}` : `ip:${await authorKeyOf(`ip:${clientKey((n) => c.req.header(n))}`)}`;
+	const reporterKey = u ? `user:${u.id}` : `ip:${await ipKeyOf((n) => c.req.header(n))}`;
 	await db(c.env).insert(reports).values({ momentId: target.id, reason, reporterKey }).onConflictDoNothing();
 	const [{ n }] = await db(c.env)
 		.select({ n: sql<number>`count(DISTINCT ${reports.reporterKey})` })
@@ -648,9 +703,11 @@ app.post("/api/contact", async (c) => {
 });
 
 app.use("/api/admin/*", async (c, next) => {
+	const { success } = await c.env.POST_LIMIT.limit({ key: `admin:${clientKey((n) => c.req.header(n))}` });
+	if (!success) return c.json(TOO_MANY, 429);
 	const token = c.env.ADMIN_TOKEN;
 	const given = c.req.header("Authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-	if (!token || given !== token) return c.json({ error: "管理用の鍵が違います" }, 401);
+	if (!token || !sameText(given, token)) return c.json({ error: "管理用の鍵が違います" }, 401);
 	await next();
 });
 

@@ -74,8 +74,8 @@ const SharedPage = () => {
 								{song.title}
 							</div>
 							<div className="sub small">{song.artistName}</div>
-							<div className="row" style={{ gap: 8, marginTop: 6 }}>
-								<span className="num">
+							<div className="row" style={{ gap: 8, marginTop: 6, flexWrap: "wrap" }}>
+								<span className="num" style={{ whiteSpace: "nowrap" }}>
 									{clock(moment.seconds)}–{clock(moment.endSeconds)}
 								</span>
 								<span className="chip">{kindOf(moment.kind).label}</span>

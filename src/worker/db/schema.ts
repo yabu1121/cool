@@ -76,6 +76,7 @@ export const likes = sqliteTable(
 			.references(() => moments.id),
 		deviceId: text("device_id").notNull(),
 		kind: text("kind", { enum: REACTIONS }).notNull().default("cool"),
+		ipKey: text("ip_key"),
 		createdAt: integer("created_at", { mode: "timestamp" })
 			.notNull()
 			.default(sql`(unixepoch())`),
@@ -84,6 +85,7 @@ export const likes = sqliteTable(
 		uniqueIndex("likes_moment_device_kind_idx").on(t.momentId, t.deviceId, t.kind),
 		index("likes_created_idx").on(t.createdAt),
 		index("likes_device_idx").on(t.deviceId, t.createdAt),
+		index("likes_moment_ip_idx").on(t.momentId, t.kind, t.ipKey),
 	],
 );
 

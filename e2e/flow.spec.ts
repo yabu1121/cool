@@ -1,0 +1,37 @@
+import { expect, test } from "./fixtures";
+
+test("曲を探して、時間で区間を決めて投稿し、反応して、消す", async ({ page }) => {
+	await page.goto("/post");
+	await page.getByRole("searchbox").fill("マリーゴールド あいみょん");
+	await page.getByRole("button", { name: /マリーゴールド/ }).or(page.getByRole("link", { name: /マリーゴールド/ })).first().click();
+	await expect(page).toHaveURL(/\/songs\/\d+/);
+
+	const time = page.getByRole("textbox", { name: "時間" });
+	await time.fill("1:00");
+	await page.getByRole("button", { name: "決める" }).click();
+	await page.getByRole("button", { name: "終 +1秒" }).click();
+	await expect(page.getByText("種類を選ぶと投稿されます")).toBeVisible();
+	await page.getByRole("button", { name: "イントロ", exact: true }).click();
+	await expect(page.getByRole("button", { name: "この切り抜きを送る" })).toBeVisible();
+
+	const tokens = await page.evaluate(() => JSON.parse(localStorage.getItem("cool:tokens") ?? "{}") as Record<string, string>);
+	const ids = Object.keys(tokens);
+	const id = ids[ids.length - 1];
+	expect(id).toBeTruthy();
+
+	await page.goto(`/c/${id}`);
+	const rx = page.getByRole("group", { name: "リアクション" }).getByRole("button").first();
+	await expect(rx).toHaveAccessibleName(/ 0$/);
+	await rx.click();
+	await expect(rx).toHaveAccessibleName(/ 1$/);
+	await rx.click();
+	await expect(rx).toHaveAccessibleName(/ 0$/);
+
+	const res = await page.request.delete(`/api/moments/${id}`, {
+		data: { token: tokens[id] },
+		headers: { Origin: new URL(page.url()).origin },
+	});
+	expect(res.ok()).toBeTruthy();
+	const gone = await page.request.get(`/api/moments/${id}`);
+	expect(gone.status()).toBe(404);
+});

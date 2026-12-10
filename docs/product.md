@@ -93,3 +93,9 @@
 - 公開の手順：`npm run build && npx wrangler deploy`（build しないと wrangler.json の変更が反映されない）
 - 曲の検索と曲情報は、ブラウザから itunes.apple.com に直接送る。Cloudflare の共有 IP は Apple に 429 で断られるため。ブラウザから受け取った曲情報は verified=false で保存し、開くたびにサーバーが Apple で確かめ直す
 - Google の OAuth アプリは本番公開済み（同意画面にサポート用メールが表示される）
+
+## E2E
+- `npm run e2e`：手元の開発サーバー（ローカルの D1）に、スマホ幅 390px とパソコン幅 1440px で当てる。全ページの横はみ出し・ボタンの重なり・下のナビに最後のボタンが隠れないか・コンソールのエラーと、曲を探す→時間で区間→投稿→リアクション→削除の流れ
+- YouTube のプレーヤーはテストの中だけ偽物に差し替える（ヘッドレスでは再生できないことがあり結果がぶれるため）。本物の再生は Chrome で目で確かめる
+- 画面の写真は e2e/.shots に出る。投稿の流れで作ったデータは最後に消す
+- 本番と同じヘッダー（public/_headers の CSP など）で試すときは、`npx vite preview --port 5180` を立ててから `E2E_BASE_URL=http://localhost:5180 npx playwright test`

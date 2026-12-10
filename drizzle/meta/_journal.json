@@ -57,6 +57,13 @@
       "when": 1796880255891,
       "tag": "0007_overconfident_blindfold",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796881407114,
+      "tag": "0008_colossal_vector",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,31 @@
+import { test as base } from "@playwright/test";
+
+const FAKE_YT = `
+(() => {
+  class Player {
+    constructor(el, opts) {
+      this.opts = opts; this.t = (opts.playerVars && opts.playerVars.start) || 0; this.state = -1; this.muted = false;
+      const box = document.createElement("div"); box.className = "fake-yt"; box.style.cssText = "position:absolute;inset:0;background:#333";
+      el.replaceWith(box); this.box = box;
+      setInterval(() => { if (this.state === 1) this.t += 0.25; }, 250);
+      setTimeout(() => opts.events && opts.events.onReady && opts.events.onReady(), 50);
+    }
+    playVideo() { this.state = 1; } pauseVideo() { this.state = 2; }
+    seekTo(s) { this.t = s; } loadVideoById(o) { this.t = o.startSeconds || 0; this.state = 1; }
+    mute() { this.muted = true; } unMute() { this.muted = false; } isMuted() { return this.muted; }
+    getCurrentTime() { return this.t; } getPlayerState() { return this.state; } destroy() { this.box.remove(); }
+    setOption() {} unloadModule() {}
+  }
+  window.YT = { Player, PlayerState: { PLAYING: 1, PAUSED: 2, BUFFERING: 3 } };
+  window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady();
+})();
+`;
+
+export const test = base.extend({
+	page: async ({ page }, provide) => {
+		await page.route("https://www.youtube.com/iframe_api", (r) => r.fulfill({ contentType: "text/javascript", body: FAKE_YT }));
+		await provide(page);
+	},
+});
+
+export { expect } from "@playwright/test";
