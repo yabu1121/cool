@@ -1978,12 +1978,3 @@ select {
 	font-weight: 700;
 	line-height: 1.4;
 }
-
-.video-meta .chip {
-	padding: 2px 10px;
-	font-size: 11px;
-}
-
-.chip.kind-official {
-	background: var(--yellow);
-}

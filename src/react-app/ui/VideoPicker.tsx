@@ -1,15 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { api, clock, type Video, type VideoKind } from "../api";
 
-const KIND_LABEL: Record<VideoKind, string> = { official: "本家", live: "ライブ", cover: "カバー", other: "その他" };
 const KIND_ORDER: Record<VideoKind, number> = { official: 0, live: 1, cover: 2, other: 3 };
-
-const viewsText = (n: number | null) => {
-	if (n === null) return null;
-	if (n >= 100_000_000) return `${(n / 100_000_000).toFixed(1).replace(/\.0$/, "")}億回`;
-	if (n >= 10_000) return `${Math.floor(n / 10_000)}万回`;
-	return `${n}回`;
-};
 
 type Order = "original" | "popular";
 
@@ -84,8 +76,7 @@ const VideoPicker = ({ songId, videos, current, onPick }: Props) => {
 								<img className="art thumb" src={`https://i.ytimg.com/vi/${v.youtubeId}/mqdefault.jpg`} alt="" width={112} height={63} loading="lazy" />
 								<span className="video-meta">
 									<span className="video-title">{v.title}</span>
-									<span className="sub small">{[v.channel, v.seconds ? clock(v.seconds) : null, viewsText(v.views)].filter(Boolean).join(" ・ ")}</span>
-									<span className={`chip kind-${v.kind}`}>{KIND_LABEL[v.kind]}</span>
+									<span className="sub small">{[v.channel, v.seconds ? clock(v.seconds) : null].filter(Boolean).join(" ・ ")}</span>
 								</span>
 							</button>
 						</li>
