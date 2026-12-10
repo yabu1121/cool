@@ -3,9 +3,11 @@ import { Link, useLocation } from "react-router";
 import { api } from "../api";
 import Account from "../ui/Account";
 import Consent from "../ui/Consent";
+import { useAgreed } from "../ui/agreements";
 import { blockedAuthors } from "../ui/store";
 
 const SettingsPage = () => {
+	const agreedPrivacy = useAgreed("privacy");
 	const blocked = blockedAuthors.use();
 	const [body, setBody] = useState("");
 	const [replyTo, setReplyTo] = useState("");
@@ -71,10 +73,11 @@ const SettingsPage = () => {
 							<input className="input" maxLength={100} placeholder="メールアドレスや X の ID" value={replyTo} onChange={(e) => setReplyTo(e.target.value)} />
 						</label>
 						{error && <p className="error">{error}</p>}
-						<button type="submit" className="btn dark" style={{ alignSelf: "flex-start" }} disabled={state === "sending"}>
+						<Consent scope="privacy" left />
+						<button type="submit" className="btn dark" style={{ alignSelf: "flex-start" }} disabled={state === "sending" || !agreedPrivacy}>
 							{state === "sending" ? "送っています…" : "送る"}
 						</button>
-						<Consent action="送る" privacyOnly left />
+						
 					</form>
 				)}
 			</section>

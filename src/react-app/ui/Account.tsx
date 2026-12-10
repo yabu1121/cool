@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { authClient } from "../auth";
 import Consent from "./Consent";
+import { useAgreed } from "./agreements";
 
 type Props = { compact?: boolean };
 
@@ -9,6 +10,7 @@ const Account = ({ compact = false }: Props) => {
 	const { data: session, isPending } = authClient.useSession();
 	const [google, setGoogle] = useState<boolean | null>(null);
 	const [busy, setBusy] = useState(false);
+	const agreed = useAgreed("all");
 
 	useEffect(() => {
 		api
@@ -48,10 +50,11 @@ const Account = ({ compact = false }: Props) => {
 			<p className="muted" style={{ margin: 0 }}>
 				ログインすると、別の端末でもコレクションが見られます。
 			</p>
+			{google && <Consent />}
 			{google === false ? (
 				<span className="sub small">ログインは準備中です</span>
 			) : (
-				<button type="button" className="btn white google" disabled={busy || google === null} onClick={signIn}>
+				<button type="button" className="btn white google" disabled={busy || google === null || !agreed} onClick={signIn}>
 					<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
 						<path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
 						<path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
@@ -61,7 +64,7 @@ const Account = ({ compact = false }: Props) => {
 					Google でログイン
 				</button>
 			)}
-			{google && <Consent action="ログインする" />}
+			
 		</div>
 	);
 };

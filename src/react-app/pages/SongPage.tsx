@@ -8,6 +8,7 @@ import MomentMenu from "../ui/MomentMenu";
 import ReactionBar from "../ui/ReactionBar";
 import LoginNudge from "../ui/LoginNudge";
 import Consent from "../ui/Consent";
+import { useAgreed } from "../ui/agreements";
 import Scrubber from "../ui/Scrubber";
 import { blockedAuthors, visibleTo } from "../ui/store";
 import { tokens } from "../ui/tokens";
@@ -72,6 +73,7 @@ const SongPage = () => {
 
 	const [loaded, setLoaded] = useState<{ id: string; detail: SongDetail | null; error: string | null }>({ id: "", detail: null, error: null });
 	const player = useRef<PlayerHandle>(null);
+	const agreed = useAgreed("all");
 	const [now, setNow] = useState(startAt ?? 0);
 	const [playing, setPlaying] = useState(false);
 	const [muted, setMuted] = useState(false);
@@ -412,14 +414,15 @@ const SongPage = () => {
 									<p className="section-title" style={{ margin: 0, textAlign: "center" }}>
 										種類を選ぶと投稿されます
 									</p>
+									<Consent />
 									<div className="kinds">
 										{KINDS.map((k) => (
-											<button key={k.id} type="button" className="btn" style={{ background: "var(--pale)" }} disabled={posting} onClick={() => post(k.id)}>
+											<button key={k.id} type="button" className="btn" style={{ background: "var(--pale)" }} disabled={posting || !agreed} onClick={() => post(k.id)}>
 												{k.label}
 											</button>
 										))}
 									</div>
-									<Consent action="投稿する" />
+									
 									<button
 										type="button"
 										className="text-btn"

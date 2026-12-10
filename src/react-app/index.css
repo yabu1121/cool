@@ -1852,11 +1852,24 @@ select {
 }
 
 .consent {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
 	margin: 0;
-	font-size: 12px;
+	font-size: 13px;
 	line-height: 1.6;
 	color: var(--sub);
-	text-align: center;
+	cursor: pointer;
+}
+
+.consent input {
+	width: 18px;
+	height: 18px;
+	margin: 0;
+	accent-color: var(--ink);
+	flex-shrink: 0;
+	cursor: pointer;
 }
 
 .consent a {

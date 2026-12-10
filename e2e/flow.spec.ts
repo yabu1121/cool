@@ -11,6 +11,9 @@ test("曲を探して、時間で区間を決めて投稿し、反応して、�
 	await page.getByRole("button", { name: "決める" }).click();
 	await page.getByRole("button", { name: "終 +1秒" }).click();
 	await expect(page.getByText("種類を選ぶと投稿されます")).toBeVisible();
+	const intro = page.getByRole("button", { name: "イントロ", exact: true });
+	await expect(intro).toBeDisabled();
+	await page.getByRole("checkbox", { name: /利用規約/ }).check();
 	await page.getByRole("button", { name: "イントロ", exact: true }).click();
 	await expect(page.getByRole("button", { name: "この切り抜きを送る" })).toBeVisible();
 
