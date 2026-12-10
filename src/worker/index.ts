@@ -789,11 +789,23 @@ app.post("/api/contact", async (c) => {
 	}
 	if (replyTo.length > REPLY_MAX) return c.json({ error: `連絡先は${REPLY_MAX}文字までです` }, 400);
 	await db(c.env).insert(contacts).values({ body, replyTo });
+	const hook = (c.env as Bindings & { SLACK_WEBHOOK_URL?: string }).SLACK_WEBHOOK_URL;
+	if (hook) {
+		const safe = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+		const text = `*cool に問い合わせ*\n${safe(body)}${replyTo ? `\n\n連絡先: ${safe(replyTo)}` : ""}`;
+		c.executionCtx.waitUntil(
+			fetch(hook, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ text, unfurl_links: false, unfurl_media: false }),
+			}).catch(() => undefined),
+		);
+	}
 	return c.json({ ok: true }, 201);
 });
 
 app.use("/api/admin/*", async (c, next) => {
-	const { success } = await c.env.POST_LIMIT.limit({ key: `admin:${clientKey((n) => c.req.header(n))}` });
+	const { success } = await c.env.WRITE_LIMIT.limit({ key: `admin:${clientKey((n) => c.req.header(n))}` });
 	if (!success) return c.json(TOO_MANY, 429);
 	const token = c.env.ADMIN_TOKEN;
 	const given = c.req.header("Authorization")?.replace(/^Bearer\s+/i, "") ?? "";

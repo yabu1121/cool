@@ -25,5 +25,5 @@ enum Stores {
     static let tokens = LocalSet("cool:tokens")
 
     static let terms = "terms-2026-12-10b"
-    static let privacy = "privacy-2026-12-10b"
+    static let privacy = "privacy-2026-12-10c"
 }
