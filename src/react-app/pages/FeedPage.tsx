@@ -40,7 +40,19 @@ const SlideVideo = ({ m, active }: { m: FeedMoment; active: boolean }) => {
 	}
 
 	return (
-		<div className="video">
+		<div
+			className="video tappable"
+			role="button"
+			tabIndex={0}
+			aria-label="再生と一時停止"
+			onClick={() => (muted ? player.current?.unmute() : player.current?.toggle())}
+			onKeyDown={(e) => {
+				if (e.key === " " || e.key === "Enter") {
+					e.preventDefault();
+					player.current?.toggle();
+				}
+			}}
+		>
 			<YouTubePlayer
 				ref={player}
 				videoId={m.song.youtubeId}
@@ -51,7 +63,7 @@ const SlideVideo = ({ m, active }: { m: FeedMoment; active: boolean }) => {
 				onUnplayable={() => undefined}
 			/>
 			{muted && (
-				<button type="button" className="btn white unmute" onClick={() => player.current?.unmute()}>
+				<button type="button" className="btn white unmute" onClick={(e) => { e.stopPropagation(); player.current?.unmute(); }}>
 					タップで音を出す
 				</button>
 			)}

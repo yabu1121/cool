@@ -11,6 +11,8 @@ type YTPlayer = {
 	getCurrentTime: () => number;
 	getPlayerState: () => number;
 	destroy: () => void;
+	unloadModule?: (name: string) => void;
+	setOption?: (module: string, option: string, value: unknown) => void;
 };
 
 type YTNamespace = {
@@ -102,13 +104,23 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 
 		loadApi().then((YT) => {
 			if (cancelled) return;
+			let captionChecks = 20;
+			const hideCaptions = () => {
+				try {
+					p.setOption?.("captions", "track", {});
+					p.unloadModule?.("captions");
+				} catch {
+					captionChecks = 0;
+				}
+			};
 			const p = new YT.Player(mount, {
 				videoId,
-				playerVars: { start: Math.floor(initialStart.current ?? 0), autoplay: 1, rel: 0, playsinline: 1, controls: 0, iv_load_policy: 3, disablekb: 1 },
+				playerVars: { start: Math.floor(initialStart.current ?? 0), autoplay: 1, rel: 0, playsinline: 1, controls: 0, iv_load_policy: 3, disablekb: 1, cc_load_policy: 0, fs: 0 },
 				events: {
 					onError: () => errorRef.current(),
 					onReady: () => {
 						ready.current = true;
+						hideCaptions();
 						p.playVideo();
 						grace = setTimeout(() => {
 							const state = p.getPlayerState();
@@ -122,6 +134,10 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 							const range = loopRef.current;
 							if (range && t >= range.end) p.seekTo(range.start, true);
 							tickRef.current(t, p.getPlayerState() === PLAYING);
+							if (captionChecks > 0) {
+								captionChecks -= 1;
+								hideCaptions();
+							}
 						}, TICK_MS);
 					},
 				},

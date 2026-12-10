@@ -44,7 +44,7 @@ const SharedPage = () => {
 
 			<div className="shared-grid">
 				<div className="card boom" style={{ padding: 8 }}>
-					<div className="video">
+					<div className="video tappable" onClick={(e) => { if (!(e.target as HTMLElement).closest("button")) player.current?.toggle(); }}>
 						{song.youtubeId ? (
 							<YouTubePlayer
 								ref={player}

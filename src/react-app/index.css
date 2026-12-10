@@ -458,6 +458,14 @@ select {
 	border: 0;
 }
 
+.video iframe {
+	pointer-events: none;
+}
+
+.video.tappable {
+	cursor: pointer;
+}
+
 .video-empty {
 	position: absolute;
 	inset: 0;

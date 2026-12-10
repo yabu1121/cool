@@ -274,7 +274,7 @@ const SongPage = () => {
 				<div className="stack">
 					{song.youtubeId && !broken ? (
 						<div className="card boom" style={{ padding: 8 }}>
-							<div className="video">
+							<div className="video tappable" onClick={(e) => { if (!(e.target as HTMLElement).closest("button")) player.current?.toggle(); }}>
 								<YouTubePlayer
 									ref={player}
 									videoId={song.youtubeId}
