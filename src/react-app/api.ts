@@ -150,10 +150,10 @@ export const api = {
 		}
 	},
 	feed: () => request<{ moments: FeedMoment[] }>("/api/moments"),
-	song: async (id: string) => {
+	song: async (id: string, known?: Song) => {
 		const res = await fetch(`/api/songs/${id}`);
 		if (res.status === 502) {
-			const song = await lookupItunes(id).catch(() => null);
+			const song = known?.id === id ? known : await lookupItunes(id).catch(() => null);
 			if (song) await request<{ ok: true }>("/api/songs", sendJson("POST", { song }));
 			return request<SongDetail>(`/api/songs/${id}`);
 		}
@@ -167,6 +167,7 @@ export const api = {
 		const found = await searchItunes(r.query).catch(() => []);
 		return { ...r, candidates: found.slice(0, 8).map((s) => ({ ...s, youtubeId: null })) };
 	},
+	saveSong: (song: Song) => request<{ ok: true }>("/api/songs", sendJson("POST", { song })),
 	setYoutube: (id: string, url: string) => request<{ youtubeId: string; kept: boolean }>(`/api/songs/${id}/youtube`, sendJson("PUT", { url })),
 	mark: (id: string, input: { seconds: number; endSeconds: number; kind: Kind; body?: string }) =>
 		request<{ moment: Moment; editToken: string }>(`/api/songs/${id}/moments`, sendJson("POST", { ...input, deviceId: deviceId() })),

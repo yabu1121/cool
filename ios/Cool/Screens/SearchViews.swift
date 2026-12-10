@@ -94,7 +94,7 @@ struct ExploreView: View {
                 .padding(.bottom, 100)
             }
         }
-        .navigationDestination(for: Song.self) { SongView(songId: $0.id) }
+        .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
         .task { songs = (try? await API.clippedSongs()) ?? [] }
     }
 }
@@ -127,7 +127,7 @@ struct PostView: View {
                 .padding(18)
             }
         }
-        .navigationDestination(for: Song.self) { SongView(songId: $0.id) }
+        .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
     }
 
     private func step(_ n: Int, _ label: String, on: Bool) -> some View {

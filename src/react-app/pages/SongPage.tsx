@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
-import { api, clipUrl, clock, KINDS, shareText, kindOf, parseClock, songLength, timeAgo, type Kind, type Moment, type SongDetail } from "../api";
+import { Link, useLocation, useParams, useSearchParams } from "react-router";
+import { api, clipUrl, clock, KINDS, shareText, kindOf, parseClock, songLength, timeAgo, type Kind, type Moment, type Song, type SongDetail } from "../api";
 import YouTubePlayer, { type PlayerHandle, type Range } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
 import { Back, Pause, Play } from "../ui/Icons";
@@ -95,16 +95,18 @@ const SongPage = () => {
 	const blocked = blockedAuthors.use();
 	const tapRef = useRef<() => void>(() => undefined);
 
+	const known = (useLocation().state as { song?: Song } | null)?.song;
+
 	useEffect(() => {
 		let on = true;
 		api
-			.song(id)
+			.song(id, known)
 			.then((detail) => on && setLoaded({ id, detail, error: null }))
 			.catch((e: Error) => on && setLoaded({ id, detail: null, error: e.message }));
 		return () => {
 			on = false;
 		};
-	}, [id]);
+	}, [id, known]);
 
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {

@@ -29,7 +29,7 @@ struct RootView: View {
         .sheet(item: $opened) { o in
             NavigationStack {
                 SongView(songId: o.songId, clip: (o.start, o.end))
-                    .navigationDestination(for: Song.self) { SongView(songId: $0.id) }
+                    .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
             }
         }
         .onOpenURL { url in

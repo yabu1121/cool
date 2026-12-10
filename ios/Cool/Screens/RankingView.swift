@@ -44,7 +44,7 @@ struct RankingView: View {
         .navigationDestination(for: RankRoute.self) { r in
             SongView(songId: r.songId, clip: r.start.flatMap { s in r.end.map { (s, $0) } })
         }
-        .navigationDestination(for: Song.self) { SongView(songId: $0.id) }
+        .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
         .task(id: "\(period)-\(songs)-\(kind?.rawValue ?? "all")") { await load() }
     }
 

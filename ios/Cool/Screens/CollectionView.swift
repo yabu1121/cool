@@ -25,7 +25,7 @@ struct CollectionView: View {
                 .padding(.bottom, 100)
             }
         }
-        .navigationDestination(for: Song.self) { SongView(songId: $0.id) }
+        .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
         .task { await load() }
         .onChange(of: auth.user) { Task { await load() } }
     }

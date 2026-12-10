@@ -40,7 +40,7 @@ struct FeedView: View {
                 }
                 header
             }
-            .navigationDestination(for: Song.self) { SongView(songId: $0.id) }
+            .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
         }
         .task(id: top) { await load() }
     }
