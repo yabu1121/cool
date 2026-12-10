@@ -15,7 +15,8 @@
 		"e2e": "playwright test",
 		"e2e:preview": "npm run build && E2E_BASE_URL=http://localhost:5180 playwright test",
 		"format": "oxfmt",
-		"format:check": "oxfmt --check"
+		"format:check": "oxfmt --check",
+		"db:seed": "wrangler d1 execute DB --local --file e2e/seed.sql"
 	},
 	"dependencies": {
 		"better-auth": "^1.7.30",

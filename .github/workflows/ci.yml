@@ -26,12 +26,14 @@ jobs:
       - run: npm run format:check
       - run: npm run build
       - run: npm run db:migrate
+      - run: npm run db:seed
       - run: npm run e2e
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-results
           path: e2e/.results
+          include-hidden-files: true
           retention-days: 7
 
   deploy:
