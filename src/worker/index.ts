@@ -18,7 +18,7 @@ import {
 import { createAuth, currentUser, googleEnabled } from "./auth";
 import { lookupSong, searchSongs } from "./itunes";
 import { mountShare } from "./share";
-import { fetchVideoInfo, findVideoId, parseYoutubeLink, songQueryFromVideo } from "./youtube";
+import { checkPastedVideo, fetchVideoInfo, fetchVideoSeconds, findVideoId, parseYoutubeLink, songQueryFromVideo } from "./youtube";
 
 type Bindings = Env & { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string };
 
@@ -401,15 +401,9 @@ app.put("/api/songs/:id/youtube", async (c) => {
 	}
 	const video = await fetchVideoInfo(link.id).catch(() => null);
 	if (!video) return c.json({ error: "この動画は埋め込めないようです" }, 400);
-	const norm = (v: string) =>
-		v
-			.normalize("NFKC")
-			.toLowerCase()
-			.replace(/[\s・'"’()（）「」\-_.]/g, "");
-	const hay = norm(`${video.title} ${video.channel}`);
-	if (!hay.includes(norm(song.title)) && !hay.includes(norm(song.artistName))) {
-		return c.json({ error: "この曲の動画ではないようです（曲名かアーティスト名が入った動画にしてください）" }, 400);
-	}
+	const seconds = c.env.YOUTUBE_API_KEY ? await fetchVideoSeconds(c.env.YOUTUBE_API_KEY, link.id).catch(() => null) : null;
+	const problem = checkPastedVideo(video, song, seconds);
+	if (problem) return c.json({ error: problem }, 400);
 	await db(c.env).update(songs).set({ youtubeId: link.id }).where(eq(songs.id, song.id));
 	return c.json({ youtubeId: link.id, kept: false });
 });
