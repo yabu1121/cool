@@ -240,10 +240,17 @@ const loadSong = async (env: Env, id: string) => {
 	}
 };
 
+const VIDEO_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
+
 const attachVideo = async (env: Bindings, song: typeof songs.$inferSelect) => {
 	if (song.youtubeId || !env.YOUTUBE_API_KEY) return song;
-	const youtubeId = await findVideoId(env.YOUTUBE_API_KEY, song.artistName, song.title).catch(() => null);
-	if (!youtubeId) return song;
+	if (song.videoCheckedAt && Date.now() - song.videoCheckedAt.getTime() < VIDEO_RETRY_MS) return song;
+	const youtubeId = await findVideoId(env.YOUTUBE_API_KEY, song.artistName, song.title).catch(() => undefined);
+	if (youtubeId === undefined) return song;
+	if (!youtubeId) {
+		await db(env).update(songs).set({ videoCheckedAt: new Date() }).where(eq(songs.id, song.id));
+		return song;
+	}
 	await db(env)
 		.update(songs)
 		.set({ youtubeId })

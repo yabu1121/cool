@@ -106,8 +106,12 @@ const scoreVideo = (item: SearchItem, artist: string, title: string) => {
 	const videoTitle = item.snippet?.title ?? "";
 	const channel = item.snippet?.channelTitle ?? "";
 	let score = 0;
-	if (squash(channel).includes(squash(artist)) || squash(artist).includes(squash(channel))) score += 4;
-	if (/-\s*topic$/i.test(channel) || /official|公式/i.test(channel)) score += 2;
+	const sameArtist = squash(channel).includes(squash(artist)) || squash(artist).includes(squash(channel));
+	if (sameArtist) score += 4;
+	const topic = /-\s*topic$/i.test(channel);
+	const latin = (v: string) => /^[\x20-\x7e]+$/.test(v.trim());
+	const otherScript = latin(channel.replace(/\s*-\s*topic$/i, "")) !== latin(artist);
+	if ((topic && (sameArtist || otherScript)) || (!topic && /official|公式/i.test(channel))) score += 2;
 	if (/official|mv|pv|music video/i.test(videoTitle)) score += 1;
 	if (NOT_ORIGINAL.test(videoTitle) && !NOT_ORIGINAL.test(title)) score -= 6;
 	if (LIVE.test(videoTitle) && !LIVE.test(title)) score -= 2;
@@ -126,7 +130,7 @@ export const findVideoId = async (apiKey: string, artist: string, title: string)
 		key: apiKey,
 	});
 	const res = await fetch(`https://www.googleapis.com/youtube/v3/search?${params}`);
-	if (!res.ok) return null;
+	if (!res.ok) throw new Error(`youtube ${res.status}`);
 	const data = (await res.json()) as { items?: SearchItem[] };
 	const ranked = (data.items ?? [])
 		.filter((item) => titleMatches(item.snippet?.title ?? "", title, artist))
