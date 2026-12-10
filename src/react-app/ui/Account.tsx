@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { api } from "../api";
 import { authClient } from "../auth";
 import Consent from "./Consent";
 import { useAgreed } from "./agreements";
+import { whenText } from "./when";
 
 type Props = { compact?: boolean };
 
@@ -11,6 +13,20 @@ const Account = ({ compact = false }: Props) => {
 	const [google, setGoogle] = useState<boolean | null>(null);
 	const [busy, setBusy] = useState(false);
 	const agreed = useAgreed("all");
+	const [deletion, setDeletion] = useState<{ purgeAt: string } | null>(null);
+	const userId = session?.user?.id;
+
+	useEffect(() => {
+		if (!userId) return;
+		api.me().then((m) => setDeletion(m.deletion)).catch(() => undefined);
+	}, [userId]);
+
+	const cancelDelete = async () => {
+		setBusy(true);
+		await api.cancelDelete().catch(() => undefined);
+		setDeletion(null);
+		setBusy(false);
+	};
 
 	useEffect(() => {
 		api
@@ -20,6 +36,42 @@ const Account = ({ compact = false }: Props) => {
 	}, []);
 
 	if (isPending) return null;
+
+	if (session?.user && deletion) {
+		const notice = (
+			<div className="stack" style={{ gap: 8 }}>
+				<div>
+					<div className="title" style={{ fontSize: 16 }}>
+						<span style={{ whiteSpace: "nowrap" }}>{whenText(deletion.purgeAt)}</span>に削除されます
+					</div>
+					<div className="sub small">取り消すと、切り抜きもまた見えるようになります</div>
+				</div>
+				<div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
+					<button type="button" className="btn dark small" disabled={busy} onClick={cancelDelete}>
+						削除を取り消す
+					</button>
+					{!compact && (
+						<button type="button" className="text-btn sub small" onClick={() => authClient.signOut()}>
+							ログアウト
+						</button>
+					)}
+				</div>
+			</div>
+		);
+		if (compact) return <div className="card login-banner">{notice}</div>;
+		return (
+			<div className="stack" style={{ gap: 14 }}>
+				<div className="row" style={{ minWidth: 0 }}>
+					{session.user.image && <img src={session.user.image} alt="" width={40} height={40} style={{ borderRadius: "50%" }} />}
+					<div style={{ minWidth: 0 }}>
+						<div className="title ellipsis">{session.user.name}</div>
+						<div className="sub small ellipsis">{session.user.email}</div>
+					</div>
+				</div>
+				{notice}
+			</div>
+		);
+	}
 
 	if (session?.user) {
 		if (compact) return null;
@@ -32,9 +84,14 @@ const Account = ({ compact = false }: Props) => {
 						<div className="sub small ellipsis">{session.user.email}</div>
 					</div>
 				</div>
-				<button type="button" className="btn small" onClick={() => authClient.signOut()}>
-					ログアウト
-				</button>
+				<div className="row" style={{ gap: 12 }}>
+					<Link to="/settings/delete" className="text-btn sub small">
+						アカウントを削除
+					</Link>
+					<button type="button" className="btn small" onClick={() => authClient.signOut()}>
+						ログアウト
+					</button>
+				</div>
 			</div>
 		);
 	}

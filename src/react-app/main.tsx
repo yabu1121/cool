@@ -11,6 +11,7 @@ import NotFoundPage from "./pages/NotFoundPage";
 import PostPage from "./pages/PostPage";
 import PrivacyPage from "./pages/PrivacyPage";
 import RankingPage from "./pages/RankingPage";
+import DeleteAccountPage from "./pages/DeleteAccountPage";
 import SettingsPage from "./pages/SettingsPage";
 import SharedPage from "./pages/SharedPage";
 import SongPage from "./pages/SongPage";
@@ -29,6 +30,7 @@ const router = createBrowserRouter([
 			{ path: "/ranking/:kind", loader: ({ params }) => redirect(`/ranking?kind=${encodeURIComponent(params.kind ?? "")}`) },
 			{ path: "/me", element: <CollectionPage /> },
 			{ path: "/settings", element: <SettingsPage /> },
+			{ path: "/settings/delete", element: <DeleteAccountPage /> },
 			{ path: "/contact", loader: () => redirect("/settings") },
 			{ path: "/terms", element: <TermsPage /> },
 			{ path: "/privacy", element: <PrivacyPage /> },

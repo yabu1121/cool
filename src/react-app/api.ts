@@ -94,7 +94,12 @@ export type ReportItem = Moment & {
 
 export type MeMoment = FeedMoment & { kinds?: Reaction[]; at?: string };
 
-export type Me = { user: { name: string; email: string; image: string | null } | null; reacted: MeMoment[]; mine: MeMoment[] };
+export type Me = {
+	user: { name: string; email: string; image: string | null } | null;
+	deletion: { purgeAt: string } | null;
+	reacted: MeMoment[];
+	mine: MeMoment[];
+};
 
 export type Contact = { id: number; body: string; replyTo: string; done: boolean; createdAt: string };
 
@@ -168,6 +173,9 @@ export const api = {
 		request<{ moment: Moment; editToken: string }>(`/api/songs/${id}/moments`, sendJson("POST", { ...input, deviceId: deviceId() })),
 	remove: (momentId: number, token?: string) =>
 		request<{ ok: true }>(`/api/moments/${momentId}`, sendJson("DELETE", token ? { token } : {})),
+	deleteAccount: (reasons: string[], note: string) =>
+		request<{ ok: true; purgeAt: string }>("/api/me/delete", sendJson("POST", { confirm: true, reasons, note })),
+	cancelDelete: () => request<{ ok: true }>("/api/me/delete/cancel", sendJson("POST", {})),
 	claim: () => request<{ ok: true }>("/api/me/claim", sendJson("POST", { deviceId: deviceId() })),
 	authConfig: () => request<{ google: boolean }>("/api/auth-config"),
 	edit: (momentId: number, token: string, body: string) =>
