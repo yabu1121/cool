@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const MOMENT_KINDS = ["guitar", "bass", "drums", "lyrics", "vocal", "intro", "riff"] as const;
 export type MomentKind = (typeof MOMENT_KINDS)[number];
@@ -23,6 +23,27 @@ export const songs = sqliteTable("songs", {
 		.notNull()
 		.default(sql`(unixepoch())`),
 });
+
+export const VIDEO_KINDS = ["official", "live", "cover", "other"] as const;
+
+export const songVideos = sqliteTable(
+	"song_videos",
+	{
+		songId: text("song_id")
+			.notNull()
+			.references(() => songs.id),
+		youtubeId: text("youtube_id").notNull(),
+		title: text("title").notNull(),
+		channel: text("channel").notNull().default(""),
+		seconds: integer("seconds"),
+		views: integer("views"),
+		kind: text("kind", { enum: VIDEO_KINDS }).notNull(),
+		createdAt: integer("created_at", { mode: "timestamp" })
+			.notNull()
+			.default(sql`(unixepoch())`),
+	},
+	(t) => [primaryKey({ columns: [t.songId, t.youtubeId] })],
+);
 
 export const moments = sqliteTable(
 	"moments",

@@ -1,11 +1,27 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
-import { api, clipUrl, clock, KINDS, shareText, kindOf, parseClock, songLength, timeAgo, type Kind, type Moment, type Song, type SongDetail } from "../api";
+import {
+	api,
+	clipUrl,
+	clock,
+	KINDS,
+	shareText,
+	kindOf,
+	parseClock,
+	songLength,
+	timeAgo,
+	type Kind,
+	type Moment,
+	type Song,
+	type SongDetail,
+	type Video,
+} from "../api";
 import YouTubePlayer, { type PlayerHandle, type Range } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
 import { Back, Pause, Play } from "../ui/Icons";
 import MomentMenu from "../ui/MomentMenu";
 import ReactionBar from "../ui/ReactionBar";
+import VideoPicker from "../ui/VideoPicker";
 import LoginNudge from "../ui/LoginNudge";
 import Consent from "../ui/Consent";
 import { useAgreed } from "../ui/agreements";
@@ -25,45 +41,6 @@ const clampRange = (start: number, end: number, duration: number): Range => {
 	return { start: s, end: e };
 };
 
-const YoutubeForm = ({ songId, broken, onSet }: { songId: string; broken: boolean; onSet: (youtubeId: string) => void }) => {
-	const [url, setUrl] = useState("");
-	const [error, setError] = useState<string | null>(null);
-	const [sending, setSending] = useState(false);
-
-	const submit = async (e: FormEvent) => {
-		e.preventDefault();
-		setSending(true);
-		setError(null);
-		try {
-			const { youtubeId, kept } = await api.setYoutube(songId, url);
-			if (kept) {
-				setError("この曲はもう別の動画で切り抜かれているので、動画は変えられません");
-				return;
-			}
-			onSet(youtubeId);
-		} catch (err) {
-			setError((err as Error).message);
-		} finally {
-			setSending(false);
-		}
-	};
-
-	return (
-		<form className="card stack" onSubmit={submit}>
-			<p className="muted" style={{ margin: 0 }}>
-				{broken
-					? "この動画はここでは再生できません。別の公式動画のリンクを貼ってください。"
-					: "この曲の動画がまだありません。公式の YouTube リンクを貼ってください。"}
-			</p>
-			<input className="input" type="url" placeholder="https://youtu.be/..." value={url} onChange={(e) => setUrl(e.target.value)} required />
-			{error && <p className="error">{error}</p>}
-			<button type="submit" className="btn dark" disabled={sending} style={{ alignSelf: "flex-start" }}>
-				{sending ? "登録中…" : "この動画で聴く"}
-			</button>
-		</form>
-	);
-};
-
 type Posted = { moment: Moment; token: string };
 
 const SongPage = () => {
@@ -80,6 +57,8 @@ const SongPage = () => {
 	const [playing, setPlaying] = useState(false);
 	const [muted, setMuted] = useState(false);
 	const [broken, setBroken] = useState(false);
+	const [picked, setPicked] = useState<string | null>(params.get("v"));
+	const [choosing, setChoosing] = useState(false);
 	const [holdFrom, setHoldFrom] = useState<number | null>(null);
 	const [draft, setDraft] = useState<Range | null>(null);
 	const [loop, setLoop] = useState<Range | null>(() =>
@@ -122,15 +101,40 @@ const SongPage = () => {
 	const detail = loaded.id === id ? loaded.detail : null;
 	const error = loaded.id === id ? loaded.error : null;
 	const sorted = useMemo(() => visibleTo([...(detail?.moments ?? [])], blocked).sort((a, b) => a.seconds - b.seconds), [detail, blocked]);
-	const shown = useMemo(() => (filter === "all" ? sorted : sorted.filter((m) => m.kind === filter)), [sorted, filter]);
 
 	if (error) return <p className="error wrap">{error}</p>;
 	if (!detail) return <p className="muted wrap">読み込み中…</p>;
 
 	const { song } = detail;
-	const duration = songLength(song);
+	const videos = detail.videos ?? [];
+	const fallback = startAt !== undefined || videos.length <= 1 ? (song.youtubeId ?? videos[0]?.youtubeId ?? null) : null;
+	const current = choosing || broken ? null : (picked ?? fallback);
+	const currentVideo = videos.find((v) => v.youtubeId === current) ?? null;
+	const duration = currentVideo?.seconds ?? songLength(song);
+	const forVideo = current ? sorted.filter((m) => (m.youtubeId ?? song.youtubeId) === current) : sorted;
+	const shown = filter === "all" ? forVideo : forVideo.filter((m) => m.kind === filter);
 	const update = (next: SongDetail) => setLoaded({ id, detail: next, error: null });
 	const currentTime = () => player.current?.currentTime() ?? now;
+
+	const pickVideo = (video: Video) => {
+		if (!videos.some((v) => v.youtubeId === video.youtubeId)) update({ ...detail, videos: [...videos, video] });
+		setPicked(video.youtubeId);
+		setChoosing(false);
+		setBroken(false);
+		setDraft(null);
+		setPosted(null);
+		setLoop(null);
+		setHoldFrom(null);
+		setParams(
+			(p) => {
+				p.set("v", video.youtubeId);
+				p.delete("t");
+				p.delete("e");
+				return p;
+			},
+			{ replace: true },
+		);
+	};
 
 	const listen = (range: Range) => {
 		setLoop(range);
@@ -152,7 +156,7 @@ const SongPage = () => {
 	};
 
 	const tapMark = () => {
-		if (!song.youtubeId || draft || posted) return;
+		if (!current || draft || posted) return;
 		if (holdFrom === null) {
 			setLoop(null);
 			setHoldFrom(currentTime());
@@ -179,7 +183,7 @@ const SongPage = () => {
 		setPosting(true);
 		setFormError(null);
 		try {
-			const { moment, editToken } = await api.mark(song.id, { seconds: draft.start, endSeconds: draft.end, kind });
+			const { moment, editToken } = await api.mark(song.id, { seconds: draft.start, endSeconds: draft.end, kind, youtubeId: current });
 			tokens.set(moment.id, editToken);
 			update({ ...detail, moments: [moment, ...detail.moments] });
 			setPosted({ moment, token: editToken });
@@ -281,43 +285,49 @@ const SongPage = () => {
 
 			<div className="song-grid">
 				<div className="stack">
-					{song.youtubeId && !broken ? (
-						<div className="card boom" style={{ padding: 8 }}>
-							<div
-								className="video tappable"
-								onClick={(e) => {
-									if (!(e.target as HTMLElement).closest("button")) player.current?.toggle();
-								}}
-							>
-								<YouTubePlayer
-									ref={player}
-									videoId={song.youtubeId}
-									startAt={loop?.start ?? startAt}
-									loop={loop}
-									onTick={(t, p) => {
-										setNow(t);
-										setPlaying(p);
-										if (holdFrom !== null && t - holdFrom >= RANGE_MAX - REACTION_LEAD) finishMark(holdFrom, t);
-									}}
-									onMuted={setMuted}
-									onUnplayable={() => setBroken(true)}
-								/>
-								{muted && (
-									<button type="button" className="btn white unmute" onClick={() => player.current?.unmute()}>
-										タップで音を出す
+					{current ? (
+						<>
+							{videos.length > 1 && (
+								<div className="row" style={{ justifyContent: "space-between", gap: 10, padding: "0 6px" }}>
+									<span className="sub small ellipsis" style={{ minWidth: 0 }}>
+										{currentVideo?.title ?? song.title}
+									</span>
+									<button type="button" className="btn small white" onClick={() => setChoosing(true)}>
+										動画を変える
 									</button>
-								)}
+								</div>
+							)}
+							<div className="card boom" style={{ padding: 8 }}>
+								<div
+									className="video tappable"
+									onClick={(e) => {
+										if (!(e.target as HTMLElement).closest("button")) player.current?.toggle();
+									}}
+								>
+									<YouTubePlayer
+										ref={player}
+										key={current}
+										videoId={current}
+										startAt={loop?.start ?? startAt}
+										loop={loop}
+										onTick={(t, p) => {
+											setNow(t);
+											setPlaying(p);
+											if (holdFrom !== null && t - holdFrom >= RANGE_MAX - REACTION_LEAD) finishMark(holdFrom, t);
+										}}
+										onMuted={setMuted}
+										onUnplayable={() => setBroken(true)}
+									/>
+									{muted && (
+										<button type="button" className="btn white unmute" onClick={() => player.current?.unmute()}>
+											タップで音を出す
+										</button>
+									)}
+								</div>
 							</div>
-						</div>
+						</>
 					) : (
-						<YoutubeForm
-							songId={song.id}
-							broken={broken}
-							onSet={(youtubeId) => {
-								setBroken(false);
-								update({ ...detail, song: { ...song, youtubeId } });
-							}}
-						/>
+						<VideoPicker songId={song.id} videos={videos} current={picked} onPick={pickVideo} />
 					)}
 
 					{loop && !draft && !posted && (
@@ -331,7 +341,7 @@ const SongPage = () => {
 						</div>
 					)}
 
-					{song.youtubeId && !broken && (
+					{current && (
 						<section className="card trim boom" style={{ animationDelay: "0.1s" }}>
 							<div className="row" style={{ justifyContent: "space-between" }}>
 								<ol className="steps" aria-label="手順">
@@ -357,7 +367,7 @@ const SongPage = () => {
 									len={duration}
 									start={clip?.start ?? -1}
 									end={clip?.end ?? -1}
-									others={sorted.map((m) => [m.seconds, m.endSeconds] as [number, number])}
+									others={forVideo.map((m) => [m.seconds, m.endSeconds] as [number, number])}
 									art={song.artworkUrl}
 									now={clip ? -1 : now}
 									playing={playing}
@@ -383,7 +393,7 @@ const SongPage = () => {
 							<Scrubber
 								duration={duration}
 								now={now}
-								marks={sorted.map((m) => [m.seconds, m.endSeconds] as [number, number])}
+								marks={forVideo.map((m) => [m.seconds, m.endSeconds] as [number, number])}
 								range={holdFrom !== null ? { start: Math.max(0, holdFrom - REACTION_LEAD), end: Math.max(holdFrom, now) } : clip}
 								editable={!!draft}
 								onSeek={seek}
@@ -520,7 +530,9 @@ const SongPage = () => {
 
 					<section className="card boom" style={{ animationDelay: "0.1s" }}>
 						<div className="row" style={{ justifyContent: "space-between" }}>
-							<h2 className="section-title">この曲の切り抜き {sorted.length}</h2>
+							<h2 className="section-title">
+								{current && videos.length > 1 ? "この動画の切り抜き" : "この曲の切り抜き"} {forVideo.length}
+							</h2>
 							<select className="select" aria-label="種類で絞る" value={filter} onChange={(e) => setFilter(e.target.value as Kind | "all")}>
 								<option value="all">すべて</option>
 								{KINDS.map((k) => (
