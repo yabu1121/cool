@@ -1,15 +1,71 @@
 # cool
 
-曲のカッケー瞬間（ギターソロ、ベース、ドラム、刺さる歌詞、声、イントロ、リフ）を、秒単位で共有するアプリ。何を作るかは [docs/product.md](docs/product.md)。
+![cool](brand/cool-og.png)
 
-## 技術
-React（Vite）＋ React Router、Hono、Drizzle ORM、Cloudflare D1（SQLite）。曲の情報は iTunes Search API、再生は YouTube の公式埋め込み（IFrame Player API）。
+曲の中のカッケー区間を、秒単位で切り抜いて共有する Web アプリ。
+
+https://cool.y4bu.net
+
+- 曲を探して、YouTube の埋め込みで聴きながら区間（1〜60 秒）を決め、種類（ギターソロ・ベース・声・イントロなど）を選んで投稿する
+- フィードで、みんなの切り抜きをその区間だけくり返して聴く
+- 4 種類のリアクション（カッケー！・シミル〜・アガる！・トリハダ）と、今週・今月・全期間のランキング
+- 反応した切り抜きを、月ごとにジャケットで並べるコレクション
+- 切り抜きのリンクを X や LINE に送ると、ジャケットと区間の入ったカードが出て、開くとその区間から再生される
+- 登録なしで使える。Google でログインすると、別の端末でも自分の切り抜きとコレクションが見られる
+
+## アーキテクチャ
+
+![全体の構成](docs/architecture/overview.png)
+
+![切り抜きを送ったとき](docs/architecture/share-card.png)
+
+図の元は [docs/architecture/slides.md](docs/architecture/slides.md)（Slidev）。
+
+| 層 | 使っているもの |
+| --- | --- |
+| 画面 | React 19・React Router・Vite |
+| サーバー | Hono on Cloudflare Workers（静的ファイルも同じ Worker から配る） |
+| DB | Cloudflare D1（SQLite）・Drizzle ORM |
+| ログイン | Better Auth（Google） |
+| 外部 | YouTube IFrame Player API・YouTube Data API・iTunes Search API |
+| 共有カード | workers-og（satori と resvg）・Cache API |
+| テスト | Playwright（スマホ幅とパソコン幅の E2E） |
+
+### 決めたこと
+
+- **曲の検索はブラウザから Apple に直接送る。** Cloudflare の共有 IP は iTunes Search API に 429 で断られるため。サーバーはブラウザから受け取った曲情報を未確認として保存し、曲が開かれるたびに Apple で確かめ直して上書きする
+- **共有カードは初回だけ作る。** 画像は Cache API に 7 日置く。字は Google Fonts から使う文字だけ取るので、日本語のフォントを丸ごと Worker に入れない
+- **切り抜きと曲のページは、サーバーが HTML を書き換えて返す。** SPA のままだと X や LINE が title や og を読めないため。HTMLRewriter で title・説明・canonical・og・JSON-LD を入れる
+- **YouTube のプレーヤーは隠さない。** 規約どおり、タイトルとロゴは残し、字幕とマウスを乗せたときの操作だけ出さない
+
+### 守り
+
+- 書き込みは IP ごとに回数を制限（Workers Rate Limiting）し、別のサイトからの書き込みは断る
+- ログインしていない人のリアクションは、同じ回線から同じ切り抜き・同じ種類に 1 回まで
+- 通報は同じ人を 1 回と数え、違う 3 人から通報されたら自動で隠す
+- 画面に CSP・埋め込み禁止などのヘッダー（`public/_headers`）
+
+## フォルダ
+
+```
+src/react-app/   画面（pages/ がページ、ui/ が部品）
+src/worker/      サーバー（index.ts が API、share.ts が共有カードとページの書き換え、auth.ts がログイン）
+src/worker/db/   Drizzle のスキーマ
+drizzle/         D1 のマイグレーション
+e2e/             Playwright のテスト
+brand/           ロゴと紹介用の画像
+docs/            仕様と図
+```
 
 ## 動かす
+
 ```
 npm install
-npm run db:migrate   # ローカルの D1 にテーブルを作る
+npm run db:migrate   # ローカルの D1 に表を作る
 npm run dev          # http://localhost:5173
+npm run e2e          # E2E
 ```
 
-スキーマを変えたら `npm run db:generate` でマイグレーションを作り、`npm run db:migrate` で当てる。
+`.dev.vars` に `YOUTUBE_API_KEY`、`ADMIN_TOKEN`、`BETTER_AUTH_SECRET`、`BETTER_AUTH_URL`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET` を置く。なくても動くが、動画の自動検索・管理ページ・ログインが使えない。
+
+スキーマを変えたら `npm run db:generate` でマイグレーションを作り、`npm run db:migrate` で当てる。本番は `npm run build && npx wrangler deploy`。
