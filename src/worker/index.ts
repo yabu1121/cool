@@ -579,6 +579,40 @@ app.post("/api/me/claim", async (c) => {
 	return c.json({ ok: true });
 });
 
+app.post("/api/me/delete", async (c) => {
+	const u = await currentUser(c.env, c.req.raw.headers);
+	if (!u) return c.json({ error: "ログインしてください" }, 401);
+	const input = await c.req.json<{ confirm?: unknown; reason?: unknown }>().catch(() => null);
+	if (input?.confirm !== true) return c.json({ error: "確認のチェックを入れてください" }, 400);
+	const reason = typeof input.reason === "string" ? input.reason.trim().slice(0, 500) : "";
+	const userKey = `user:${u.id}`;
+	await c.env.DB.batch([
+		c.env.DB.prepare("DELETE FROM likes WHERE moment_id IN (SELECT id FROM moments WHERE user_id = ?1)").bind(u.id),
+		c.env.DB.prepare("DELETE FROM reports WHERE moment_id IN (SELECT id FROM moments WHERE user_id = ?1)").bind(u.id),
+		c.env.DB.prepare("DELETE FROM moments WHERE user_id = ?1").bind(u.id),
+		c.env.DB.prepare(
+			"UPDATE moments SET agrees = max(agrees - (SELECT count(*) FROM likes l WHERE l.moment_id = moments.id AND l.device_id = ?1), 0) WHERE id IN (SELECT moment_id FROM likes WHERE device_id = ?1)",
+		).bind(userKey),
+		c.env.DB.prepare("DELETE FROM likes WHERE device_id = ?1").bind(userKey),
+		c.env.DB.prepare("DELETE FROM reports WHERE reporter_key = ?1").bind(userKey),
+		c.env.DB.prepare("DELETE FROM session WHERE user_id = ?1").bind(u.id),
+		c.env.DB.prepare("DELETE FROM account WHERE user_id = ?1").bind(u.id),
+		c.env.DB.prepare("DELETE FROM user WHERE id = ?1").bind(u.id),
+	]);
+	const hook = (c.env as Bindings & { SLACK_WEBHOOK_URL?: string }).SLACK_WEBHOOK_URL;
+	if (hook) {
+		const safe = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+		c.executionCtx.waitUntil(
+			fetch(hook, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ text: `*cool のアカウントが削除されました*${reason ? `\n理由: ${safe(reason)}` : ""}`, unfurl_links: false }),
+			}).catch(() => undefined),
+		);
+	}
+	return c.json({ ok: true });
+});
+
 app.get("/api/me", async (c) => {
 	const deviceId = c.req.query("deviceId") ?? "";
 	if (!DEVICE_ID.test(deviceId)) return c.json({ error: "端末が分かりません" }, 400);

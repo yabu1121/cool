@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { api } from "../api";
 import { authClient } from "../auth";
 import Consent from "./Consent";
@@ -32,9 +33,14 @@ const Account = ({ compact = false }: Props) => {
 						<div className="sub small ellipsis">{session.user.email}</div>
 					</div>
 				</div>
-				<button type="button" className="btn small" onClick={() => authClient.signOut()}>
-					ログアウト
-				</button>
+				<div className="row" style={{ gap: 12 }}>
+					<Link to="/settings/delete" className="text-btn sub small">
+						アカウントを削除
+					</Link>
+					<button type="button" className="btn small" onClick={() => authClient.signOut()}>
+						ログアウト
+					</button>
+				</div>
 			</div>
 		);
 	}

@@ -22,6 +22,7 @@ const write = (next: Record<string, string>) => {
 export const tokens = {
 	get: () => snapshot,
 	set: (id: number, token: string) => write({ ...snapshot, [id]: token }),
+	clear: () => write({}),
 	remove: (id: number) => {
 		const next = { ...snapshot };
 		delete next[id];

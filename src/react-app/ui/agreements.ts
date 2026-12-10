@@ -1,8 +1,8 @@
 import { createListStore } from "./store";
 
 export const agreements = createListStore<string>("cool:agreed");
-const TERMS = "terms-2026-12-10b";
-const PRIVACY = "privacy-2026-12-10c";
+const TERMS = "terms-2026-12-10c";
+const PRIVACY = "privacy-2026-12-10d";
 
 export type Scope = "all" | "privacy";
 

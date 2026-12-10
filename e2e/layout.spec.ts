@@ -102,6 +102,7 @@ const pages: [string, (page: Page) => Promise<string>][] = [
 	["ランキング（曲）", async () => "/ranking?type=songs&period=all"],
 	["コレクション", async () => "/me"],
 	["その他", async () => "/settings"],
+	["アカウントの削除", async () => "/settings/delete"],
 	["利用規約", async () => "/terms"],
 	["プライバシー", async () => "/privacy"],
 	["見つからない", async () => "/nothing-here"],
