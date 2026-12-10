@@ -85,3 +85,11 @@
 - 必要な秘密情報：BETTER_AUTH_SECRET、BETTER_AUTH_URL、GOOGLE_CLIENT_ID、GOOGLE_CLIENT_SECRET。Google Cloud の OAuth クライアント「cool web」のリダイレクト URI に、本番の URL（https://<本番ドメイン>/api/auth/callback/google）も足す
 - wrangler.json の assets.run_worker_first に "/api/*"（ないと Google から戻るページ移動に index.html が返ってログインが動かない）
 - authorKey を持たない古い切り抜き（端末ID導入前のもの）はひも付けられない
+
+## 本番
+- URL：https://cool.y4bu.net（Cloudflare Workers の独自ドメイン。workers.dev とプレビュー URL は閉じている）
+- D1：本番の DB 名は cool。移行は `npx wrangler d1 migrations apply DB --remote`
+- 秘密情報：`wrangler secret put` で YOUTUBE_API_KEY / ADMIN_TOKEN / GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / BETTER_AUTH_SECRET（本番用に別の値）/ BETTER_AUTH_URL
+- 公開の手順：`npm run build && npx wrangler deploy`（build しないと wrangler.json の変更が反映されない）
+- 曲の検索と曲情報は、ブラウザから itunes.apple.com に直接送る。Cloudflare の共有 IP は Apple に 429 で断られるため。ブラウザから受け取った曲情報は verified=false で保存し、開くたびにサーバーが Apple で確かめ直す
+- Google の OAuth アプリは本番公開済み（同意画面にサポート用メールが表示される）
