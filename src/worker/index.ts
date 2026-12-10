@@ -97,13 +97,49 @@ const attachVideo = async (env: Bindings, song: typeof songs.$inferSelect) => {
 	return (await findSong(env, song.id)) ?? song;
 };
 
+const isHost = (v: unknown, ok: (host: string) => boolean) => {
+	if (typeof v !== "string" || v.length > 500) return false;
+	try {
+		const u = new URL(v);
+		return u.protocol === "https:" && ok(u.hostname);
+	} catch {
+		return false;
+	}
+};
+
+const text = (v: unknown, max: number) => (typeof v === "string" && v.trim().length > 0 && v.length <= max ? v : null);
+
+app.post("/api/songs", async (c) => {
+	const input = await c.req.json<{ song?: Record<string, unknown> }>().catch(() => null);
+	const s = input?.song;
+	const id = typeof s?.id === "string" && SONG_ID.test(s.id) ? s.id : null;
+	const title = text(s?.title, 200);
+	const artistName = text(s?.artistName, 200);
+	const artistId = typeof s?.artistId === "string" && /^\d{1,15}$/.test(s.artistId) ? s.artistId : null;
+	if (!s || !id || !title || !artistName || !artistId) return c.json({ error: "曲の情報が正しくありません" }, 400);
+	const albumName = s.albumName == null ? null : text(s.albumName, 200);
+	const artworkUrl = s.artworkUrl == null ? null : isHost(s.artworkUrl, (h) => h.endsWith(".mzstatic.com")) ? (s.artworkUrl as string) : undefined;
+	const storeUrl = s.storeUrl == null ? null : isHost(s.storeUrl, (h) => h === "music.apple.com" || h === "itunes.apple.com") ? (s.storeUrl as string) : undefined;
+	const durationMs = s.durationMs == null ? null : Number.isInteger(s.durationMs) && (s.durationMs as number) > 0 && (s.durationMs as number) < 3_600_000 ? (s.durationMs as number) : undefined;
+	if (artworkUrl === undefined || storeUrl === undefined || durationMs === undefined) return c.json({ error: "曲の情報が正しくありません" }, 400);
+	if (await findSong(c.env, id)) return c.json({ ok: true });
+	const verified = await lookupSong(id).catch(() => undefined);
+	if (verified === null) return c.json({ error: "曲が見つかりません" }, 404);
+	await db(c.env)
+		.insert(songs)
+		.values(verified ?? { id, title, artistId, artistName, albumName, artworkUrl, storeUrl, durationMs })
+		.onConflictDoNothing();
+	return c.json({ ok: true });
+});
+
 app.get("/api/search", async (c) => {
 	const q = c.req.query("q")?.trim() ?? "";
 	if (q.length === 0) return c.json({ songs: [] });
 	if (q.length > 100) return c.json({ error: "検索語が長すぎます" }, 400);
 	try {
 		return c.json({ songs: await searchSongs(q) });
-	} catch {
+	} catch (e) {
+		console.error("search failed", e instanceof Error ? e.message : e);
 		return c.json({ error: "曲の検索に失敗しました" }, 502);
 	}
 });

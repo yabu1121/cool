@@ -42,5 +42,12 @@
 				"period": 60
 			}
 		}
-	]
+	],
+	"routes": [
+		{
+			"pattern": "cool.y4bu.net",
+			"custom_domain": true
+		}
+	],
+	"workers_dev": true
 }

@@ -1,0 +1,39 @@
+import type { Song } from "./api";
+
+type Track = {
+	kind?: string;
+	trackId?: number;
+	trackName?: string;
+	artistId?: number;
+	artistName?: string;
+	collectionName?: string;
+	artworkUrl100?: string;
+	trackViewUrl?: string;
+	trackTimeMillis?: number;
+};
+
+const toSong = (t: Track): Song | null => {
+	if (t.kind !== "song" || !t.trackId || !t.trackName || !t.artistId || !t.artistName) return null;
+	return {
+		id: String(t.trackId),
+		title: t.trackName,
+		artistId: String(t.artistId),
+		artistName: t.artistName,
+		albumName: t.collectionName ?? null,
+		artworkUrl: t.artworkUrl100?.replace("100x100bb", "300x300bb") ?? null,
+		storeUrl: t.trackViewUrl ?? null,
+		durationMs: t.trackTimeMillis ?? null,
+	};
+};
+
+const get = async (path: string, params: Record<string, string>, signal?: AbortSignal) => {
+	const res = await fetch(`https://itunes.apple.com/${path}?${new URLSearchParams({ country: "JP", lang: "ja_jp", ...params })}`, { signal });
+	if (!res.ok) throw new Error(`itunes ${res.status}`);
+	const data = (await res.json()) as { results?: Track[] };
+	return (data.results ?? []).map(toSong).filter((s): s is Song => s !== null);
+};
+
+export const searchItunes = (term: string, signal?: AbortSignal) =>
+	get("search", { term, media: "music", entity: "song", limit: "20" }, signal);
+
+export const lookupItunes = async (id: string) => (await get("lookup", { id }))[0] ?? null;

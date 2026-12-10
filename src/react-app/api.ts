@@ -1,3 +1,5 @@
+import { lookupItunes, searchItunes } from "./itunes";
+
 export type Song = {
 	id: string;
 	title: string;
@@ -134,11 +136,32 @@ const sendJson = (method: string, body: unknown): RequestInit => ({
 });
 
 export const api = {
-	search: (q: string, signal?: AbortSignal) =>
-		request<{ songs: Song[] }>(`/api/search?q=${encodeURIComponent(q)}`, { signal }),
+	search: async (q: string, signal?: AbortSignal) => {
+		try {
+			return { songs: await searchItunes(q, signal) };
+		} catch (e) {
+			if (signal?.aborted) throw e;
+			return request<{ songs: Song[] }>(`/api/search?q=${encodeURIComponent(q)}`, { signal });
+		}
+	},
 	feed: () => request<{ moments: FeedMoment[] }>("/api/moments"),
-	song: (id: string) => request<SongDetail>(`/api/songs/${id}`),
-	resolve: (url: string) => request<Resolved>("/api/resolve", sendJson("POST", { url })),
+	song: async (id: string) => {
+		const res = await fetch(`/api/songs/${id}`);
+		if (res.status === 502) {
+			const song = await lookupItunes(id).catch(() => null);
+			if (song) await request<{ ok: true }>("/api/songs", sendJson("POST", { song }));
+			return request<SongDetail>(`/api/songs/${id}`);
+		}
+		const data = await res.json().catch(() => ({}));
+		if (!res.ok) throw new Error((data as { error?: string }).error ?? "通信に失敗しました");
+		return data as SongDetail;
+	},
+	resolve: async (url: string) => {
+		const r = await request<Resolved>("/api/resolve", sendJson("POST", { url }));
+		if (r.candidates.length > 0 || !r.query) return r;
+		const found = await searchItunes(r.query).catch(() => []);
+		return { ...r, candidates: found.slice(0, 8).map((s) => ({ ...s, youtubeId: null })) };
+	},
 	setYoutube: (id: string, url: string) =>
 		request<{ youtubeId: string; kept: boolean }>(`/api/songs/${id}/youtube`, sendJson("PUT", { url })),
 	mark: (id: string, input: { seconds: number; endSeconds: number; kind: Kind; body?: string }) =>

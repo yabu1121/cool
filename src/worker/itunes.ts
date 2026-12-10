@@ -45,7 +45,7 @@ const fetchItunes = async (url: string): Promise<ItunesTrack[]> => {
 	const cache = caches.default;
 	const key = new Request(url);
 	const hit = await cache.match(key);
-	const res = hit ?? (await fetch(url));
+	const res = hit ?? (await fetch(url, { headers: { "User-Agent": "cool/1.0 (+https://cool.y4bu.net)", Accept: "application/json" } }));
 	if (!res.ok) {
 		throw new Error(`itunes ${res.status}`);
 	}
