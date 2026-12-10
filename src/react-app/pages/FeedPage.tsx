@@ -8,7 +8,8 @@ import MomentMenu from "../ui/MomentMenu";
 import AccountButton from "../ui/AccountButton";
 import Logo from "../ui/Logo";
 import ReactionBar from "../ui/ReactionBar";
-import { blockedAuthors, visibleTo } from "../ui/store";
+import { blockedAuthors, visibleTo, volume } from "../ui/store";
+import VolumeControl from "../ui/VolumeControl";
 import EmptyArt from "../ui/EmptyArt";
 
 type Tab = "new" | "top";
@@ -18,6 +19,7 @@ const SlideVideo = ({ m, active }: { m: FeedMoment; active: boolean }) => {
 	const [muted, setMuted] = useState(false);
 	const [now, setNow] = useState(m.seconds);
 	const range = useMemo(() => ({ start: m.seconds, end: m.endSeconds }), [m.seconds, m.endSeconds]);
+	const level = volume.use();
 
 	if (!m.song.youtubeId) {
 		return (
@@ -50,7 +52,9 @@ const SlideVideo = ({ m, active }: { m: FeedMoment; active: boolean }) => {
 				onTick={(t) => setNow(t)}
 				onMuted={setMuted}
 				onUnplayable={() => undefined}
+				volume={level}
 			/>
+			{!muted && <VolumeControl />}
 			{muted && (
 				<button
 					type="button"

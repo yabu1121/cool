@@ -32,6 +32,35 @@ export const createListStore = <T>(key: string) => {
 	};
 };
 
+const volumeListeners = new Set<() => void>();
+const readVolume = () => {
+	const v = Number(localStorage.getItem("cool:volume"));
+	return Number.isFinite(v) && localStorage.getItem("cool:volume") !== null ? Math.min(100, Math.max(0, v)) : 100;
+};
+let volumeSnapshot = readVolume();
+
+export const volume = {
+	get: () => volumeSnapshot,
+	set: (v: number) => {
+		volumeSnapshot = Math.round(Math.min(100, Math.max(0, v)));
+		localStorage.setItem("cool:volume", String(volumeSnapshot));
+		for (const l of volumeListeners) l();
+	},
+	use: () =>
+		useSyncExternalStore(
+			(l) => {
+				volumeListeners.add(l);
+				return () => {
+					volumeListeners.delete(l);
+				};
+			},
+			() => volumeSnapshot,
+		),
+};
+
+export const canSetVolume = () =>
+	typeof navigator !== "undefined" && !/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
 export const myReactions = createListStore<string>("cool:rx");
 export const blockedAuthors = createListStore<string>("cool:blocked");
 export const reportedMoments = createListStore<number>("cool:reported");

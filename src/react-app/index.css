@@ -1946,3 +1946,30 @@ select {
 	padding: 0;
 	margin-bottom: 4px;
 }
+
+.volume,
+.video > .volume {
+	position: absolute;
+	inset: 10px 10px auto auto;
+	width: auto;
+	height: auto;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 10px 2px 2px;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.92);
+	color: var(--ink);
+}
+
+.volume .icon-btn {
+	width: 32px;
+	height: 32px;
+	background: none;
+}
+
+.volume input[type="range"] {
+	width: 88px;
+	accent-color: var(--ink);
+}

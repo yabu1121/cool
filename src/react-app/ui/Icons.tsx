@@ -63,3 +63,14 @@ export const Pause = ({ size = 16 }: P) => (
 		<path d="M4.5 3v10M11.5 3v10" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
 	</svg>
 );
+
+export const Speaker = ({ size = 18, off = false }: P & { off?: boolean }) => (
+	<svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true">
+		<path d="M3 7.5h3l4-3.5v12l-4-3.5H3z" fill="currentColor" />
+		{off ? (
+			<path d="M13 7.5l4 5M17 7.5l-4 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+		) : (
+			<path d="M13 7a4 4 0 0 1 0 6M15.2 5a7 7 0 0 1 0 10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+		)}
+	</svg>
+);
