@@ -59,7 +59,7 @@
 	"preview_urls": false,
 	"triggers": {
 		"crons": [
-			"17 * * * *"
+			"0 * * * *"
 		]
 	}
 }
