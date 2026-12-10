@@ -160,11 +160,11 @@ export const api = {
 		if (res.status === 502) {
 			const song = known?.id === id ? known : await lookupItunes(id).catch(() => null);
 			if (song) await request<{ ok: true }>("/api/songs", sendJson("POST", { song }));
-			return request<SongDetail>(`/api/songs/${id}`);
+			return request<SongDetail | { redirect: string }>(`/api/songs/${id}`);
 		}
 		const data = await res.json().catch(() => ({}));
 		if (!res.ok) throw new Error((data as { error?: string }).error ?? "通信に失敗しました");
-		return data as SongDetail;
+		return data as SongDetail | { redirect: string };
 	},
 	resolve: async (url: string) => {
 		const r = await request<Resolved>("/api/resolve", sendJson("POST", { url }));

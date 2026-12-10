@@ -62,6 +62,19 @@ const LinkResolver = ({ url }: { url: string }) => {
 	);
 };
 
+const VERSION = /\s*[(（[［【][^)）\]］】]*[)）\]］】]\s*$/;
+
+const titleKey = (title: string) => (title.replace(VERSION, "").trim() || title).normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+
+const oneEach = (songs: Song[]) => {
+	const groups = new Map<string, Song[]>();
+	for (const s of songs) {
+		const key = `${s.artistId}:${titleKey(s.title)}`;
+		groups.set(key, [...(groups.get(key) ?? []), s]);
+	}
+	return [...groups.values()].map((list) => list.find((s) => !VERSION.test(s.title)) ?? list[0]);
+};
+
 const SongSearch = ({ placeholder = "曲名・アーティスト名、または YouTube のリンクを貼る" }: { placeholder?: string }) => {
 	const [q, setQ] = useState("");
 	const [found, setFound] = useState<{ term: string; songs: Song[]; error: string | null }>({
@@ -101,7 +114,7 @@ const SongSearch = ({ placeholder = "曲名・アーティスト名、または 
 			{current?.error && <p className="error">{current.error}</p>}
 			{current && current.songs.length > 0 && (
 				<ul className="results">
-					{current.songs.map((s) => (
+					{oneEach(current.songs).map((s) => (
 						<li key={s.id}>
 							<Link to={`/songs/${s.id}`} state={{ song: s }} className="result">
 								{s.artworkUrl && <img className="art" src={s.artworkUrl} alt="" width={48} height={48} />}
