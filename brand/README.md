@@ -12,3 +12,4 @@
 - 作り直すときは `node brand/make-logo.mjs <出力先> public/favicon.svg`（fonts/Quicksand.ttf を Google Fonts から取って同じ階層に置く。opentype.js が要る）
 - 色：空色 #7CC6EE / #BFE3F6 / #64AFDD、紺 #2A323D、黄 #FFD84D。字は Zen Maru Gothic と Quicksand
 - アプリの中のアイコンは public/icons、切り抜きごと・曲ごとの共有カードはサーバー（src/worker/share.ts）がその場で作る
+- 紹介用の2枚（cool-og.png、cool-square.png）は intro.py で HTML を作り、render.mjs（Playwright）で書き出す。fonts/ に Quicksand.ttf と Zen+Maru+Gothic.ttf を置き、out/cool-logo.svg を作ってから実行

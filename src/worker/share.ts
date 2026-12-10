@@ -113,19 +113,18 @@ const card = async (o: { title: string; artist: string; art: string | null; time
 	const art = o.art ? o.art.replace(/\d+x\d+bb/, "600x600bb") : null;
 	const html = `
 <div style="width:1200px;height:630px;display:flex;background:linear-gradient(180deg,#7CC6EE 0%,#BFE3F6 70%,#F7F8F9 100%);font-family:Zen;color:#2A323D;padding:56px;">
-  <div style="display:flex;width:100%;height:100%;background:#FFFFFF;border-radius:48px;padding:44px;align-items:center;">
+  <div style="display:flex;position:relative;width:100%;height:100%;background:#FFFFFF;border-radius:48px;padding:44px;align-items:center;">
     <div style="display:flex;width:400px;height:400px;border-radius:200px;background:#E0EFF8;align-items:center;justify-content:center;flex-shrink:0;">
       <div style="display:flex;width:340px;height:340px;border-radius:170px;background-color:#2A323D;${art ? `background-image:url(${esc(art)});background-size:340px 340px;` : ""}"></div>
     </div>
-    <div style="display:flex;flex-direction:column;margin-left:52px;flex:1;height:100%;justify-content:center;">
+    <div style="display:flex;flex-direction:column;margin-left:52px;flex:1;justify-content:center;padding-bottom:40px;">
       ${o.kind ? `<div style="display:flex;align-self:flex-start;background:#FFD84D;border-radius:999px;padding:8px 22px;font-size:28px;margin-bottom:22px;">${esc(o.kind)}</div>` : ""}
       ${o.time ? `<div style="display:flex;font-family:Quicksand;font-size:72px;line-height:1;margin-bottom:22px;">${esc(o.time)}</div>` : ""}
       <div style="display:flex;font-size:48px;line-height:1.25;">${esc(title)}</div>
       <div style="display:flex;font-size:30px;color:#5B6675;margin-top:10px;">${esc(artist)}</div>
       ${note ? `<div style="display:flex;font-size:28px;margin-top:22px;">${esc(note)}</div>` : ""}
-      <div style="display:flex;flex:1;"></div>
-      <img src="${logoUri}" width="150" height="95" style="align-self:flex-end;" />
     </div>
+    <img src="${logoUri}" width="150" height="95" style="position:absolute;right:44px;bottom:36px;" />
   </div>
 </div>`;
 	return new ImageResponse(html, {
@@ -161,7 +160,7 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 				artist: song.artistName,
 				art: song.artworkUrl,
 				time: `${clock(moment.seconds)}–${clock(moment.endSeconds)}`,
-				kind: KIND_LABEL[moment.kind],
+				kind: null,
 				note: moment.body || null,
 			});
 		}),
@@ -171,7 +170,7 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 		cached(c, async () => {
 			const found = await loadSong(c.env, c.req.param("file").replace(/\.png$/, ""));
 			if (!found) return null;
-			return card({ title: found.song.title, artist: found.song.artistName, art: found.song.artworkUrl, time: null, kind: `切り抜き ${found.count}件`, note: null });
+			return card({ title: found.song.title, artist: found.song.artistName, art: found.song.artworkUrl, time: null, kind: null, note: null });
 		}),
 	);
 
