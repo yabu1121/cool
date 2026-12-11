@@ -290,6 +290,8 @@ const SongPage = () => {
 	// 区間は最長60秒なので、「ここから」から60秒より先へも進めない
 	const markFloor = holdFrom !== null ? Math.max(0, holdFrom - REACTION_LEAD) : null;
 	const markCeil = markFloor !== null ? Math.min(duration, markFloor + RANGE_MAX) : null;
+	// 「ここから」から今までの区間。バーとレコードの両方に黄色で出す
+	const marking = holdFrom !== null && markFloor !== null ? { start: markFloor, end: Math.max(holdFrom, now) } : null;
 	const seek = (sec: number) => {
 		// 上は境目の1秒手前まで（境目ちょうどだと、60秒で自動的に区間が決まってしまう）
 		const to = markFloor !== null && markCeil !== null ? Math.min(markCeil - 1, Math.max(sec, markFloor + 1)) : sec;
@@ -412,8 +414,8 @@ const SongPage = () => {
 								<Dial
 									size={230}
 									len={duration}
-									start={clip?.start ?? -1}
-									end={clip?.end ?? -1}
+									start={(clip ?? marking)?.start ?? -1}
+									end={(clip ?? marking)?.end ?? -1}
 									others={step === 1 ? forVideo.map((m) => [m.seconds, m.endSeconds] as [number, number]) : []}
 									art={song.artworkUrl}
 									now={now}
@@ -444,7 +446,7 @@ const SongPage = () => {
 								now={now}
 								// 区間を作っている間は、ほかの人の切り抜きを出さない（自分の区間が見づらくなるため）
 								marks={step === 1 ? forVideo.map((m) => [m.seconds, m.endSeconds] as [number, number]) : []}
-								range={holdFrom !== null ? { start: Math.max(0, holdFrom - REACTION_LEAD), end: Math.max(holdFrom, now) } : clip}
+								range={marking ?? clip}
 								editable={!!draft}
 								floor={markFloor}
 								ceil={markCeil}
