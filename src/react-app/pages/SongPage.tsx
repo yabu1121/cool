@@ -18,7 +18,7 @@ import {
 } from "../api";
 import YouTubePlayer, { type PlayerHandle, type Range } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
-import { Back, Pause, Play } from "../ui/Icons";
+import { Back, Check, Pause, Play } from "../ui/Icons";
 import MomentMenu from "../ui/MomentMenu";
 import ReactionBar from "../ui/ReactionBar";
 import VideoPicker from "../ui/VideoPicker";
@@ -36,6 +36,11 @@ const MIN_TAP_GAP = 2;
 const RANGE_MAX = 60;
 // 終わりを直したら、終わりの何秒前から流して確かめるか
 const END_PREVIEW = 3;
+// 種類は「楽器」と「歌と曲」の2行に分けて、行ごとに同じ幅で並べる
+const KIND_ROWS: { label: string; ids: Kind[] }[] = [
+	{ label: "楽器", ids: ["guitar", "bass", "drums", "riff"] },
+	{ label: "歌と曲", ids: ["vocal", "lyrics", "intro"] },
+];
 
 const clampRange = (start: number, end: number, duration: number): Range => {
 	const s = Math.max(0, Math.min(Math.floor(start), duration - 1));
@@ -494,17 +499,17 @@ const SongPage = () => {
 									</p>
 									<Consent />
 									<div className="kinds">
-										{KINDS.map((k) => (
-											<button
-												key={k.id}
-												type="button"
-												className="btn"
-												style={{ background: "var(--pale)" }}
-												disabled={posting || !agreed}
-												onClick={() => post(k.id)}
-											>
-												{k.label}
-											</button>
+										{KIND_ROWS.map((row) => (
+											<div key={row.label} className="kind-row" role="group" aria-label={row.label}>
+												<span className="kind-row-label">{row.label}</span>
+												<div className={`kind-grid cols-${row.ids.length}`}>
+													{row.ids.map((id) => (
+														<button key={id} type="button" className="btn kind-btn" disabled={posting || !agreed} onClick={() => post(id)}>
+															{kindOf(id).label}
+														</button>
+													))}
+												</div>
+											</div>
 										))}
 									</div>
 
@@ -516,12 +521,21 @@ const SongPage = () => {
 
 							{posted && (
 								<form className="stack" onSubmit={saveNote}>
-									<p className="section-title" style={{ margin: 0 }}>
-										{kindOf(posted.moment.kind).label}{" "}
-										<span className="num">
-											{clock(posted.moment.seconds)}–{clock(posted.moment.endSeconds)}
+									<div className="posted-head boom" role="status">
+										<span className="posted-check">
+											<Check size={18} />
 										</span>
-									</p>
+										<div style={{ minWidth: 0 }}>
+											<p className="posted-title">投稿しました</p>
+											<p className="posted-sub">
+												{kindOf(posted.moment.kind).label}・
+												<span className="num">
+													{clock(posted.moment.seconds)}–{clock(posted.moment.endSeconds)}
+												</span>{" "}
+												がフィードに出ます
+											</p>
+										</div>
+									</div>
 									{posted.moment.body ? (
 										<p style={{ margin: 0, fontWeight: 700 }}>{posted.moment.body}</p>
 									) : (

@@ -1258,9 +1258,83 @@ select {
 
 .kinds {
 	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.kind-row {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.kind-row-label {
+	font-size: 13px;
+	font-weight: 700;
+	color: var(--sub);
+}
+
+.kind-grid {
+	display: grid;
 	gap: 8px;
+}
+
+.kind-grid.cols-3 {
+	grid-template-columns: repeat(3, 1fr);
+}
+
+.kind-grid.cols-4 {
+	grid-template-columns: repeat(4, 1fr);
+}
+
+.kind-btn {
+	min-width: 0;
+	min-height: 48px;
+	padding: 8px 4px;
+	border-radius: 16px;
+	background: var(--pale);
+	font-size: 15px;
+	letter-spacing: 0.02em;
+	white-space: nowrap;
+}
+
+/* スマホ幅では4つの行が窮屈なので2×2にする */
+@media (max-width: 480px) {
+	.kind-grid.cols-4 {
+		grid-template-columns: repeat(2, 1fr);
+	}
+}
+
+.posted-head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding-bottom: 14px;
+	border-bottom: 1px solid var(--pale);
+}
+
+.posted-check {
+	flex: none;
+	width: 36px;
+	height: 36px;
+	border-radius: 50%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: var(--sky);
+	color: var(--white);
+}
+
+.posted-title {
+	margin: 0;
+	font-size: 20px;
+	font-weight: 700;
+}
+
+.posted-sub {
+	margin: 2px 0 0;
+	font-size: 14px;
+	color: var(--sub);
 }
 
 .desk-only {
