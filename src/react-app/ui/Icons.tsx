@@ -31,6 +31,18 @@ export const Close = ({ size = 16 }: P) => (
 	</svg>
 );
 
+export const Check = ({ size = 16 }: P) => (
+	<svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
+		<path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+	</svg>
+);
+
+export const Share = ({ size = 16 }: P) => (
+	<svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
+		<path d="M8 10V2M5 5l3-3 3 3M3 8v5h10V8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+	</svg>
+);
+
 export const More = ({ size = 20 }: P) => (
 	<svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true">
 		<circle cx="4" cy="10" r="1.6" fill="currentColor" />
