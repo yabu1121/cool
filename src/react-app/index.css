@@ -1836,7 +1836,20 @@ select {
 	height: 12px;
 	border-radius: 6px;
 	background: #dde3e8;
-	pointer-events: none;
+	cursor: not-allowed;
+	transition: background 0.15s;
+}
+
+/* なぞっている指が塞いだところに入ったら、少し濃くして「ここから先へは行けない」ことを見せる */
+.scrub-block.pushing {
+	background: #c3ccd4;
+}
+
+/* 吹き出しは境目に止めたまま、文を右へ伸ばす。上の時刻に重ならないようバーの下に出す */
+.scrub-bubble.pushing {
+	top: 40px;
+	transform: translateX(-12px);
+	background: var(--sub);
 }
 
 .nudge .icon-btn:disabled {

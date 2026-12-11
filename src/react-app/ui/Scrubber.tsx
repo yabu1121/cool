@@ -38,6 +38,8 @@ const Scrubber = ({ duration, now, marks, range, editable, floor = null, onSeek,
 	const [zoomView, setZoomView] = useState<View | null>(null);
 	const [dragging, setDragging] = useState(false);
 	const [scrubbing, setScrubbing] = useState<number | null>(null);
+	// なぞっている指が塞いだところに入っているか（入っていたら、そこから先へは行けないことを見せる）
+	const [pushing, setPushing] = useState(false);
 
 	const zoomed = editable && range !== null;
 	if (zoomed && !dragging) {
@@ -96,17 +98,22 @@ const Scrubber = ({ duration, now, marks, range, editable, floor = null, onSeek,
 	};
 
 	// バーは押したまま左右になぞれる。動画を送るのは離したときだけ（なぞっている間に何度も飛ばさない）
+	const scrubAt = (clientX: number) => {
+		setScrubbing(scrubSec(clientX));
+		setPushing(floor !== null && secAt(clientX) < Math.floor(floor) + 1);
+	};
 	const scrubDown = (e: RPE<HTMLDivElement>) => {
 		e.currentTarget.setPointerCapture(e.pointerId);
-		setScrubbing(scrubSec(e.clientX));
+		scrubAt(e.clientX);
 	};
 	const scrubMove = (e: RPE<HTMLDivElement>) => {
-		if (scrubbing !== null) setScrubbing(scrubSec(e.clientX));
+		if (scrubbing !== null) scrubAt(e.clientX);
 	};
 	const scrubUp = () => {
 		if (scrubbing === null) return;
 		onSeek(scrubbing);
 		setScrubbing(null);
+		setPushing(false);
 	};
 
 	const shownNow = scrubbing ?? now;
@@ -120,7 +127,10 @@ const Scrubber = ({ duration, now, marks, range, editable, floor = null, onSeek,
 				onPointerDown={scrubDown}
 				onPointerMove={scrubMove}
 				onPointerUp={scrubUp}
-				onPointerCancel={() => setScrubbing(null)}
+				onPointerCancel={() => {
+					setScrubbing(null);
+					setPushing(false);
+				}}
 				role="slider"
 				aria-label="再生位置"
 				aria-valuemin={0}
@@ -140,7 +150,14 @@ const Scrubber = ({ duration, now, marks, range, editable, floor = null, onSeek,
 						.filter((s) => s % 5 === 0)
 						.map((s) => <span key={s} className={`scrub-tick ${s % 10 === 0 ? "major" : ""}`} style={{ left: pct(s) }} />)}
 				{marks.map(([s, e], i) => (e < view.from || s > view.to ? null : <span key={i} className="scrub-mark" style={{ left: pct(s), width: width(s, e) }} />))}
-				{floor !== null && floor > view.from && <span className="scrub-block" style={{ left: 0, width: width(view.from, floor) }} aria-hidden="true" />}
+				{floor !== null && floor > view.from && (
+					<span
+						className={`scrub-block ${pushing ? "pushing" : ""}`}
+						title="「ここから」より前は選べません"
+						style={{ left: 0, width: width(view.from, floor) }}
+						aria-hidden="true"
+					/>
+				)}
 				{range && (
 					<div className={`scrub-range ${editable ? "edit" : ""}`} style={{ left: pct(range.start), width: width(range.start, range.end) }}>
 						{editable && (
@@ -168,8 +185,8 @@ const Scrubber = ({ duration, now, marks, range, editable, floor = null, onSeek,
 				)}
 				{nowVisible && <span className="scrub-now" style={{ left: pct(shownNow) }} />}
 				{scrubbing !== null && (
-					<span className="scrub-bubble num" style={{ left: pct(scrubbing) }}>
-						{clock(scrubbing)}
+					<span className={`scrub-bubble num ${pushing ? "pushing" : ""}`} style={{ left: pct(scrubbing) }} role={pushing ? "status" : undefined}>
+						{pushing ? `${clock(scrubbing - 1)} より前は選べません` : clock(scrubbing)}
 					</span>
 				)}
 			</div>

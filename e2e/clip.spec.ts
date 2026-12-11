@@ -31,9 +31,12 @@ test("「ここから」のあとは始まりより前に戻せず、終わり�
 	await page.mouse.down();
 	const bubble = page.locator(".scrub-bubble");
 	await expect(bubble).toBeVisible();
-	const [bm, bs] = ((await bubble.textContent()) ?? "0:00").split(":").map(Number);
-	expect(bm * 60 + bs).toBeGreaterThanOrEqual(from - 1);
+	// 塞いだところを押さえている間は、それより前は選べないことを出す
+	await expect(bubble).toContainText("より前は選べません");
+	const [bm, bs] = ((await bubble.textContent()) ?? "0:00").replace(/ .*/, "").split(":").map(Number);
+	expect(bm * 60 + bs).toBeGreaterThanOrEqual(from - 2);
 	await page.mouse.up();
+	await expect(page.getByText("より前は選べません")).toHaveCount(0);
 	await bar.click({ position: { x: 2, y: box.height / 2 }, force: true });
 	await expect.poll(async () => Number(await bar.getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(from - 1);
 
