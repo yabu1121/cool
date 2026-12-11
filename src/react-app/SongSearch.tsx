@@ -62,8 +62,14 @@ const LinkResolver = ({ url }: { url: string }) => {
 	);
 };
 
+// Apple は同じ回線から検索が続くと数分断るので、打ち終わってから送る。
+// 変換中（「でk」「よあ」など）はまだ打っている途中なので長めに待つ。確定しないまま待つ人もいるので、止めはしない。
+const TYPING_PAUSE_MS = 600;
+const COMPOSING_PAUSE_MS = 1000;
+
 const SongSearch = ({ placeholder = "曲名・アーティスト名、または YouTube のリンクを貼る" }: { placeholder?: string }) => {
 	const [q, setQ] = useState("");
+	const [composing, setComposing] = useState(false);
 	const [found, setFound] = useState<{ term: string; songs: Song[]; error: string | null }>({
 		term: "",
 		songs: [],
@@ -75,19 +81,22 @@ const SongSearch = ({ placeholder = "曲名・アーティスト名、または 
 	useEffect(() => {
 		if (term.length === 0 || isLink) return;
 		const ctrl = new AbortController();
-		const timer = setTimeout(() => {
-			api
-				.search(term, ctrl.signal)
-				.then((r) => setFound({ term, songs: r.songs, error: null }))
-				.catch((e: Error) => {
-					if (e.name !== "AbortError") setFound({ term, songs: [], error: e.message });
-				});
-		}, 300);
+		const timer = setTimeout(
+			() => {
+				api
+					.search(term, ctrl.signal)
+					.then((r) => setFound({ term, songs: r.songs, error: null }))
+					.catch((e: Error) => {
+						if (e.name !== "AbortError") setFound({ term, songs: [], error: e.message });
+					});
+			},
+			composing ? COMPOSING_PAUSE_MS : TYPING_PAUSE_MS,
+		);
 		return () => {
 			clearTimeout(timer);
 			ctrl.abort();
 		};
-	}, [term, isLink]);
+	}, [term, isLink, composing]);
 
 	const current = term.length > 0 && !isLink && found.term === term ? found : null;
 
@@ -95,7 +104,18 @@ const SongSearch = ({ placeholder = "曲名・アーティスト名、または 
 		<section>
 			<label className="search">
 				<Search />
-				<input type="search" aria-label={placeholder} placeholder={placeholder} value={q} onChange={(e) => setQ(e.target.value)} />
+				<input
+					type="search"
+					aria-label={placeholder}
+					placeholder={placeholder}
+					value={q}
+					onChange={(e) => setQ(e.target.value)}
+					onCompositionStart={() => setComposing(true)}
+					onCompositionEnd={(e) => {
+						setComposing(false);
+						setQ(e.currentTarget.value);
+					}}
+				/>
 			</label>
 			{isLink && <LinkResolver url={term} />}
 			{current?.error && <p className="error">{current.error}</p>}
