@@ -8,6 +8,7 @@ type YTPlayer = {
 	mute: () => void;
 	unMute: () => void;
 	isMuted: () => boolean;
+	setVolume?: (volume: number) => void;
 	getCurrentTime: () => number;
 	getPlayerState: () => number;
 	destroy: () => void;
@@ -74,9 +75,10 @@ type Props = {
 	onTick: (seconds: number, playing: boolean) => void;
 	onMuted: (muted: boolean) => void;
 	onUnplayable: () => void;
+	volume?: number;
 };
 
-const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop, onTick, onMuted, onUnplayable }, ref) => {
+const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop, onTick, onMuted, onUnplayable, volume }, ref) => {
 	const holder = useRef<HTMLDivElement>(null);
 	const player = useRef<YTPlayer | null>(null);
 	const ready = useRef(false);
@@ -85,6 +87,7 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 	const tickRef = useRef(onTick);
 	const mutedRef = useRef(onMuted);
 	const errorRef = useRef(onUnplayable);
+	const volumeRef = useRef(volume);
 
 	useEffect(() => {
 		loopRef.current = loop;
@@ -119,6 +122,7 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 					onError: () => errorRef.current(),
 					onReady: () => {
 						ready.current = true;
+						if (volumeRef.current !== undefined) p.setVolume?.(volumeRef.current);
 						p.playVideo();
 						grace = setTimeout(() => {
 							const state = p.getPlayerState();
@@ -149,6 +153,11 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 			mount.remove();
 		};
 	}, [videoId]);
+
+	useEffect(() => {
+		volumeRef.current = volume;
+		if (volume !== undefined && player.current && ready.current) player.current.setVolume?.(volume);
+	}, [volume]);
 
 	useImperativeHandle(ref, () => ({
 		playFrom: (seconds) => {
