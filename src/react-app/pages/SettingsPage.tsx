@@ -51,9 +51,7 @@ const SettingsPage = () => {
 						{advance ? "流し終えたら次の切り抜きへ進みます" : "同じ切り抜きをくり返します"}
 					</p>
 				</div>
-				<button type="button" className="btn small" role="switch" aria-checked={advance} aria-label="フィードの自動送り" onClick={() => autoNext.set(!advance)}>
-					{advance ? "オン" : "オフ"}
-				</button>
+				<button type="button" className="switch" role="switch" aria-checked={advance} aria-label="フィードの自動送り" onClick={() => autoNext.set(!advance)} />
 			</section>
 
 			<section className="card row boom" style={{ justifyContent: "space-between" }}>
