@@ -1,0 +1,44 @@
+import { expect, test } from "./fixtures";
+
+const openSong = async (page: import("@playwright/test").Page) => {
+	await page.goto("/songs/1648876333");
+	const time = page.getByRole("textbox", { name: "時間" });
+	await expect(time.or(page.getByRole("region", { name: "動画を選ぶ" }))).toBeVisible();
+	if (!(await time.isVisible())) await page.locator(".video-list .result").first().click();
+	// プレーヤーの準備ができて流れ始めるまで待つ
+	await expect(page.getByRole("button", { name: "一時停止" })).toBeVisible();
+	return time;
+};
+
+test("「ここから」のあとは始まりより前に戻せず、終わりが始まりより前の区間はできない", async ({ page }) => {
+	await openSong(page);
+	const bar = page.getByRole("slider", { name: "再生位置" });
+	// 少し進めてから「ここから」
+	const box = (await bar.boundingBox())!;
+	await bar.click({ position: { x: box.width * 0.5, y: box.height / 2 } });
+	await page.waitForTimeout(800);
+	await page.getByRole("button", { name: "ここから" }).click();
+	const from = Number(await bar.getAttribute("aria-valuenow"));
+
+	// 始まりより前（曲の頭）を押しても、始まりより前には行かない
+	await expect(page.locator(".scrub-block")).toBeVisible();
+	await bar.click({ position: { x: 2, y: box.height / 2 }, force: true });
+	await expect.poll(async () => Number(await bar.getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(from - 1);
+
+	await page.getByRole("button", { name: "ここまで" }).click();
+	const start = page.getByRole("group", { name: "始まり" }).locator(".nudge-time");
+	const end = page.getByRole("group", { name: "終わり" }).locator(".nudge-time");
+	const sec = (s: string | null) => {
+		const [m, x] = (s ?? "0:00").split(":").map(Number);
+		return m * 60 + x;
+	};
+	expect(sec(await end.textContent())).toBeGreaterThan(sec(await start.textContent()));
+});
+
+test("区間の±は、0:00より前や1秒未満にはできない", async ({ page }) => {
+	const time = await openSong(page);
+	await time.fill("0:00");
+	await page.getByRole("button", { name: "決める" }).click();
+	await expect(page.getByRole("button", { name: "始まり −1秒" })).toBeDisabled();
+	await expect(page.getByRole("button", { name: "始まり +1秒" })).toBeEnabled();
+});

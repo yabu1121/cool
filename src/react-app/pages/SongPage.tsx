@@ -286,9 +286,12 @@ const SongPage = () => {
 					? "バーの端をなぞるか ± で合わせて、種類を選ぶ"
 					: "共有するか、フィードで見る";
 
+	// 「ここから」を押したあとは、始まりより前には戻せない（終わりが始まりより前の区間を作らせない）
+	const markFloor = holdFrom !== null ? Math.max(0, holdFrom - REACTION_LEAD) : null;
 	const seek = (sec: number) => {
-		setNow(sec);
-		player.current?.playFrom(sec);
+		const to = markFloor !== null ? Math.min(duration, Math.max(sec, markFloor + 1)) : sec;
+		setNow(to);
+		player.current?.playFrom(to);
 	};
 
 	const removeMoment = async (m: Moment) => {
@@ -438,6 +441,7 @@ const SongPage = () => {
 								marks={forVideo.map((m) => [m.seconds, m.endSeconds] as [number, number])}
 								range={holdFrom !== null ? { start: Math.max(0, holdFrom - REACTION_LEAD), end: Math.max(holdFrom, now) } : clip}
 								editable={!!draft}
+								floor={markFloor}
 								onSeek={seek}
 								onRange={(r) => {
 									setDraft(r);
@@ -483,14 +487,18 @@ const SongPage = () => {
 									<div className="nudges">
 										{(["start", "end"] as const).map((edge) => {
 											const name = edge === "start" ? "始まり" : "終わり";
+											const len = draft.end - draft.start;
+											// それ以上動かせない向きのボタンは押せなくする
+											const canDown = edge === "start" ? draft.start > 0 && len < RANGE_MAX : len > 1;
+											const canUp = edge === "start" ? len > 1 : draft.end < duration && len < RANGE_MAX;
 											return (
 												<div key={edge} className="nudge" role="group" aria-label={name}>
 													<span className="nudge-label">{name}</span>
-													<button type="button" className="icon-btn" aria-label={`${name} −1秒`} onClick={() => nudge(edge, -1)}>
+													<button type="button" className="icon-btn" aria-label={`${name} −1秒`} disabled={!canDown} onClick={() => nudge(edge, -1)}>
 														−
 													</button>
 													<span className="num nudge-time">{clock(draft[edge])}</span>
-													<button type="button" className="icon-btn" aria-label={`${name} +1秒`} onClick={() => nudge(edge, 1)}>
+													<button type="button" className="icon-btn" aria-label={`${name} +1秒`} disabled={!canUp} onClick={() => nudge(edge, 1)}>
 														+
 													</button>
 												</div>

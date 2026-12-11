@@ -13,6 +13,8 @@ type Props = {
 	editable: boolean;
 	onSeek: (seconds: number) => void;
 	onRange: (range: Range) => void;
+	/** ここより前は選べない（「ここから」を押したあとの始まり）。塞いだ見た目にする */
+	floor?: number | null;
 	/** つまみを離したとき。終わりを動かしたら終わりの手前から、それ以外は始まりから流す */
 	onCommit?: (part: Part, range: Range) => void;
 };
@@ -26,7 +28,7 @@ const zoomAround = (range: Range, duration: number): View => {
 	return { from: Math.max(0, range.start - pad), to: Math.min(duration, range.end + pad) };
 };
 
-const Scrubber = ({ duration, now, marks, range, editable, onSeek, onRange, onCommit }: Props) => {
+const Scrubber = ({ duration, now, marks, range, editable, floor = null, onSeek, onRange, onCommit }: Props) => {
 	const bar = useRef<HTMLDivElement>(null);
 	const drag = useRef<{ part: Part; from: number; origin: Range } | null>(null);
 	// つまみを動かしている間は拡大の範囲を止める（動かすたびに目盛りがずれないように）
@@ -125,6 +127,7 @@ const Scrubber = ({ duration, now, marks, range, editable, onSeek, onRange, onCo
 						.filter((s) => s % 5 === 0)
 						.map((s) => <span key={s} className={`scrub-tick ${s % 10 === 0 ? "major" : ""}`} style={{ left: pct(s) }} />)}
 				{marks.map(([s, e], i) => (e < view.from || s > view.to ? null : <span key={i} className="scrub-mark" style={{ left: pct(s), width: width(s, e) }} />))}
+				{floor !== null && floor > view.from && <span className="scrub-block" style={{ left: 0, width: width(view.from, floor) }} aria-hidden="true" />}
 				{range && (
 					<div className={`scrub-range ${editable ? "edit" : ""}`} style={{ left: pct(range.start), width: width(range.start, range.end) }}>
 						{editable && (

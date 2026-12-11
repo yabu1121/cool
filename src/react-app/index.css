@@ -1830,6 +1830,20 @@ select {
 	pointer-events: none;
 }
 
+.scrub-block {
+	position: absolute;
+	top: 16px;
+	height: 12px;
+	border-radius: 6px;
+	background: #dde3e8;
+	pointer-events: none;
+}
+
+.nudge .icon-btn:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+
 .scrub-tick {
 	position: absolute;
 	top: 30px;
