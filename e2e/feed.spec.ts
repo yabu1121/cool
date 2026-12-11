@@ -51,3 +51,15 @@ test("フィードは区間を流し終えると次へ進み、最後まで行�
 	await expect.poll(async () => (await seen(page)).length, { timeout: 15_000 }).toBeGreaterThanOrEqual(4);
 	expect((await seen(page)).slice(0, 4)).toEqual([0, 1, 2, 0]);
 });
+
+test("自動送りを切ると、同じ切り抜きをくり返す", async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem("cool:autoNext", "off"));
+	await page.addInitScript(record);
+	await page.route("**/api/moments", (r) => r.fulfill({ json: { moments } }));
+	await page.goto("/");
+	await expect(page.getByText("切り抜き1", { exact: true })).toBeVisible();
+
+	// 区間（1秒）を何周かするあいだ待っても、1件目のまま
+	await page.waitForTimeout(3_000);
+	expect(await seen(page)).toEqual([0]);
+});

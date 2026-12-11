@@ -8,7 +8,7 @@ import MomentMenu from "../ui/MomentMenu";
 import AccountButton from "../ui/AccountButton";
 import Logo from "../ui/Logo";
 import ReactionBar from "../ui/ReactionBar";
-import { blockedAuthors, visibleTo, volume } from "../ui/store";
+import { autoNext, blockedAuthors, visibleTo, volume } from "../ui/store";
 import VolumeControl from "../ui/VolumeControl";
 import EmptyArt from "../ui/EmptyArt";
 
@@ -121,9 +121,10 @@ const FeedPage = () => {
 	}, [list]);
 
 	const go = useCallback((i: number) => slides.current[i]?.scrollIntoView({ behavior: "smooth", block: "start" }), []);
-	// 区間を流し終えたら次の切り抜きへ。最後なら最初へ。1件しかないときはその区間をくり返す
+	// 区間を流し終えたら次の切り抜きへ。最後なら最初へ。設定で切っているときと、1件しかないときはその区間をくり返す
+	const advance = autoNext.use();
 	const count = list?.length ?? 0;
-	const next = count > 1 ? () => go(active + 1 < count ? active + 1 : 0) : undefined;
+	const next = advance && count > 1 ? () => go(active + 1 < count ? active + 1 : 0) : undefined;
 
 	const pickTab = (t: Tab) => {
 		setTab(t);
