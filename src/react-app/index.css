@@ -515,6 +515,11 @@ select {
 	animation: sweep var(--dur) linear infinite;
 }
 
+/* 再生位置を受け取るときは、アニメーションではなく実際の位置に合わせる */
+.dial .head.live {
+	animation: none;
+}
+
 @keyframes spin-up {
 	to {
 		transform: rotate(77deg);

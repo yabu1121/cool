@@ -410,7 +410,7 @@ const SongPage = () => {
 									end={clip?.end ?? -1}
 									others={forVideo.map((m) => [m.seconds, m.endSeconds] as [number, number])}
 									art={song.artworkUrl}
-									now={clip ? -1 : now}
+									now={now}
 									playing={playing}
 									onSeek={seek}
 									onRange={(r) => {
