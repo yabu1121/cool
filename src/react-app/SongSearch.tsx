@@ -62,6 +62,19 @@ const LinkResolver = ({ url }: { url: string }) => {
 	);
 };
 
+const VERSION = /\s*[(（[［【][^)）\]］】]*[)）\]］】]\s*$/;
+
+const titleKey = (title: string) => (title.replace(VERSION, "").trim() || title).normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+
+const oneEach = (songs: Song[]) => {
+	const groups = new Map<string, Song[]>();
+	for (const s of songs) {
+		const key = `${s.artistId}:${titleKey(s.title)}`;
+		groups.set(key, [...(groups.get(key) ?? []), s]);
+	}
+	return [...groups.values()].map((list) => list.find((s) => !VERSION.test(s.title)) ?? list[0]);
+};
+
 // Apple は同じ回線から検索が続くと数分断るので、打ち終わってから送る。
 // 変換中（「でk」「よあ」など）はまだ打っている途中なので長めに待つ。確定しないまま待つ人もいるので、止めはしない。
 // 待っている間は「探しています…」を出し、反応がないように見せない。
@@ -131,7 +144,7 @@ const SongSearch = ({ placeholder = "曲名・アーティスト名、または 
 			{current?.error && <p className="error">{current.error}</p>}
 			{current && current.songs.length > 0 && (
 				<ul className="results">
-					{current.songs.map((s) => (
+					{oneEach(current.songs).map((s) => (
 						<li key={s.id}>
 							<Link to={`/songs/${s.id}`} state={{ song: s }} className="result">
 								{s.artworkUrl && <img className="art" src={s.artworkUrl} alt="" width={48} height={48} />}
