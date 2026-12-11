@@ -20,9 +20,10 @@ type SlideProps = {
 	player: RefObject<PlayerHandle | null>;
 	muted: boolean;
 	onMuted: (muted: boolean) => void;
+	onEnd?: () => void;
 };
 
-const SlideVideo = ({ m, active, player, muted, onMuted }: SlideProps) => {
+const SlideVideo = ({ m, active, player, muted, onMuted, onEnd }: SlideProps) => {
 	const [now, setNow] = useState(m.seconds);
 	const range = useMemo(() => ({ start: m.seconds, end: m.endSeconds }), [m.seconds, m.endSeconds]);
 	const level = volume.use();
@@ -39,7 +40,7 @@ const SlideVideo = ({ m, active, player, muted, onMuted }: SlideProps) => {
 		return (
 			<div className="video">
 				<div className="poster" aria-hidden="true">
-					{m.song.artworkUrl && <img src={m.song.artworkUrl} alt="" />}
+					{m.song.artworkUrl && <img src={m.song.artworkUrl} alt="" loading="lazy" />}
 					<span>
 						<Play /> {clock(m.seconds)} から
 					</span>
@@ -57,7 +58,8 @@ const SlideVideo = ({ m, active, player, muted, onMuted }: SlideProps) => {
 				loop={range}
 				onTick={(t) => setNow(t)}
 				onMuted={onMuted}
-				onUnplayable={() => undefined}
+				onUnplayable={() => onEnd?.()}
+				onLoopEnd={onEnd}
 				volume={level}
 			/>
 			{muted && (
@@ -119,6 +121,9 @@ const FeedPage = () => {
 	}, [list]);
 
 	const go = useCallback((i: number) => slides.current[i]?.scrollIntoView({ behavior: "smooth", block: "start" }), []);
+	// 区間を流し終えたら次の切り抜きへ。最後なら最初へ。1件しかないときはその区間をくり返す
+	const count = list?.length ?? 0;
+	const next = count > 1 ? () => go(active + 1 < count ? active + 1 : 0) : undefined;
 
 	const pickTab = (t: Tab) => {
 		setTab(t);
@@ -174,7 +179,14 @@ const FeedPage = () => {
 							aria-label={`${m.song.title} ${clock(m.seconds)}から`}
 						>
 							<div className="slide-video boom">
-								<SlideVideo m={m} active={i === active} player={player} muted={i === active && videoMuted} onMuted={(v) => setMutedAt(v ? i : null)} />
+								<SlideVideo
+									m={m}
+									active={i === active}
+									player={player}
+									muted={i === active && videoMuted}
+									onMuted={(v) => setMutedAt(v ? i : null)}
+									onEnd={next}
+								/>
 							</div>
 
 							<section className="card slide-info boom" style={{ animationDelay: "0.1s" }}>
