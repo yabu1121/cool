@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { api, clock, kindOf, songLength, type FeedMoment } from "../api";
 import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
@@ -14,9 +14,15 @@ import EmptyArt from "../ui/EmptyArt";
 
 type Tab = "new" | "top";
 
-const SlideVideo = ({ m, active }: { m: FeedMoment; active: boolean }) => {
-	const player = useRef<PlayerHandle>(null);
-	const [muted, setMuted] = useState(false);
+type SlideProps = {
+	m: FeedMoment;
+	active: boolean;
+	player: RefObject<PlayerHandle | null>;
+	muted: boolean;
+	onMuted: (muted: boolean) => void;
+};
+
+const SlideVideo = ({ m, active, player, muted, onMuted }: SlideProps) => {
 	const [now, setNow] = useState(m.seconds);
 	const range = useMemo(() => ({ start: m.seconds, end: m.endSeconds }), [m.seconds, m.endSeconds]);
 	const level = volume.use();
@@ -50,7 +56,7 @@ const SlideVideo = ({ m, active }: { m: FeedMoment; active: boolean }) => {
 				startAt={m.seconds}
 				loop={range}
 				onTick={(t) => setNow(t)}
-				onMuted={setMuted}
+				onMuted={onMuted}
 				onUnplayable={() => undefined}
 				volume={level}
 			/>
@@ -82,6 +88,9 @@ const FeedPage = () => {
 	const blocked = blockedAuthors.use();
 	const slides = useRef<(HTMLElement | null)[]>([]);
 	const box = useRef<HTMLDivElement>(null);
+	const player = useRef<PlayerHandle>(null);
+	const [mutedAt, setMutedAt] = useState<number | null>(null);
+	const videoMuted = mutedAt === active;
 
 	useEffect(() => {
 		let on = true;
@@ -124,7 +133,7 @@ const FeedPage = () => {
 					<Logo size={24} waveColor="#FFFFFF" />
 				</Link>
 				<div className="row" style={{ gap: 8 }}>
-					<VolumeControl />
+					<VolumeControl videoMuted={videoMuted} onUnmuteVideo={() => player.current?.unmute()} />
 					<div className="seg light" role="tablist" aria-label="並び">
 						<button type="button" role="tab" aria-selected={tab === "new"} onClick={() => pickTab("new")}>
 							新着
@@ -165,7 +174,13 @@ const FeedPage = () => {
 							aria-label={`${m.song.title} ${clock(m.seconds)}から`}
 						>
 							<div className="slide-video boom">
-								<SlideVideo m={m} active={i === active} />
+								<SlideVideo
+									m={m}
+									active={i === active}
+									player={player}
+									muted={i === active && videoMuted}
+									onMuted={(v) => setMutedAt(v ? i : null)}
+								/>
 							</div>
 
 							<section className="card slide-info boom" style={{ animationDelay: "0.1s" }}>

@@ -18,3 +18,13 @@ test("フィードの音量はヘッダーから変えられ、プレーヤー�
 	await page.getByRole("button", { name: "フィードの音量" }).click();
 	await expect(page.getByRole("slider", { name: "音量" })).toHaveValue("30");
 });
+
+test("動画が音なしで流れているとき、ヘッダーの音量を押すと音が出る", async ({ page }) => {
+	await page.addInitScript(() => {
+		(window as unknown as { __forceMuted?: boolean }).__forceMuted = true;
+	});
+	await page.goto("/");
+	await expect(page.getByRole("button", { name: "タップで音を出す" })).toBeVisible();
+	await page.getByRole("button", { name: "フィードの音量" }).click();
+	await expect(page.getByRole("button", { name: "タップで音を出す" })).toBeHidden();
+});

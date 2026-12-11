@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Speaker } from "./Icons";
 import { canSetVolume, volume } from "./store";
 
-const VolumeControl = () => {
+type Props = {
+	videoMuted: boolean;
+	onUnmuteVideo: () => void;
+};
+
+const VolumeControl = ({ videoMuted, onUnmuteVideo }: Props) => {
 	const level = volume.use();
 	const last = useRef(level > 0 ? level : 100);
 	const [open, setOpen] = useState(false);
@@ -32,9 +37,12 @@ const VolumeControl = () => {
 				aria-label="フィードの音量"
 				aria-expanded={open}
 				aria-controls="feed-volume-panel"
-				onClick={() => setOpen((o) => !o)}
+				onClick={() => {
+					if (videoMuted) onUnmuteVideo();
+					setOpen((o) => !o);
+				}}
 			>
-				<Speaker off={level === 0} />
+				<Speaker off={level === 0 || videoMuted} />
 				<span className="num small">{level}</span>
 			</button>
 			{open && (
@@ -59,11 +67,12 @@ const VolumeControl = () => {
 							type="range"
 							min={0}
 							max={100}
-							step={5}
+							step={1}
 							value={level}
 							aria-label="音量"
 							onChange={(e) => {
 								const v = Number(e.target.value);
+								if (videoMuted) onUnmuteVideo();
 								if (v > 0) last.current = v;
 								volume.set(v);
 							}}
