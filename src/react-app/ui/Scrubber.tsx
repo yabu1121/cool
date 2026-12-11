@@ -21,6 +21,8 @@ type Props = {
 
 const MAX = 60;
 const ZOOM_PAD_MIN = 8;
+// 区間の端が拡大の範囲の端にこれより近づいたら、範囲を作り直す
+const ZOOM_EDGE = 2;
 
 // 区間を直すときは、区間のまわりだけを拡大して出す（1秒ずつ合わせやすいように）
 const zoomAround = (range: Range, duration: number): View => {
@@ -31,12 +33,20 @@ const zoomAround = (range: Range, duration: number): View => {
 const Scrubber = ({ duration, now, marks, range, editable, floor = null, onSeek, onRange, onCommit }: Props) => {
 	const bar = useRef<HTMLDivElement>(null);
 	const drag = useRef<{ part: Part; from: number; origin: Range } | null>(null);
-	// つまみを動かしている間は拡大の範囲を止める（動かすたびに目盛りがずれないように）
-	const [frozen, setFrozen] = useState<View | null>(null);
+	// 拡大の範囲は区間を決めたときに決めて、そのまま保つ（つまみや ± で目盛りが変わり、つまみが指から離れないように）。
+	// 区間が範囲の端に近づいたときだけ作り直す。つまみを動かしている間は作り直さない
+	const [zoomView, setZoomView] = useState<View | null>(null);
+	const [dragging, setDragging] = useState(false);
 	const [scrubbing, setScrubbing] = useState<number | null>(null);
 
 	const zoomed = editable && range !== null;
-	const view: View = zoomed ? (frozen ?? zoomAround(range, duration)) : { from: 0, to: duration };
+	if (zoomed && !dragging) {
+		const v = zoomView;
+		const nearEdge =
+			!v || range.start < v.from || range.end > v.to || (v.from > 0 && range.start < v.from + ZOOM_EDGE) || (v.to < duration && range.end > v.to - ZOOM_EDGE);
+		if (nearEdge) setZoomView(zoomAround(range, duration));
+	} else if (!zoomed && zoomView) setZoomView(null);
+	const view: View = zoomed ? (zoomView ?? zoomAround(range, duration)) : { from: 0, to: duration };
 	const span = Math.max(1, view.to - view.from);
 	const pos = (s: number) => Math.min(100, Math.max(0, ((s - view.from) / span) * 100));
 	const pct = (s: number) => `${pos(s)}%`;
@@ -55,7 +65,7 @@ const Scrubber = ({ duration, now, marks, range, editable, floor = null, onSeek,
 		if (!range) return;
 		e.stopPropagation();
 		e.currentTarget.setPointerCapture(e.pointerId);
-		setFrozen(view);
+		setDragging(true);
 		drag.current = { part, from: secAt(e.clientX), origin: range };
 	};
 
@@ -79,7 +89,7 @@ const Scrubber = ({ duration, now, marks, range, editable, floor = null, onSeek,
 	const end = () => {
 		const d = drag.current;
 		drag.current = null;
-		setFrozen(null);
+		setDragging(false);
 		if (!d || !range) return;
 		if (onCommit) onCommit(d.part, range);
 		else if (d.part !== "end") onSeek(range.start);
