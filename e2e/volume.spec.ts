@@ -1,7 +1,6 @@
 import { expect, test } from "./fixtures";
 
-const ytVolume = (page: import("@playwright/test").Page) =>
-	page.evaluate(() => (window as unknown as { __ytVolume?: number }).__ytVolume);
+const ytVolume = (page: import("@playwright/test").Page) => page.evaluate(() => (window as unknown as { __ytVolume?: number }).__ytVolume);
 
 test("フィードの音量はヘッダーから変えられ、プレーヤーに伝わり、次に開いても残る", async ({ page }) => {
 	await page.goto("/");

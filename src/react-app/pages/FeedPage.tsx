@@ -174,13 +174,7 @@ const FeedPage = () => {
 							aria-label={`${m.song.title} ${clock(m.seconds)}から`}
 						>
 							<div className="slide-video boom">
-								<SlideVideo
-									m={m}
-									active={i === active}
-									player={player}
-									muted={i === active && videoMuted}
-									onMuted={(v) => setMutedAt(v ? i : null)}
-								/>
+								<SlideVideo m={m} active={i === active} player={player} muted={i === active && videoMuted} onMuted={(v) => setMutedAt(v ? i : null)} />
 							</div>
 
 							<section className="card slide-info boom" style={{ animationDelay: "0.1s" }}>
