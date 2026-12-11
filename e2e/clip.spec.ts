@@ -22,6 +22,18 @@ test("「ここから」のあとは始まりより前に戻せず、終わり�
 
 	// 始まりより前（曲の頭）を押しても、始まりより前には行かない
 	await expect(page.locator(".scrub-block")).toBeVisible();
+	// 区間を作っている間は、ほかの人の切り抜きをバーに出さない
+	await expect(page.locator(".scrub-mark")).toHaveCount(0);
+	// なぞっている間も、塞いだところには入らない
+	await bar.evaluate((el) => el.scrollIntoView({ block: "center" }));
+	const at = (await bar.boundingBox())!;
+	await page.mouse.move(at.x + 2, at.y + at.height / 2);
+	await page.mouse.down();
+	const bubble = page.locator(".scrub-bubble");
+	await expect(bubble).toBeVisible();
+	const [bm, bs] = ((await bubble.textContent()) ?? "0:00").split(":").map(Number);
+	expect(bm * 60 + bs).toBeGreaterThanOrEqual(from - 1);
+	await page.mouse.up();
 	await bar.click({ position: { x: 2, y: box.height / 2 }, force: true });
 	await expect.poll(async () => Number(await bar.getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(from - 1);
 

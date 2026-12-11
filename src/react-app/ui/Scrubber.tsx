@@ -48,6 +48,9 @@ const Scrubber = ({ duration, now, marks, range, editable, floor = null, onSeek,
 		return Math.round(view.from + Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * span);
 	};
 
+	// なぞっている間も、塞いだところ（floor より前）には入らない
+	const scrubSec = (clientX: number) => (floor !== null ? Math.min(duration, Math.max(secAt(clientX), Math.floor(floor) + 1)) : secAt(clientX));
+
 	const begin = (part: Part) => (e: RPE<HTMLElement>) => {
 		if (!range) return;
 		e.stopPropagation();
@@ -85,10 +88,10 @@ const Scrubber = ({ duration, now, marks, range, editable, floor = null, onSeek,
 	// バーは押したまま左右になぞれる。動画を送るのは離したときだけ（なぞっている間に何度も飛ばさない）
 	const scrubDown = (e: RPE<HTMLDivElement>) => {
 		e.currentTarget.setPointerCapture(e.pointerId);
-		setScrubbing(secAt(e.clientX));
+		setScrubbing(scrubSec(e.clientX));
 	};
 	const scrubMove = (e: RPE<HTMLDivElement>) => {
-		if (scrubbing !== null) setScrubbing(secAt(e.clientX));
+		if (scrubbing !== null) setScrubbing(scrubSec(e.clientX));
 	};
 	const scrubUp = () => {
 		if (scrubbing === null) return;

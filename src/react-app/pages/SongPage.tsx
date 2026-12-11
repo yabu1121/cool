@@ -411,7 +411,7 @@ const SongPage = () => {
 									len={duration}
 									start={clip?.start ?? -1}
 									end={clip?.end ?? -1}
-									others={forVideo.map((m) => [m.seconds, m.endSeconds] as [number, number])}
+									others={step === 1 ? forVideo.map((m) => [m.seconds, m.endSeconds] as [number, number]) : []}
 									art={song.artworkUrl}
 									now={now}
 									playing={playing}
@@ -438,7 +438,8 @@ const SongPage = () => {
 							<Scrubber
 								duration={duration}
 								now={now}
-								marks={forVideo.map((m) => [m.seconds, m.endSeconds] as [number, number])}
+								// 区間を作っている間は、ほかの人の切り抜きを出さない（自分の区間が見づらくなるため）
+								marks={step === 1 ? forVideo.map((m) => [m.seconds, m.endSeconds] as [number, number]) : []}
 								range={holdFrom !== null ? { start: Math.max(0, holdFrom - REACTION_LEAD), end: Math.max(holdFrom, now) } : clip}
 								editable={!!draft}
 								floor={markFloor}
