@@ -15,6 +15,8 @@ type Props = {
 	onRange: (range: Range) => void;
 	/** ここより前は選べない（「ここから」を押したあとの始まり）。塞いだ見た目にする */
 	floor?: number | null;
+	/** ここより後は選べない（「ここから」から最長60秒の先）。floor と同じく塞いだ見た目にする */
+	ceil?: number | null;
 	/** つまみを離したとき。終わりを動かしたら終わりの手前から、それ以外は始まりから流す */
 	onCommit?: (part: Part, range: Range) => void;
 };
@@ -30,7 +32,7 @@ const zoomAround = (range: Range, duration: number): View => {
 	return { from: Math.max(0, range.start - pad), to: Math.min(duration, range.end + pad) };
 };
 
-const Scrubber = ({ duration, now, marks, range, editable, floor = null, onSeek, onRange, onCommit }: Props) => {
+const Scrubber = ({ duration, now, marks, range, editable, floor = null, ceil = null, onSeek, onRange, onCommit }: Props) => {
 	const bar = useRef<HTMLDivElement>(null);
 	const drag = useRef<{ part: Part; from: number; origin: Range } | null>(null);
 	// 拡大の範囲は区間を決めたときに決めて、そのまま保つ（つまみや ± で目盛りが変わり、つまみが指から離れないように）。
@@ -39,7 +41,7 @@ const Scrubber = ({ duration, now, marks, range, editable, floor = null, onSeek,
 	const [dragging, setDragging] = useState(false);
 	const [scrubbing, setScrubbing] = useState<number | null>(null);
 	// なぞっている指が塞いだところに入っているか（入っていたら、そこから先へは行けないことを見せる）
-	const [pushing, setPushing] = useState(false);
+	const [pushing, setPushing] = useState<"before" | "after" | null>(null);
 
 	const zoomed = editable && range !== null;
 	if (zoomed && !dragging) {
@@ -60,8 +62,10 @@ const Scrubber = ({ duration, now, marks, range, editable, floor = null, onSeek,
 		return Math.round(view.from + Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * span);
 	};
 
-	// なぞっている間も、塞いだところ（floor より前）には入らない
-	const scrubSec = (clientX: number) => (floor !== null ? Math.min(duration, Math.max(secAt(clientX), Math.floor(floor) + 1)) : secAt(clientX));
+	// なぞっている間も、塞いだところ（floor より前・ceil より後）には入らない
+	const lo = floor !== null ? Math.floor(floor) + 1 : 0;
+	const hi = ceil !== null ? Math.min(duration, Math.floor(ceil)) : duration;
+	const scrubSec = (clientX: number) => Math.min(hi, Math.max(lo, secAt(clientX)));
 
 	const begin = (part: Part) => (e: RPE<HTMLElement>) => {
 		if (!range) return;
@@ -100,7 +104,8 @@ const Scrubber = ({ duration, now, marks, range, editable, floor = null, onSeek,
 	// バーは押したまま左右になぞれる。動画を送るのは離したときだけ（なぞっている間に何度も飛ばさない）
 	const scrubAt = (clientX: number) => {
 		setScrubbing(scrubSec(clientX));
-		setPushing(floor !== null && secAt(clientX) < Math.floor(floor) + 1);
+		const raw = secAt(clientX);
+		setPushing(floor !== null && raw < lo ? "before" : ceil !== null && raw > hi ? "after" : null);
 	};
 	const scrubDown = (e: RPE<HTMLDivElement>) => {
 		e.currentTarget.setPointerCapture(e.pointerId);
@@ -113,7 +118,7 @@ const Scrubber = ({ duration, now, marks, range, editable, floor = null, onSeek,
 		if (scrubbing === null) return;
 		onSeek(scrubbing);
 		setScrubbing(null);
-		setPushing(false);
+		setPushing(null);
 	};
 
 	const shownNow = scrubbing ?? now;
@@ -129,7 +134,7 @@ const Scrubber = ({ duration, now, marks, range, editable, floor = null, onSeek,
 				onPointerUp={scrubUp}
 				onPointerCancel={() => {
 					setScrubbing(null);
-					setPushing(false);
+					setPushing(null);
 				}}
 				role="slider"
 				aria-label="再生位置"
@@ -152,9 +157,17 @@ const Scrubber = ({ duration, now, marks, range, editable, floor = null, onSeek,
 				{marks.map(([s, e], i) => (e < view.from || s > view.to ? null : <span key={i} className="scrub-mark" style={{ left: pct(s), width: width(s, e) }} />))}
 				{floor !== null && floor > view.from && (
 					<span
-						className={`scrub-block ${pushing ? "pushing" : ""}`}
+						className={`scrub-block ${pushing === "before" ? "pushing" : ""}`}
 						title="「ここから」より前は選べません"
 						style={{ left: 0, width: width(view.from, floor) }}
+						aria-hidden="true"
+					/>
+				)}
+				{ceil !== null && ceil < view.to && (
+					<span
+						className={`scrub-block ${pushing === "after" ? "pushing" : ""}`}
+						title="区間は最長60秒なので、ここより後は選べません"
+						style={{ left: pct(ceil), width: width(ceil, view.to) }}
 						aria-hidden="true"
 					/>
 				)}
@@ -185,8 +198,12 @@ const Scrubber = ({ duration, now, marks, range, editable, floor = null, onSeek,
 				)}
 				{nowVisible && <span className="scrub-now" style={{ left: pct(shownNow) }} />}
 				{scrubbing !== null && (
-					<span className={`scrub-bubble num ${pushing ? "pushing" : ""}`} style={{ left: pct(scrubbing) }} role={pushing ? "status" : undefined}>
-						{pushing ? `${clock(scrubbing - 1)} より前は選べません` : clock(scrubbing)}
+					<span className={`scrub-bubble num ${pushing ? `pushing ${pushing}` : ""}`} style={{ left: pct(scrubbing) }} role={pushing ? "status" : undefined}>
+						{pushing === "before"
+							? `${clock(scrubbing - 1)} より前は選べません`
+							: pushing === "after"
+								? `${clock(scrubbing)} より後は選べません（最長60秒）`
+								: clock(scrubbing)}
 					</span>
 				)}
 			</div>

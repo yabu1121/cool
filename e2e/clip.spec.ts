@@ -21,7 +21,7 @@ test("「ここから」のあとは始まりより前に戻せず、終わり�
 	const from = Number(await bar.getAttribute("aria-valuenow"));
 
 	// 始まりより前（曲の頭）を押しても、始まりより前には行かない
-	await expect(page.locator(".scrub-block")).toBeVisible();
+	await expect(page.locator(".scrub-block").first()).toBeVisible();
 	// 区間を作っている間は、ほかの人の切り抜きをバーに出さない
 	await expect(page.locator(".scrub-mark")).toHaveCount(0);
 	// なぞっている間も、塞いだところには入らない
@@ -56,4 +56,22 @@ test("区間の±は、0:00より前や1秒未満にはできない", async ({ p
 	await page.getByRole("button", { name: "決める" }).click();
 	await expect(page.getByRole("button", { name: "始まり −1秒" })).toBeDisabled();
 	await expect(page.getByRole("button", { name: "始まり +1秒" })).toBeEnabled();
+});
+
+test("「ここから」から60秒より先も選べず、そのことを出す", async ({ page }) => {
+	await openSong(page);
+	const bar = page.getByRole("slider", { name: "再生位置" });
+	const box = (await bar.boundingBox())!;
+	await bar.click({ position: { x: box.width * 0.2, y: box.height / 2 } });
+	await page.waitForTimeout(800);
+	await page.getByRole("button", { name: "ここから" }).click();
+	await expect(page.locator(".scrub-block")).toHaveCount(2);
+
+	await bar.evaluate((el) => el.scrollIntoView({ block: "center" }));
+	const at = (await bar.boundingBox())!;
+	await page.mouse.move(at.x + at.width - 2, at.y + at.height / 2);
+	await page.mouse.down();
+	await expect(page.locator(".scrub-bubble")).toContainText("より後は選べません");
+	await page.mouse.up();
+	await expect(page.getByText("より後は選べません")).toHaveCount(0);
 });

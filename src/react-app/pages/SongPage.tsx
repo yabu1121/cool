@@ -287,9 +287,11 @@ const SongPage = () => {
 					: "共有するか、フィードで見る";
 
 	// 「ここから」を押したあとは、始まりより前には戻せない（終わりが始まりより前の区間を作らせない）
+	// 区間は最長60秒なので、「ここから」から60秒より先へも進めない
 	const markFloor = holdFrom !== null ? Math.max(0, holdFrom - REACTION_LEAD) : null;
+	const markCeil = markFloor !== null ? Math.min(duration, markFloor + RANGE_MAX) : null;
 	const seek = (sec: number) => {
-		const to = markFloor !== null ? Math.min(duration, Math.max(sec, markFloor + 1)) : sec;
+		const to = markFloor !== null && markCeil !== null ? Math.min(markCeil, Math.max(sec, markFloor + 1)) : sec;
 		setNow(to);
 		player.current?.playFrom(to);
 	};
@@ -443,6 +445,7 @@ const SongPage = () => {
 								range={holdFrom !== null ? { start: Math.max(0, holdFrom - REACTION_LEAD), end: Math.max(holdFrom, now) } : clip}
 								editable={!!draft}
 								floor={markFloor}
+								ceil={markCeil}
 								onSeek={seek}
 								onRange={(r) => {
 									setDraft(r);

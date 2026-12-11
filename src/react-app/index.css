@@ -1852,6 +1852,11 @@ select {
 	background: var(--sub);
 }
 
+/* 後ろ側では、境目から左へ伸ばす */
+.scrub-bubble.pushing.after {
+	transform: translateX(calc(-100% + 12px));
+}
+
 .nudge .icon-btn:disabled {
 	opacity: 0.35;
 	cursor: default;
