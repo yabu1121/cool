@@ -55,6 +55,7 @@ export type Moment = {
 	songId: string;
 	seconds: number;
 	endSeconds: number;
+	youtubeId?: string | null;
 	kind: Kind;
 	body: string;
 	likes: number;
@@ -65,7 +66,11 @@ export type Moment = {
 
 export type FeedMoment = Moment & { song: Song };
 
-export type SongDetail = { song: Song; moments: Moment[]; ownIds?: number[] };
+export type VideoKind = "official" | "live" | "cover" | "other";
+
+export type Video = { youtubeId: string; title: string; channel: string; seconds: number | null; views: number | null; kind: VideoKind };
+
+export type SongDetail = { song: Song; videos?: Video[]; moments: Moment[]; ownIds?: number[] };
 
 export type Resolved = {
 	youtubeId: string;
@@ -168,8 +173,8 @@ export const api = {
 		return { ...r, candidates: found.slice(0, 8).map((s) => ({ ...s, youtubeId: null })) };
 	},
 	saveSong: (song: Song) => request<{ ok: true }>("/api/songs", sendJson("POST", { song })),
-	setYoutube: (id: string, url: string) => request<{ youtubeId: string; kept: boolean }>(`/api/songs/${id}/youtube`, sendJson("PUT", { url })),
-	mark: (id: string, input: { seconds: number; endSeconds: number; kind: Kind; body?: string }) =>
+	setYoutube: (id: string, url: string) => request<{ youtubeId: string; video: Video }>(`/api/songs/${id}/youtube`, sendJson("PUT", { url })),
+	mark: (id: string, input: { seconds: number; endSeconds: number; kind: Kind; body?: string; youtubeId?: string | null }) =>
 		request<{ moment: Moment; editToken: string }>(`/api/songs/${id}/moments`, sendJson("POST", { ...input, deviceId: deviceId() })),
 	remove: (momentId: number, token?: string) => request<{ ok: true }>(`/api/moments/${momentId}`, sendJson("DELETE", token ? { token } : {})),
 	deleteAccount: (reasons: string[], note: string) =>
@@ -227,7 +232,8 @@ export const clipUrl = (momentId: number) => `${location.origin}/c/${momentId}`;
 
 export const songLength = (song: Song) => (song.durationMs ? Math.ceil(song.durationMs / 1000) : 300);
 
-export const momentPath = (songId: string, start: number, end?: number) => `/songs/${songId}?t=${start}${end !== undefined ? `&e=${end}` : ""}`;
+export const momentPath = (songId: string, start: number, end?: number, video?: string | null) =>
+	`/songs/${songId}?t=${start}${end !== undefined ? `&e=${end}` : ""}${video ? `&v=${video}` : ""}`;
 
 const KIND_TAGS: Partial<Record<Kind, string>> = {
 	guitar: "ギターソロ",

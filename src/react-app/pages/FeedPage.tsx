@@ -27,7 +27,7 @@ const SlideVideo = ({ m, active, player, muted, onMuted }: SlideProps) => {
 	const range = useMemo(() => ({ start: m.seconds, end: m.endSeconds }), [m.seconds, m.endSeconds]);
 	const level = volume.use();
 
-	if (!m.song.youtubeId) {
+	if (!(m.youtubeId ?? m.song.youtubeId)) {
 		return (
 			<div className="video">
 				<div className="video-empty">この曲の動画はまだありません</div>
@@ -52,7 +52,7 @@ const SlideVideo = ({ m, active, player, muted, onMuted }: SlideProps) => {
 		<div className="video tappable" onClick={() => (muted ? player.current?.unmute() : player.current?.toggle())}>
 			<YouTubePlayer
 				ref={player}
-				videoId={m.song.youtubeId}
+				videoId={(m.youtubeId ?? m.song.youtubeId)!}
 				startAt={m.seconds}
 				loop={range}
 				onTick={(t) => setNow(t)}
@@ -205,7 +205,7 @@ const FeedPage = () => {
 								<ReactionBar momentId={m.id} counts={m.reactions} />
 
 								<div className="row">
-									<Link to={`/songs/${m.song.id}`} className="btn small yellow">
+									<Link to={`/songs/${m.song.id}${m.youtubeId ? `?v=${m.youtubeId}` : ""}`} className="btn small yellow">
 										この曲で切り抜く
 									</Link>
 									<MomentMenu moment={m} song={m.song} />

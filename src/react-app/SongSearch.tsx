@@ -33,7 +33,7 @@ const LinkResolver = ({ url }: { url: string }) => {
 			await api.saveSong(song).catch(() => undefined);
 			const { youtubeId } = await api.setYoutube(song.id, url);
 			const sameVideo = youtubeId === data.youtubeId;
-			navigate(sameVideo && data.start !== null ? momentPath(song.id, data.start) : `/songs/${song.id}`);
+			navigate(sameVideo && data.start !== null ? momentPath(song.id, data.start, undefined, youtubeId) : `/songs/${song.id}?v=${youtubeId}`);
 		} catch {
 			setBusy(false);
 		}
