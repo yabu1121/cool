@@ -58,6 +58,29 @@ export const volume = {
 		),
 };
 
+// 区間を流し終えたら次の切り抜きへ進むか（切ると、同じ区間をくり返す）。決めていなければ進む
+const autoNextListeners = new Set<() => void>();
+let autoNextSnapshot = localStorage.getItem("cool:autoNext") !== "off";
+
+export const autoNext = {
+	get: () => autoNextSnapshot,
+	set: (on: boolean) => {
+		autoNextSnapshot = on;
+		localStorage.setItem("cool:autoNext", on ? "on" : "off");
+		for (const l of autoNextListeners) l();
+	},
+	use: () =>
+		useSyncExternalStore(
+			(l) => {
+				autoNextListeners.add(l);
+				return () => {
+					autoNextListeners.delete(l);
+				};
+			},
+			() => autoNextSnapshot,
+		),
+};
+
 export const canSetVolume = () =>
 	typeof navigator !== "undefined" && !/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 

@@ -32,6 +32,7 @@ declare global {
 	}
 }
 
+const ENDED = 0;
 const PLAYING = 1;
 const BUFFERING = 3;
 const AUTOPLAY_GRACE_MS = 1200;
@@ -75,10 +76,12 @@ type Props = {
 	onTick: (seconds: number, playing: boolean) => void;
 	onMuted: (muted: boolean) => void;
 	onUnplayable: () => void;
+	/** 区間の終わり（か動画の終わり）まで流れたとき。渡すと、くり返しの前に呼ぶ */
+	onLoopEnd?: () => void;
 	volume?: number;
 };
 
-const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop, onTick, onMuted, onUnplayable, volume }, ref) => {
+const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop, onTick, onMuted, onUnplayable, onLoopEnd, volume }, ref) => {
 	const holder = useRef<HTMLDivElement>(null);
 	const player = useRef<YTPlayer | null>(null);
 	const ready = useRef(false);
@@ -87,6 +90,7 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 	const tickRef = useRef(onTick);
 	const mutedRef = useRef(onMuted);
 	const errorRef = useRef(onUnplayable);
+	const loopEndRef = useRef(onLoopEnd);
 	const volumeRef = useRef(volume);
 
 	useEffect(() => {
@@ -94,6 +98,7 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 		tickRef.current = onTick;
 		mutedRef.current = onMuted;
 		errorRef.current = onUnplayable;
+		loopEndRef.current = onLoopEnd;
 	});
 
 	useEffect(() => {
@@ -133,10 +138,14 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 						}, AUTOPLAY_GRACE_MS);
 						ticker = setInterval(() => {
 							const t = p.getCurrentTime();
-							const range = loopRef.current;
-							if (range && t >= range.end) p.seekTo(range.start, true);
-							// シークの直後の読み込み中（BUFFERING）も流れている扱いにする（ボタンが一瞬 ▶ に戻らないように）
 							const state = p.getPlayerState();
+							const range = loopRef.current;
+							if (range && (t >= range.end || state === ENDED)) {
+								p.seekTo(range.start, true);
+								if (state === ENDED) p.playVideo();
+								loopEndRef.current?.();
+							}
+							// シークの直後の読み込み中（BUFFERING）も流れている扱いにする（ボタンが一瞬 ▶ に戻らないように）
 							tickRef.current(t, state === PLAYING || state === BUFFERING);
 						}, TICK_MS);
 					},

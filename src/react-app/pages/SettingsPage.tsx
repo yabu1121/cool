@@ -4,11 +4,12 @@ import { api } from "../api";
 import Account from "../ui/Account";
 import Consent from "../ui/Consent";
 import { useAgreed } from "../ui/agreements";
-import { blockedAuthors } from "../ui/store";
+import { autoNext, blockedAuthors } from "../ui/store";
 
 const SettingsPage = () => {
 	const agreedPrivacy = useAgreed("privacy");
 	const blocked = blockedAuthors.use();
+	const advance = autoNext.use();
 	const [body, setBody] = useState("");
 	const [replyTo, setReplyTo] = useState("");
 	const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
@@ -41,6 +42,16 @@ const SettingsPage = () => {
 			<section id="account" className="card stack boom" style={{ scrollMarginTop: 20 }}>
 				<h2 className="section-title">アカウント</h2>
 				<Account />
+			</section>
+
+			<section className="card row boom" style={{ justifyContent: "space-between" }}>
+				<div>
+					<h2 className="section-title">フィードの自動送り</h2>
+					<p className="muted" style={{ margin: "2px 0 0" }}>
+						{advance ? "流し終えたら次の切り抜きへ進みます" : "同じ切り抜きをくり返します"}
+					</p>
+				</div>
+				<button type="button" className="switch" role="switch" aria-checked={advance} aria-label="フィードの自動送り" onClick={() => autoNext.set(!advance)} />
 			</section>
 
 			<section className="card row boom" style={{ justifyContent: "space-between" }}>
