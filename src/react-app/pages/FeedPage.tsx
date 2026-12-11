@@ -54,7 +54,6 @@ const SlideVideo = ({ m, active }: { m: FeedMoment; active: boolean }) => {
 				onUnplayable={() => undefined}
 				volume={level}
 			/>
-			{!muted && <VolumeControl />}
 			{muted && (
 				<button
 					type="button"
@@ -125,6 +124,7 @@ const FeedPage = () => {
 					<Logo size={24} waveColor="#FFFFFF" />
 				</Link>
 				<div className="row" style={{ gap: 8 }}>
+					<VolumeControl />
 					<div className="seg light" role="tablist" aria-label="並び">
 						<button type="button" role="tab" aria-selected={tab === "new"} onClick={() => pickTab("new")}>
 							新着
