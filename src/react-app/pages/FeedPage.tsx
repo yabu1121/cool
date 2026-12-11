@@ -104,10 +104,18 @@ const FeedPage = () => {
 	}, [tab]);
 
 	const list = useMemo(() => (loaded.tab === tab && loaded.list ? visibleTo(loaded.list, blocked) : null), [loaded, tab, blocked]);
+	const looped = (list?.length ?? 0) > 1;
+	// 最後に近づいたら、同じ並びをもう一周ぶん後ろに足す（最初へ巻き戻さず、下へ流れ続ける）
+	const rounds = list && looped ? Math.floor((active + 2) / list.length) + 1 : 1;
+	const shown = useMemo(() => {
+		if (!list) return null;
+		if (!looped) return list.map((m) => ({ m, round: 0 }));
+		return Array.from({ length: rounds }, (_, round) => list.map((m) => ({ m, round }))).flat();
+	}, [list, looped, rounds]);
 
 	useEffect(() => {
 		const root = box.current;
-		if (!root || !list) return;
+		if (!root || !shown) return;
 		const io = new IntersectionObserver(
 			(entries) => {
 				for (const e of entries) {
@@ -118,13 +126,12 @@ const FeedPage = () => {
 		);
 		for (const el of slides.current) if (el) io.observe(el);
 		return () => io.disconnect();
-	}, [list]);
+	}, [shown]);
 
 	const go = useCallback((i: number) => slides.current[i]?.scrollIntoView({ behavior: "smooth", block: "start" }), []);
-	// 区間を流し終えたら次の切り抜きへ。最後なら最初へ。設定で切っているときと、1件しかないときはその区間をくり返す
+	// 区間を流し終えたら次の切り抜きへ（最後のあとは下に足した一周目が続く）。設定で切っているときと、1件しかないときはその区間をくり返す
 	const advance = autoNext.use();
-	const count = list?.length ?? 0;
-	const next = advance && count > 1 ? () => go(active + 1 < count ? active + 1 : 0) : undefined;
+	const next = advance && looped ? () => go(active + 1) : undefined;
 
 	const pickTab = (t: Tab) => {
 		setTab(t);
@@ -166,12 +173,12 @@ const FeedPage = () => {
 						</Link>
 					</div>
 				)}
-				{list?.map((m, i) => {
+				{shown?.map(({ m, round }, i) => {
 					const k = kindOf(m.kind);
 					const len = songLength(m.song);
 					return (
 						<article
-							key={`${tab}-${m.id}`}
+							key={`${tab}-${round}-${m.id}`}
 							className="slide"
 							data-index={i}
 							ref={(el) => {
@@ -230,13 +237,12 @@ const FeedPage = () => {
 											<Chevron up />
 										</button>
 									)}
-									<span className="num small sub">
-										{i + 1} / {list.length}
-									</span>
-									<button type="button" className="btn dark next" onClick={() => go(i + 1 < list.length ? i + 1 : 0)}>
-										{i + 1 < list.length ? "次の切り抜き" : "最初に戻る"}
-										<Chevron />
-									</button>
+									{looped && (
+										<button type="button" className="btn dark next" onClick={() => go(i + 1)}>
+											次の切り抜き
+											<Chevron />
+										</button>
+									)}
 								</nav>
 							</section>
 						</article>
