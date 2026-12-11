@@ -1305,6 +1305,23 @@ select {
 	}
 }
 
+.posted-actions {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+}
+
+.posted-actions .btn {
+	gap: 8px;
+	min-height: 52px;
+	padding: 0 10px;
+}
+
+.btn.pale {
+	background: var(--pale);
+	color: var(--ink);
+}
+
 .posted-head {
 	display: flex;
 	align-items: center;

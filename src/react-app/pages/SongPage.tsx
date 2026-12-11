@@ -18,7 +18,8 @@ import {
 } from "../api";
 import YouTubePlayer, { type PlayerHandle, type Range } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
-import { Back, Check, Pause, Play } from "../ui/Icons";
+import { Back, Check, NavIcon, Pause, Play, Share } from "../ui/Icons";
+import { NAV_ICONS } from "../ui/navIcons";
 import MomentMenu from "../ui/MomentMenu";
 import ReactionBar from "../ui/ReactionBar";
 import VideoPicker from "../ui/VideoPicker";
@@ -73,6 +74,7 @@ const SongPage = () => {
 	);
 	const [posting, setPosting] = useState(false);
 	const [formError, setFormError] = useState<string | null>(null);
+	const [copied, setCopied] = useState(false);
 	const [posted, setPosted] = useState<Posted | null>(null);
 	const [note, setNote] = useState("");
 	const [typed, setTyped] = useState("");
@@ -212,6 +214,7 @@ const SongPage = () => {
 			tokens.set(moment.id, editToken);
 			update({ ...detail, moments: [moment, ...detail.moments] });
 			setPosted({ moment, token: editToken });
+			setCopied(false);
 			setDraft(null);
 			setNote("");
 		} catch (err) {
@@ -242,7 +245,7 @@ const SongPage = () => {
 			return;
 		}
 		await navigator.clipboard.writeText(`${text}\n${url}`);
-		setFormError("リンクをコピーしました");
+		setCopied(true);
 	};
 
 	const markTyped = (e: FormEvent) => {
@@ -281,7 +284,7 @@ const SongPage = () => {
 				? "終わったら「ここまで」を押す"
 				: step === 3
 					? "バーの端をなぞるか ± で合わせて、種類を選ぶ"
-					: "送るか、もう1つ切り抜く";
+					: "共有するか、フィードで見る";
 
 	const seek = (sec: number) => {
 		setNow(sec);
@@ -546,9 +549,21 @@ const SongPage = () => {
 											</button>
 										</div>
 									)}
-									<button type="button" className="btn dark block pulse" onClick={() => share(posted.moment)}>
-										この切り抜きを送る
-									</button>
+									<div className="posted-actions">
+										<button type="button" className="btn dark" onClick={() => share(posted.moment)}>
+											<Share />
+											共有する
+										</button>
+										<Link to="/" className="btn pale">
+											<NavIcon d={NAV_ICONS.feed} size={18} />
+											フィードで見る
+										</Link>
+									</div>
+									{copied && (
+										<p className="sub small" role="status" style={{ margin: 0, textAlign: "center" }}>
+											リンクをコピーしました
+										</p>
+									)}
 									<button type="button" className="text-btn" style={{ alignSelf: "center" }} onClick={undoPost}>
 										取り消して直す
 									</button>
