@@ -10,11 +10,12 @@ const FAKE_YT = `
       setInterval(() => { if (this.state === 1) this.t += 0.25; }, 250);
       setTimeout(() => opts.events && opts.events.onReady && opts.events.onReady(), 50);
     }
-    playVideo() { this.state = 1; } pauseVideo() { this.state = 2; }
+    playVideo() { if (window.__forceMuted && !this.muted) return; this.state = 1; } pauseVideo() { this.state = 2; }
     seekTo(s) { this.t = s; } loadVideoById(o) { this.t = o.startSeconds || 0; this.state = 1; }
     mute() { this.muted = true; } unMute() { this.muted = false; } isMuted() { return this.muted; }
     getCurrentTime() { return this.t; } getPlayerState() { return this.state; } destroy() { this.box.remove(); }
     setOption() {} unloadModule() {}
+    setVolume(v) { window.__ytVolume = v; }
   }
   window.YT = { Player, PlayerState: { PLAYING: 1, PAUSED: 2, BUFFERING: 3 } };
   window.onYouTubeIframeAPIReady && window.onYouTubeIframeAPIReady();

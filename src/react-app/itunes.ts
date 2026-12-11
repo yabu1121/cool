@@ -33,6 +33,6 @@ const get = async (path: string, params: Record<string, string>, signal?: AbortS
 	return (data.results ?? []).map(toSong).filter((s): s is Song => s !== null);
 };
 
-export const searchItunes = (term: string, signal?: AbortSignal) => get("search", { term, media: "music", entity: "song", limit: "20" }, signal);
+export const searchItunes = (term: string, signal?: AbortSignal) => get("search", { term, entity: "song", limit: "20" }, signal);
 
 export const lookupItunes = async (id: string) => (await get("lookup", { id }))[0] ?? null;
