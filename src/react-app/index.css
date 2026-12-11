@@ -8,6 +8,9 @@
 	--sky-deep: #1b6e9e;
 	--yellow: #ffd84d;
 	--gray: #f1f4f6;
+	/* 選べないところ（「ここから」より前・60秒より先）。なぞる前からわかる濃さにする */
+	--blocked: #9aa5af;
+	--blocked-strong: #78838e;
 	--paper: #f7f8f9;
 	--white: #ffffff;
 	--radius: 30px;
@@ -548,6 +551,11 @@ select {
 .dial .head {
 	transform-origin: 50px 50px;
 	animation: sweep var(--dur) linear infinite;
+}
+
+/* 再生位置を受け取るときは、アニメーションではなく実際の位置に合わせる */
+.dial .head.live {
+	animation: none;
 }
 
 @keyframes spin-up {
@@ -1254,15 +1262,139 @@ select {
 }
 
 .nudges {
+	display: flex;
 	flex-wrap: wrap;
+	align-items: center;
 	justify-content: center;
+	gap: 8px 14px;
+}
+
+.nudge {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px;
+	border-radius: 999px;
+	background: var(--pale);
+}
+
+.nudge-label {
+	padding-left: 10px;
+	font-size: 13px;
+	font-weight: 700;
+	color: var(--sub);
+}
+
+.nudge .icon-btn {
+	width: 40px;
+	height: 40px;
+	background: var(--white);
+	font-size: 20px;
+	font-weight: 700;
+}
+
+.nudge-time {
+	min-width: 3.2em;
+	text-align: center;
+	font-weight: 700;
 }
 
 .kinds {
 	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.kind-row {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.kind-row-label {
+	font-size: 13px;
+	font-weight: 700;
+	color: var(--sub);
+}
+
+.kind-grid {
+	display: grid;
 	gap: 8px;
+}
+
+.kind-grid.cols-3 {
+	grid-template-columns: repeat(3, 1fr);
+}
+
+.kind-grid.cols-4 {
+	grid-template-columns: repeat(4, 1fr);
+}
+
+.kind-btn {
+	min-width: 0;
+	min-height: 48px;
+	padding: 8px 4px;
+	border-radius: 16px;
+	background: var(--pale);
+	font-size: 15px;
+	letter-spacing: 0.02em;
+	white-space: nowrap;
+}
+
+/* スマホ幅では4つの行が窮屈なので2×2にする */
+@media (max-width: 480px) {
+	.kind-grid.cols-4 {
+		grid-template-columns: repeat(2, 1fr);
+	}
+}
+
+.posted-actions {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 8px;
+}
+
+.posted-actions .btn {
+	gap: 8px;
+	min-height: 52px;
+	padding: 0 10px;
+}
+
+.btn.pale {
+	background: var(--pale);
+	color: var(--ink);
+}
+
+.posted-head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding-bottom: 14px;
+	border-bottom: 1px solid var(--pale);
+}
+
+.posted-check {
+	flex: none;
+	width: 36px;
+	height: 36px;
+	border-radius: 50%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: var(--sky);
+	color: var(--white);
+}
+
+.posted-title {
+	margin: 0;
+	font-size: 20px;
+	font-weight: 700;
+}
+
+.posted-sub {
+	margin: 2px 0 0;
+	font-size: 14px;
+	color: var(--sub);
 }
 
 .desk-only {
@@ -1736,9 +1868,85 @@ select {
 	pointer-events: none;
 }
 
+.scrub-block {
+	position: absolute;
+	top: 16px;
+	height: 12px;
+	border-radius: 6px;
+	background: var(--blocked);
+	cursor: not-allowed;
+	transition: background 0.15s;
+}
+
+/* なぞっている指が塞いだところに入ったら、少し濃くして「ここから先へは行けない」ことを見せる */
+.scrub-block.pushing {
+	background: var(--blocked-strong);
+}
+
+/* レコードの外周でも、選べないところを同じ色で塞ぐ */
+.dial .dial-block {
+	stroke: var(--blocked);
+}
+
+/* 吹き出しは境目に止めたまま、文を右へ伸ばす。上の時刻に重ならないようバーの下に出す */
+.scrub-bubble.pushing {
+	top: 40px;
+	transform: translateX(-12px);
+	background: var(--sub);
+}
+
+/* 後ろ側では、境目から左へ伸ばす */
+.scrub-bubble.pushing.after {
+	transform: translateX(calc(-100% + 12px));
+}
+
+.nudge .icon-btn:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+
+.scrub-tick {
+	position: absolute;
+	top: 30px;
+	width: 1px;
+	height: 5px;
+	background: var(--sub);
+	opacity: 0.5;
+	pointer-events: none;
+}
+
+.scrub-tick.major {
+	height: 8px;
+	opacity: 0.8;
+}
+
+.scrub-bubble {
+	position: absolute;
+	top: -26px;
+	transform: translateX(-50%);
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: var(--ink);
+	color: var(--white);
+	font-size: 12px;
+	font-weight: 700;
+	pointer-events: none;
+	white-space: nowrap;
+}
+
+.scrub.zoomed .scrub-handle::after {
+	background: var(--sky-deep);
+}
+
+.time-len {
+	display: block;
+	font-size: 13px;
+}
+
 .scrub-labels {
 	display: flex;
 	justify-content: space-between;
+	gap: 8px;
 }
 
 .time-under {

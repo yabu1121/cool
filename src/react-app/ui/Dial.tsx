@@ -1,4 +1,4 @@
-import { useId, useRef, type CSSProperties, type PointerEvent as RPE } from "react";
+import { useId, useRef, useState, type CSSProperties, type PointerEvent as RPE } from "react";
 
 type Props = {
 	size: number;
@@ -14,11 +14,15 @@ type Props = {
 	onSeek?: (seconds: number) => void;
 	onRange?: (range: { start: number; end: number }) => void;
 	editable?: boolean;
+	/** なぞって選べる範囲。外は濃いグレーで塞ぎ、なぞっても境目で止める（反対側へ抜けない） */
+	seekable?: { min: number; max: number } | null;
 };
 
 const R = 44;
 
 const MAX = 60;
+// これより大きく位置が変わったら（シーク・くり返しの頭に戻る）、なめらかにせずその場へ移す
+const JUMP = 1.5;
 
 const Dial = ({
 	size,
@@ -34,6 +38,7 @@ const Dial = ({
 	onSeek,
 	onRange,
 	editable = false,
+	seekable = null,
 }: Props) => {
 	const id = useId().replace(/:/g, "");
 	const svg = useRef<SVGSVGElement>(null);
@@ -64,9 +69,23 @@ const Dial = ({
 		const d = Math.abs(t - target) / total;
 		return Math.min(d, 1 - d) < 0.035;
 	};
+	// 選べる範囲の外に出たら、直前の位置に近い方の境目で止める（ぐるっと回して反対側へ抜けないように）
+	const lastSeek = useRef<number | null>(null);
+	const keepIn = (t: number) => {
+		if (!seekable || (t >= seekable.min && t <= seekable.max)) return t;
+		const prev = lastSeek.current ?? t;
+		const around = (a: number, b: number) => {
+			const d = Math.abs(a - b) % total;
+			return Math.min(d, total - d);
+		};
+		return around(prev, seekable.min) <= around(prev, seekable.max) ? seekable.min : seekable.max;
+	};
 	const apply = (part: "start" | "end" | "seek", t: number) => {
-		if (part === "seek") onSeek?.(Math.min(total, Math.max(0, t)));
-		else if (part === "start") {
+		if (part === "seek") {
+			const to = keepIn(Math.min(total, Math.max(0, t)));
+			lastSeek.current = to;
+			onSeek?.(to);
+		} else if (part === "start") {
 			const s = Math.min(Math.max(0, t), end - 1);
 			onRange?.({ start: Math.max(s, end - MAX), end });
 		} else {
@@ -83,6 +102,7 @@ const Dial = ({
 			else if (near(t, start)) part = "start";
 		}
 		if (!part && dist > 28 && dist < 52) part = "seek";
+		if (part === "seek") lastSeek.current = seekable ? Math.min(seekable.max, Math.max(seekable.min, now)) : null;
 		if (!part) return;
 		e.currentTarget.setPointerCapture(e.pointerId);
 		drag.current = part;
@@ -93,9 +113,18 @@ const Dial = ({
 		apply(drag.current, locate(e).t);
 	};
 	const up = () => {
+		lastSeek.current = null;
 		if (drag.current === "start") onSeek?.(start);
 		drag.current = null;
 	};
+
+	// 再生位置（now）が来るたびに、前の位置からなめらかに動かす。大きく変わったときだけ飛ばす
+	const [prevNow, setPrevNow] = useState(now);
+	const [jumped, setJumped] = useState(false);
+	if (now !== prevNow) {
+		setPrevNow(now);
+		setJumped(prevNow < 0 || now < prevNow || now - prevNow > JUMP);
+	}
 
 	const deg = (t: number) => `${((t / total) * 360).toFixed(2)}deg`;
 	const othersD = others
@@ -103,12 +132,15 @@ const Dial = ({
 		.filter(Boolean)
 		.join(" ");
 	const clipD = arc(start, end);
-	const hasHead = (clipD && playing) || now >= 0;
-	const headStyle = {
-		"--a": clipD && playing ? deg(start) : deg(Math.max(0, now)),
-		"--b": clipD && playing ? deg(end) : `calc(${deg(Math.max(0, now))} + ${playing ? 360 : 0}deg)`,
-		"--dur": clipD && playing ? `${Math.min(30, Math.max(3, end - start))}s` : `${total}s`,
-	} as CSSProperties;
+	const live = now >= 0;
+	const hasHead = (clipD && playing) || live;
+	const headStyle = live
+		? ({ transform: `rotate(${deg(now)})`, transition: jumped || !playing ? "none" : "transform 0.25s linear" } as CSSProperties)
+		: ({
+				"--a": clipD && playing ? deg(start) : deg(Math.max(0, now)),
+				"--b": clipD && playing ? deg(end) : `calc(${deg(Math.max(0, now))} + ${playing ? 360 : 0}deg)`,
+				"--dur": clipD && playing ? `${Math.min(30, Math.max(3, end - start))}s` : `${total}s`,
+			} as CSSProperties);
 	const isImage = !!art && /^(https?:)?\/\//.test(art);
 	const hasCenter = center !== "";
 
@@ -132,6 +164,10 @@ const Dial = ({
 				</clipPath>
 			</defs>
 			<circle cx="50" cy="50" r={R} fill="none" stroke="#E0EFF8" strokeWidth="7" />
+			{seekable &&
+				[arc(0, seekable.min), arc(seekable.max, total)]
+					.filter(Boolean)
+					.map((d) => <path key={d} className="dial-block" d={d} fill="none" strokeWidth="7" strokeLinecap="butt" />)}
 			{othersD && <path className="arc" d={othersD} pathLength={100} fill="none" stroke="#8CC4E6" strokeWidth="7" strokeLinecap="round" />}
 			{clipD && (
 				<>
@@ -172,7 +208,7 @@ const Dial = ({
 				</>
 			)}
 			{hasHead && (
-				<g className="head" style={headStyle}>
+				<g className={`head ${live ? "live" : ""}`} style={headStyle}>
 					<circle cx="50" cy="6" r="3.6" fill="#FFFFFF" stroke="#2A323D" strokeWidth="2" />
 				</g>
 			)}

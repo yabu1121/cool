@@ -20,13 +20,18 @@ test("曲を探して、時間で区間を決めて投稿し、反応して、�
 	const time = page.getByRole("textbox", { name: "時間" });
 	await time.fill("1:00");
 	await page.getByRole("button", { name: "決める" }).click();
-	await page.getByRole("button", { name: "終 +1秒" }).click();
+	await page.getByRole("button", { name: "終わり +1秒" }).click();
 	await expect(page.getByText("種類を選ぶと投稿されます")).toBeVisible();
 	const intro = page.getByRole("button", { name: "イントロ", exact: true });
 	await expect(intro).toBeDisabled();
 	await page.getByRole("checkbox", { name: /利用規約/ }).check();
 	await page.getByRole("button", { name: "イントロ", exact: true }).click();
-	await expect(page.getByRole("button", { name: "この切り抜きを送る" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "共有する" })).toBeVisible();
+	await expect(page.getByRole("status").filter({ hasText: "投稿しました" })).toBeVisible();
+	// 投稿したらそのままフィードへ。いま投稿した切り抜きが先頭に来る
+	await page.getByRole("link", { name: "フィードで見る" }).click();
+	await expect(page).toHaveURL(/\/$/);
+	await expect(page.locator('.slide[data-index="0"]')).toHaveAttribute("aria-label", /マリーゴールド 1:00から/);
 
 	const tokens = await page.evaluate(() => JSON.parse(localStorage.getItem("cool:tokens") ?? "{}") as Record<string, string>);
 	const ids = Object.keys(tokens);

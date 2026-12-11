@@ -145,7 +145,8 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 								if (state === ENDED) p.playVideo();
 								loopEndRef.current?.();
 							}
-							tickRef.current(t, state === PLAYING);
+							// シークの直後の読み込み中（BUFFERING）も流れている扱いにする（ボタンが一瞬 ▶ に戻らないように）
+							tickRef.current(t, state === PLAYING || state === BUFFERING);
 						}, TICK_MS);
 					},
 				},
