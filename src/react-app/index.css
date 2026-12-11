@@ -1964,6 +1964,12 @@ select {
 	font-weight: 700;
 }
 
+.volume-btn .num {
+	display: inline-block;
+	width: 3ch;
+	text-align: right;
+}
+
 .volume-btn[aria-expanded="true"] {
 	background: var(--white);
 }
