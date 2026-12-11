@@ -252,6 +252,32 @@ const loadSong = async (env: Env, id: string) => {
 	}
 };
 
+const VERSION_SUFFIX = /\s*[(（[［【][^)）\]］】]*[)）\]］】]\s*$/;
+
+const titleKey = (title: string) => (title.replace(VERSION_SUFFIX, "").trim() || title).normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+
+const versionsOf = async (env: Env, song: typeof songs.$inferSelect) => {
+	const rows = await db(env).select({ id: songs.id, title: songs.title, createdAt: songs.createdAt }).from(songs).where(eq(songs.artistId, song.artistId));
+	const key = titleKey(song.title);
+	const same = rows.filter((r) => r.id === song.id || titleKey(r.title) === key);
+	if (same.length < 2) return { ids: [song.id], mainId: song.id };
+	const used = await db(env)
+		.selectDistinct({ id: moments.songId })
+		.from(moments)
+		.where(
+			and(
+				inArray(
+					moments.songId,
+					same.map((r) => r.id),
+				),
+				visible,
+			),
+		);
+	const usedIds = new Set(used.map((u) => u.id));
+	const main = same.filter((r) => usedIds.has(r.id)).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))[0];
+	return { ids: same.map((r) => r.id), mainId: main?.id ?? song.id };
+};
+
 const VIDEO_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
 
 const videoFields = {
@@ -420,11 +446,13 @@ app.get("/api/songs/:id", async (c) => {
 	}
 	const loaded = await loadSong(c.env, id);
 	if ("error" in loaded) return c.json({ error: loaded.error }, loaded.status);
+	const versions = await versionsOf(c.env, loaded.song);
+	if (versions.mainId !== loaded.song.id) return c.json({ redirect: versions.mainId });
 	const { song, videos } = await ensureVideos(c.env, loaded.song);
 	const list = await db(c.env)
 		.select(publicMoment)
 		.from(moments)
-		.where(and(eq(moments.songId, song.id), visible))
+		.where(and(inArray(moments.songId, versions.ids), visible))
 		.orderBy(desc(moments.createdAt), desc(moments.id))
 		.limit(SONG_MOMENTS_MAX);
 	const u = await currentUser(c.env, c.req.raw.headers);
@@ -433,7 +461,7 @@ app.get("/api/songs/:id", async (c) => {
 				await db(c.env)
 					.select({ id: moments.id })
 					.from(moments)
-					.where(and(eq(moments.songId, song.id), eq(moments.userId, u.id)))
+					.where(and(inArray(moments.songId, versions.ids), eq(moments.userId, u.id)))
 			).map((r) => r.id)
 		: [];
 	return c.json({ song, videos, moments: await withReactions(c.env, list), ownIds });

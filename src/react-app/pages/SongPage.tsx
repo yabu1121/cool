@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Link, useLocation, useParams, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import {
 	api,
 	clipUrl,
@@ -74,18 +74,25 @@ const SongPage = () => {
 	const blocked = blockedAuthors.use();
 	const tapRef = useRef<() => void>(() => undefined);
 
-	const known = (useLocation().state as { song?: Song } | null)?.song;
+	const location = useLocation();
+	const navigate = useNavigate();
+	const known = (location.state as { song?: Song } | null)?.song;
+	const search = location.search;
 
 	useEffect(() => {
 		let on = true;
 		api
 			.song(id, known)
-			.then((detail) => on && setLoaded({ id, detail, error: null }))
+			.then((detail) => {
+				if (!on) return;
+				if ("redirect" in detail) navigate(`/songs/${detail.redirect}${search}`, { replace: true });
+				else setLoaded({ id, detail, error: null });
+			})
 			.catch((e: Error) => on && setLoaded({ id, detail: null, error: e.message }));
 		return () => {
 			on = false;
 		};
-	}, [id, known]);
+	}, [id, known, navigate, search]);
 
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
