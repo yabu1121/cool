@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Search } from "./ui/Icons";
 import { api, clock, isYoutubeLink, momentPath, type Resolved, type Song } from "./api";
@@ -75,8 +75,16 @@ const oneEach = (songs: Song[]) => {
 	return [...groups.values()].map((list) => list.find((s) => !VERSION.test(s.title)) ?? list[0]);
 };
 
+// Apple は同じ回線から検索が続くと数分断るので、打ち終わってから送る。
+// 変換中（「でk」「よあ」など）はまだ打っている途中なので長めに待つ。確定しないまま待つ人もいるので、止めはしない。
+// 待っている間は「探しています…」を出し、反応がないように見せない。
+const TYPING_PAUSE_MS = 500;
+const COMPOSING_PAUSE_MS = 700;
+
 const SongSearch = ({ placeholder = "曲名・アーティスト名、または YouTube のリンクを貼る" }: { placeholder?: string }) => {
 	const [q, setQ] = useState("");
+	// 待つ長さを決めるだけに使う。確定しても語が同じなら、送った問い合わせはそのまま生かす
+	const composing = useRef(false);
 	const [found, setFound] = useState<{ term: string; songs: Song[]; error: string | null }>({
 		term: "",
 		songs: [],
@@ -88,14 +96,17 @@ const SongSearch = ({ placeholder = "曲名・アーティスト名、または 
 	useEffect(() => {
 		if (term.length === 0 || isLink) return;
 		const ctrl = new AbortController();
-		const timer = setTimeout(() => {
-			api
-				.search(term, ctrl.signal)
-				.then((r) => setFound({ term, songs: r.songs, error: null }))
-				.catch((e: Error) => {
-					if (e.name !== "AbortError") setFound({ term, songs: [], error: e.message });
-				});
-		}, 300);
+		const timer = setTimeout(
+			() => {
+				api
+					.search(term, ctrl.signal)
+					.then((r) => setFound({ term, songs: r.songs, error: null }))
+					.catch((e: Error) => {
+						if (e.name !== "AbortError") setFound({ term, songs: [], error: e.message });
+					});
+			},
+			composing.current ? COMPOSING_PAUSE_MS : TYPING_PAUSE_MS,
+		);
 		return () => {
 			clearTimeout(timer);
 			ctrl.abort();
@@ -103,14 +114,33 @@ const SongSearch = ({ placeholder = "曲名・アーティスト名、または 
 	}, [term, isLink]);
 
 	const current = term.length > 0 && !isLink && found.term === term ? found : null;
+	const searching = term.length > 0 && !isLink && !current;
 
 	return (
 		<section>
 			<label className="search">
 				<Search />
-				<input type="search" aria-label={placeholder} placeholder={placeholder} value={q} onChange={(e) => setQ(e.target.value)} />
+				<input
+					type="search"
+					aria-label={placeholder}
+					placeholder={placeholder}
+					value={q}
+					onChange={(e) => setQ(e.target.value)}
+					onCompositionStart={() => {
+						composing.current = true;
+					}}
+					onCompositionEnd={(e) => {
+						composing.current = false;
+						setQ(e.currentTarget.value);
+					}}
+				/>
 			</label>
 			{isLink && <LinkResolver url={term} />}
+			{searching && (
+				<p className="muted" role="status">
+					探しています…
+				</p>
+			)}
 			{current?.error && <p className="error">{current.error}</p>}
 			{current && current.songs.length > 0 && (
 				<ul className="results">
