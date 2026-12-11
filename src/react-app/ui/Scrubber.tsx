@@ -64,7 +64,7 @@ const Scrubber = ({ duration, now, marks, range, editable, floor = null, ceil = 
 
 	// なぞっている間も、塞いだところ（floor より前・ceil より後）には入らない
 	const lo = floor !== null ? Math.floor(floor) + 1 : 0;
-	const hi = ceil !== null ? Math.min(duration, Math.floor(ceil)) : duration;
+	const hi = ceil !== null ? Math.min(duration, Math.floor(ceil) - 1) : duration;
 	const scrubSec = (clientX: number) => Math.min(hi, Math.max(lo, secAt(clientX)));
 
 	const begin = (part: Part) => (e: RPE<HTMLElement>) => {
@@ -202,7 +202,7 @@ const Scrubber = ({ duration, now, marks, range, editable, floor = null, ceil = 
 						{pushing === "before"
 							? `${clock(scrubbing - 1)} より前は選べません`
 							: pushing === "after"
-								? `${clock(scrubbing)} より後は選べません（最長60秒）`
+								? `${clock(hi + 1)} より後は選べません（最長60秒）`
 								: clock(scrubbing)}
 					</span>
 				)}

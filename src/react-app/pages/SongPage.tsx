@@ -291,7 +291,8 @@ const SongPage = () => {
 	const markFloor = holdFrom !== null ? Math.max(0, holdFrom - REACTION_LEAD) : null;
 	const markCeil = markFloor !== null ? Math.min(duration, markFloor + RANGE_MAX) : null;
 	const seek = (sec: number) => {
-		const to = markFloor !== null && markCeil !== null ? Math.min(markCeil, Math.max(sec, markFloor + 1)) : sec;
+		// 上は境目の1秒手前まで（境目ちょうどだと、60秒で自動的に区間が決まってしまう）
+		const to = markFloor !== null && markCeil !== null ? Math.min(markCeil - 1, Math.max(sec, markFloor + 1)) : sec;
 		setNow(to);
 		player.current?.playFrom(to);
 	};
@@ -423,6 +424,7 @@ const SongPage = () => {
 										setLoop(r);
 									}}
 									editable={!!draft}
+									seekable={markFloor !== null && markCeil !== null ? { min: markFloor + 1, max: markCeil - 1 } : null}
 								/>
 							</div>
 							<p className="hint" aria-live="polite">

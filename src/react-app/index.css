@@ -8,6 +8,9 @@
 	--sky-deep: #1b6e9e;
 	--yellow: #ffd84d;
 	--gray: #f1f4f6;
+	/* 選べないところ（「ここから」より前・60秒より先）。なぞる前からわかる濃さにする */
+	--blocked: #9aa5af;
+	--blocked-strong: #78838e;
 	--paper: #f7f8f9;
 	--white: #ffffff;
 	--radius: 30px;
@@ -1835,14 +1838,19 @@ select {
 	top: 16px;
 	height: 12px;
 	border-radius: 6px;
-	background: #dde3e8;
+	background: var(--blocked);
 	cursor: not-allowed;
 	transition: background 0.15s;
 }
 
 /* なぞっている指が塞いだところに入ったら、少し濃くして「ここから先へは行けない」ことを見せる */
 .scrub-block.pushing {
-	background: #c3ccd4;
+	background: var(--blocked-strong);
+}
+
+/* レコードの外周でも、選べないところを同じ色で塞ぐ */
+.dial .dial-block {
+	stroke: var(--blocked);
 }
 
 /* 吹き出しは境目に止めたまま、文を右へ伸ばす。上の時刻に重ならないようバーの下に出す */
