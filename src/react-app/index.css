@@ -1219,8 +1219,41 @@ select {
 }
 
 .nudges {
+	display: flex;
 	flex-wrap: wrap;
+	align-items: center;
 	justify-content: center;
+	gap: 8px 14px;
+}
+
+.nudge {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px;
+	border-radius: 999px;
+	background: var(--pale);
+}
+
+.nudge-label {
+	padding-left: 10px;
+	font-size: 13px;
+	font-weight: 700;
+	color: var(--sub);
+}
+
+.nudge .icon-btn {
+	width: 40px;
+	height: 40px;
+	background: var(--white);
+	font-size: 20px;
+	font-weight: 700;
+}
+
+.nudge-time {
+	min-width: 3.2em;
+	text-align: center;
+	font-weight: 700;
 }
 
 .kinds {
@@ -1701,9 +1734,48 @@ select {
 	pointer-events: none;
 }
 
+.scrub-tick {
+	position: absolute;
+	top: 30px;
+	width: 1px;
+	height: 5px;
+	background: var(--sub);
+	opacity: 0.5;
+	pointer-events: none;
+}
+
+.scrub-tick.major {
+	height: 8px;
+	opacity: 0.8;
+}
+
+.scrub-bubble {
+	position: absolute;
+	top: -26px;
+	transform: translateX(-50%);
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: var(--ink);
+	color: var(--white);
+	font-size: 12px;
+	font-weight: 700;
+	pointer-events: none;
+	white-space: nowrap;
+}
+
+.scrub.zoomed .scrub-handle::after {
+	background: var(--sky-deep);
+}
+
+.time-len {
+	display: block;
+	font-size: 13px;
+}
+
 .scrub-labels {
 	display: flex;
 	justify-content: space-between;
+	gap: 8px;
 }
 
 .time-under {

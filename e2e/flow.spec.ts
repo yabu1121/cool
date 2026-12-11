@@ -20,7 +20,7 @@ test("曲を探して、時間で区間を決めて投稿し、反応して、�
 	const time = page.getByRole("textbox", { name: "時間" });
 	await time.fill("1:00");
 	await page.getByRole("button", { name: "決める" }).click();
-	await page.getByRole("button", { name: "終 +1秒" }).click();
+	await page.getByRole("button", { name: "終わり +1秒" }).click();
 	await expect(page.getByText("種類を選ぶと投稿されます")).toBeVisible();
 	const intro = page.getByRole("button", { name: "イントロ", exact: true });
 	await expect(intro).toBeDisabled();

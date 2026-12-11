@@ -34,6 +34,8 @@ const REACTION_LEAD = 1;
 const TAP_LENGTH = 10;
 const MIN_TAP_GAP = 2;
 const RANGE_MAX = 60;
+// 終わりを直したら、終わりの何秒前から流して確かめるか
+const END_PREVIEW = 3;
 
 const clampRange = (start: number, end: number, duration: number): Range => {
 	const s = Math.max(0, Math.min(Math.floor(start), duration - 1));
@@ -182,7 +184,18 @@ const SongPage = () => {
 				: clampRange(draft.start, Math.max(draft.end + delta, draft.start + 1), duration);
 		setDraft(next);
 		setLoop(next);
-		if (edge === "start") player.current?.playFrom(next.start);
+		preview(edge, next);
+	};
+
+	// 直した側がすぐ聴けるように流す（始まりなら頭から、終わりなら終わりの少し前から）
+	const preview = (part: "start" | "end" | "move", range: Range) => {
+		player.current?.playFrom(part === "end" ? Math.max(range.start, range.end - END_PREVIEW) : range.start);
+	};
+
+	const cancelMark = () => {
+		setHoldFrom(null);
+		setDraft(null);
+		setLoop(null);
 	};
 
 	const post = async (kind: Kind) => {
@@ -262,7 +275,7 @@ const SongPage = () => {
 			: step === 2
 				? "終わったら「ここまで」を押す"
 				: step === 3
-					? "レコードのつまみかバーで調整して、種類を選ぶ"
+					? "バーの端をなぞるか ± で合わせて、種類を選ぶ"
 					: "送るか、もう1つ切り抜く";
 
 	const seek = (sec: number) => {
@@ -271,10 +284,23 @@ const SongPage = () => {
 	};
 
 	const removeMoment = async (m: Moment) => {
-		await api.remove(m.id, myTokens[m.id]);
+		await api.remove(m.id, myTokens[m.id] ?? (posted?.moment.id === m.id ? posted.token : undefined));
 		tokens.remove(m.id);
 		if (posted?.moment.id === m.id) setPosted(null);
 		update({ ...detail, moments: detail.moments.filter((x) => x.id !== m.id) });
+	};
+
+	// 種類を押し間違えたとき：投稿を消して、同じ区間の直しに戻る
+	const undoPost = async () => {
+		if (!posted) return;
+		const range = { start: posted.moment.seconds, end: posted.moment.endSeconds };
+		try {
+			await removeMoment(posted.moment);
+			setDraft(range);
+			setLoop(range);
+		} catch (err) {
+			setFormError((err as Error).message);
+		}
 	};
 
 	return (
@@ -395,6 +421,7 @@ const SongPage = () => {
 								</button>
 								<div className="time-under" aria-live="polite">
 									{timeLabel}
+									{clip && <span className="sub small num time-len">{clip.end - clip.start}秒</span>}
 								</div>
 							</div>
 							<Scrubber
@@ -408,6 +435,7 @@ const SongPage = () => {
 									setDraft(r);
 									setLoop(r);
 								}}
+								onCommit={preview}
 							/>
 
 							{step <= 2 && (
@@ -415,11 +443,15 @@ const SongPage = () => {
 									<button
 										type="button"
 										className={`btn block tap ${step === 2 ? "yellow" : "dark"} ${playing || holdFrom !== null ? "pulse" : ""}`}
-										disabled={!playing && holdFrom === null}
-										onClick={tapMark}
+										onClick={() => (!playing && holdFrom === null ? player.current?.toggle() : tapMark())}
 									>
-										{step === 2 ? "ここまで" : playing ? "ここから" : "再生するとタップできます"}
+										{step === 2 ? "ここまで" : playing ? "ここから" : "再生して始める"}
 									</button>
+									{holdFrom !== null && (
+										<button type="button" className="text-btn" style={{ alignSelf: "center" }} onClick={cancelMark}>
+											始まりからやり直す
+										</button>
+									)}
 									<form className="row typed" onSubmit={markTyped}>
 										<span className="muted">時間で選ぶ</span>
 										<input
@@ -440,19 +472,22 @@ const SongPage = () => {
 
 							{draft && (
 								<div className="stack">
-									<div className="row nudges">
-										<button type="button" className="btn small" onClick={() => nudge("start", -1)}>
-											始 −1秒
-										</button>
-										<button type="button" className="btn small" onClick={() => nudge("start", 1)}>
-											始 +1秒
-										</button>
-										<button type="button" className="btn small" onClick={() => nudge("end", -1)}>
-											終 −1秒
-										</button>
-										<button type="button" className="btn small" onClick={() => nudge("end", 1)}>
-											終 +1秒
-										</button>
+									<div className="nudges">
+										{(["start", "end"] as const).map((edge) => {
+											const name = edge === "start" ? "始まり" : "終わり";
+											return (
+												<div key={edge} className="nudge" role="group" aria-label={name}>
+													<span className="nudge-label">{name}</span>
+													<button type="button" className="icon-btn" aria-label={`${name} −1秒`} onClick={() => nudge(edge, -1)}>
+														−
+													</button>
+													<span className="num nudge-time">{clock(draft[edge])}</span>
+													<button type="button" className="icon-btn" aria-label={`${name} +1秒`} onClick={() => nudge(edge, 1)}>
+														+
+													</button>
+												</div>
+											);
+										})}
 									</div>
 									<p className="section-title" style={{ margin: 0, textAlign: "center" }}>
 										種類を選ぶと投稿されます
@@ -473,15 +508,7 @@ const SongPage = () => {
 										))}
 									</div>
 
-									<button
-										type="button"
-										className="text-btn"
-										style={{ alignSelf: "center" }}
-										onClick={() => {
-											setDraft(null);
-											setLoop(null);
-										}}
-									>
+									<button type="button" className="text-btn" style={{ alignSelf: "center" }} onClick={cancelMark}>
 										やめる
 									</button>
 								</div>
@@ -507,6 +534,9 @@ const SongPage = () => {
 									)}
 									<button type="button" className="btn dark block pulse" onClick={() => share(posted.moment)}>
 										この切り抜きを送る
+									</button>
+									<button type="button" className="text-btn" style={{ alignSelf: "center" }} onClick={undoPost}>
+										取り消して直す
 									</button>
 									<LoginNudge />
 									<div className="row" style={{ justifyContent: "space-between" }}>

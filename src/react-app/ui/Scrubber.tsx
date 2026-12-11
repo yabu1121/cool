@@ -1,7 +1,9 @@
-import { useRef, type PointerEvent as RPE } from "react";
+import { useRef, useState, type PointerEvent as RPE } from "react";
 import { clock } from "../api";
 
 type Range = { start: number; end: number };
+type Part = "start" | "end" | "move";
+type View = { from: number; to: number };
 
 type Props = {
 	duration: number;
@@ -11,25 +13,44 @@ type Props = {
 	editable: boolean;
 	onSeek: (seconds: number) => void;
 	onRange: (range: Range) => void;
+	/** つまみを離したとき。終わりを動かしたら終わりの手前から、それ以外は始まりから流す */
+	onCommit?: (part: Part, range: Range) => void;
 };
 
 const MAX = 60;
+const ZOOM_PAD_MIN = 8;
 
-const Scrubber = ({ duration, now, marks, range, editable, onSeek, onRange }: Props) => {
+// 区間を直すときは、区間のまわりだけを拡大して出す（1秒ずつ合わせやすいように）
+const zoomAround = (range: Range, duration: number): View => {
+	const pad = Math.max(ZOOM_PAD_MIN, (range.end - range.start) * 0.6);
+	return { from: Math.max(0, range.start - pad), to: Math.min(duration, range.end + pad) };
+};
+
+const Scrubber = ({ duration, now, marks, range, editable, onSeek, onRange, onCommit }: Props) => {
 	const bar = useRef<HTMLDivElement>(null);
-	const drag = useRef<{ part: "start" | "end" | "move"; from: number; origin: Range } | null>(null);
-	const pct = (s: number) => `${Math.min(100, Math.max(0, (s / duration) * 100))}%`;
+	const drag = useRef<{ part: Part; from: number; origin: Range } | null>(null);
+	// つまみを動かしている間は拡大の範囲を止める（動かすたびに目盛りがずれないように）
+	const [frozen, setFrozen] = useState<View | null>(null);
+	const [scrubbing, setScrubbing] = useState<number | null>(null);
+
+	const zoomed = editable && range !== null;
+	const view: View = zoomed ? (frozen ?? zoomAround(range, duration)) : { from: 0, to: duration };
+	const span = Math.max(1, view.to - view.from);
+	const pos = (s: number) => Math.min(100, Math.max(0, ((s - view.from) / span) * 100));
+	const pct = (s: number) => `${pos(s)}%`;
+	const width = (s: number, e: number) => `${Math.max(0, pos(e) - pos(s))}%`;
 
 	const secAt = (clientX: number) => {
 		const r = bar.current?.getBoundingClientRect();
 		if (!r) return 0;
-		return Math.round(Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * duration);
+		return Math.round(view.from + Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * span);
 	};
 
-	const begin = (part: "start" | "end" | "move") => (e: RPE<HTMLElement>) => {
+	const begin = (part: Part) => (e: RPE<HTMLElement>) => {
 		if (!range) return;
 		e.stopPropagation();
 		e.currentTarget.setPointerCapture(e.pointerId);
+		setFrozen(view);
 		drag.current = { part, from: secAt(e.clientX), origin: range };
 	};
 
@@ -53,15 +74,38 @@ const Scrubber = ({ duration, now, marks, range, editable, onSeek, onRange }: Pr
 	const end = () => {
 		const d = drag.current;
 		drag.current = null;
-		if (d && range && d.part !== "end") onSeek(range.start);
+		setFrozen(null);
+		if (!d || !range) return;
+		if (onCommit) onCommit(d.part, range);
+		else if (d.part !== "end") onSeek(range.start);
 	};
 
+	// バーは押したまま左右になぞれる。動画を送るのは離したときだけ（なぞっている間に何度も飛ばさない）
+	const scrubDown = (e: RPE<HTMLDivElement>) => {
+		e.currentTarget.setPointerCapture(e.pointerId);
+		setScrubbing(secAt(e.clientX));
+	};
+	const scrubMove = (e: RPE<HTMLDivElement>) => {
+		if (scrubbing !== null) setScrubbing(secAt(e.clientX));
+	};
+	const scrubUp = () => {
+		if (scrubbing === null) return;
+		onSeek(scrubbing);
+		setScrubbing(null);
+	};
+
+	const shownNow = scrubbing ?? now;
+	const nowVisible = shownNow >= view.from && shownNow <= view.to;
+
 	return (
-		<div className="scrub">
+		<div className={`scrub ${zoomed ? "zoomed" : ""}`}>
 			<div
 				className="scrub-bar"
 				ref={bar}
-				onPointerDown={(e) => onSeek(secAt(e.clientX))}
+				onPointerDown={scrubDown}
+				onPointerMove={scrubMove}
+				onPointerUp={scrubUp}
+				onPointerCancel={() => setScrubbing(null)}
 				role="slider"
 				aria-label="再生位置"
 				aria-valuemin={0}
@@ -70,16 +114,19 @@ const Scrubber = ({ duration, now, marks, range, editable, onSeek, onRange }: Pr
 				aria-valuetext={clock(now)}
 				tabIndex={0}
 				onKeyDown={(e) => {
-					if (e.key === "ArrowRight") onSeek(Math.min(duration, Math.floor(now) + 5));
-					if (e.key === "ArrowLeft") onSeek(Math.max(0, Math.floor(now) - 5));
+					const step = zoomed ? 1 : 5;
+					if (e.key === "ArrowRight") onSeek(Math.min(duration, Math.floor(now) + step));
+					if (e.key === "ArrowLeft") onSeek(Math.max(0, Math.floor(now) - step));
 				}}
 			>
 				<div className="scrub-track" />
-				{marks.map(([s, e], i) => (
-					<span key={i} className="scrub-mark" style={{ left: pct(s), width: pct(e - s) }} />
-				))}
+				{zoomed &&
+					Array.from({ length: Math.floor(view.to) - Math.ceil(view.from) + 1 }, (_, k) => Math.ceil(view.from) + k)
+						.filter((s) => s % 5 === 0)
+						.map((s) => <span key={s} className={`scrub-tick ${s % 10 === 0 ? "major" : ""}`} style={{ left: pct(s) }} />)}
+				{marks.map(([s, e], i) => (e < view.from || s > view.to ? null : <span key={i} className="scrub-mark" style={{ left: pct(s), width: width(s, e) }} />))}
 				{range && (
-					<div className={`scrub-range ${editable ? "edit" : ""}`} style={{ left: pct(range.start), width: pct(range.end - range.start) }}>
+					<div className={`scrub-range ${editable ? "edit" : ""}`} style={{ left: pct(range.start), width: width(range.start, range.end) }}>
 						{editable && (
 							<>
 								<span className="scrub-mid" onPointerDown={begin("move")} onPointerMove={move} onPointerUp={end} onPointerCancel={end} />
@@ -103,11 +150,17 @@ const Scrubber = ({ duration, now, marks, range, editable, onSeek, onRange }: Pr
 						)}
 					</div>
 				)}
-				<span className="scrub-now" style={{ left: pct(now) }} />
+				{nowVisible && <span className="scrub-now" style={{ left: pct(shownNow) }} />}
+				{scrubbing !== null && (
+					<span className="scrub-bubble num" style={{ left: pct(scrubbing) }}>
+						{clock(scrubbing)}
+					</span>
+				)}
 			</div>
 			<div className="scrub-labels num small sub">
-				<span>0:00</span>
-				<span>{clock(duration)}</span>
+				<span>{clock(view.from)}</span>
+				{zoomed && <span>拡大中・なぞって合わせる</span>}
+				<span>{clock(view.to)}</span>
 			</div>
 		</div>
 	);
