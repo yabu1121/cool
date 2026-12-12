@@ -42,14 +42,17 @@ const record = () => {
 
 const seen = (page: import("@playwright/test").Page) => page.evaluate(() => (window as unknown as { __seen: number[] }).__seen);
 
-test("フィードは区間を流し終えると次へ進み、最後まで行ったら最初に戻る", async ({ page }) => {
+test("フィードは区間を流し終えると次へ進み、最後のあとは最初の切り抜きが続き、件数は出さない", async ({ page }) => {
 	await page.addInitScript(record);
 	await page.route("**/api/moments", (r) => r.fulfill({ json: { moments } }));
 	await page.goto("/");
 	await expect(page.getByText("切り抜き1", { exact: true })).toBeVisible();
+	await expect(page.getByText(/^\d+ \/ \d+$/)).toHaveCount(0);
 
 	await expect.poll(async () => (await seen(page)).length, { timeout: 15_000 }).toBeGreaterThanOrEqual(4);
-	expect((await seen(page)).slice(0, 4)).toEqual([0, 1, 2, 0]);
+	expect((await seen(page)).slice(0, 4)).toEqual([0, 1, 2, 3]);
+	// 3件目のあとは、最初へ巻き戻さずに1件目がもう一度下に来る
+	await expect(page.locator('.slide[data-index="3"] .title')).toHaveText("テスト曲1");
 });
 
 test("自動送りを切ると、同じ切り抜きをくり返す", async ({ page }) => {
