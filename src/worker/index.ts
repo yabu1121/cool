@@ -209,9 +209,9 @@ app.use("/api/*", async (c, next) => {
 	if (!c.req.path.startsWith("/api/auth/") && !sameOrigin(c.req.header("Origin"), c.req.url)) {
 		return c.json({ error: "このサイトからの操作ではありません" }, 403);
 	}
-	// 使われ方の記録は書き込みの回数に数えず、別に数える（記録のせいで投稿やリアクションが断られないように）
-	const prefix = c.req.path === "/api/events" ? "events:" : "";
-	const { success } = await c.env.WRITE_LIMIT.limit({ key: `${prefix}${clientKey((n) => c.req.header(n))}` });
+	// 使われ方の記録は書き込みの回数に数えず、別の枠で数える（記録のせいで投稿やリアクションが断られず、同じ回線に大勢いても記録が落ちにくいように）
+	const limiter = c.req.path === "/api/events" ? c.env.EVENT_LIMIT : c.env.WRITE_LIMIT;
+	const { success } = await limiter.limit({ key: clientKey((n) => c.req.header(n)) });
 	if (!success) return c.json(TOO_MANY, 429);
 	return next();
 });

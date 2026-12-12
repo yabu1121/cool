@@ -5,6 +5,7 @@ interface __BaseEnv_Env {
 	DB: D1Database;
 	WRITE_LIMIT: RateLimit;
 	POST_LIMIT: RateLimit;
+	EVENT_LIMIT: RateLimit;
 	ASSETS: Fetcher;
 	YOUTUBE_API_KEY: string;
 	ADMIN_TOKEN: string;
