@@ -4,6 +4,7 @@ import { api, clock, kindOf, songLength, type Moment, type Song } from "../api";
 import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
 import ReactionBar from "../ui/ReactionBar";
+import { track } from "../track";
 
 const SharedPage = () => {
 	const { id = "" } = useParams();
@@ -17,7 +18,11 @@ const SharedPage = () => {
 		let on = true;
 		api
 			.moment(id)
-			.then((r) => on && setData({ id, ...r }))
+			.then((r) => {
+				if (!on) return;
+				setData({ id, ...r });
+				track("share_open", { momentId: r.moment.id, songId: r.song.id });
+			})
 			.catch((e: Error) => on && setError({ id, message: e.message }));
 		return () => {
 			on = false;

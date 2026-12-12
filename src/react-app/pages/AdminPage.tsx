@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { api, clock, kindOf, timeAgo, type Contact, type ReportItem } from "../api";
+import { stopTracking } from "../track";
 
 const TOKEN_KEY = "cool:admin";
 
@@ -27,7 +28,10 @@ const AdminPage = () => {
 	);
 
 	useEffect(() => {
-		if (token) void load(token);
+		if (!token) return;
+		// 管理する人の端末は、使われ方の記録に数えない
+		stopTracking();
+		void load(token);
 	}, [token, load]);
 
 	const signIn = (e: FormEvent) => {
