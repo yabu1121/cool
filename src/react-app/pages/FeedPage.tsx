@@ -11,6 +11,7 @@ import ReactionBar from "../ui/ReactionBar";
 import { autoNext, blockedAuthors, visibleTo, volume } from "../ui/store";
 import VolumeControl from "../ui/VolumeControl";
 import EmptyArt from "../ui/EmptyArt";
+import { track } from "../track";
 
 type Tab = "new" | "top";
 
@@ -21,9 +22,10 @@ type SlideProps = {
 	muted: boolean;
 	onMuted: (muted: boolean) => void;
 	onEnd?: () => void;
+	onSkip?: () => void;
 };
 
-const SlideVideo = ({ m, active, player, muted, onMuted, onEnd }: SlideProps) => {
+const SlideVideo = ({ m, active, player, muted, onMuted, onEnd, onSkip }: SlideProps) => {
 	const [now, setNow] = useState(m.seconds);
 	const range = useMemo(() => ({ start: m.seconds, end: m.endSeconds }), [m.seconds, m.endSeconds]);
 	const level = volume.use();
@@ -58,7 +60,7 @@ const SlideVideo = ({ m, active, player, muted, onMuted, onEnd }: SlideProps) =>
 				loop={range}
 				onTick={(t) => setNow(t)}
 				onMuted={onMuted}
-				onUnplayable={() => onEnd?.()}
+				onUnplayable={() => onSkip?.()}
 				onLoopEnd={onEnd}
 				volume={level}
 			/>
@@ -132,6 +134,14 @@ const FeedPage = () => {
 	// 区間を流し終えたら次の切り抜きへ（最後のあとは下に足した一周目が続く）。設定で切っているときと、1件しかないときはその区間をくり返す
 	const advance = autoNext.use();
 	const next = advance && looped ? () => go(active + 1) : undefined;
+	const activeId = shown?.[active]?.m.id;
+	useEffect(() => {
+		if (activeId) track("feed_view", { momentId: activeId, detail: tab });
+	}, [activeId, active, tab]);
+	const ended = () => {
+		if (activeId) track("feed_complete", { momentId: activeId, detail: tab });
+		next?.();
+	};
 
 	const pickTab = (t: Tab) => {
 		setTab(t);
@@ -193,7 +203,8 @@ const FeedPage = () => {
 									player={player}
 									muted={i === active && videoMuted}
 									onMuted={(v) => setMutedAt(v ? i : null)}
-									onEnd={next}
+									onEnd={ended}
+									onSkip={next}
 								/>
 							</div>
 

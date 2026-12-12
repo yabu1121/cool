@@ -16,6 +16,7 @@ import SettingsPage from "./pages/SettingsPage";
 import SharedPage from "./pages/SharedPage";
 import SongPage from "./pages/SongPage";
 import TermsPage from "./pages/TermsPage";
+import { entryOf, track } from "./track";
 
 const router = createBrowserRouter([
 	{
@@ -39,6 +40,8 @@ const router = createBrowserRouter([
 		],
 	},
 ]);
+
+if (!location.pathname.startsWith("/admin")) track("visit", { detail: entryOf(location.pathname) });
 
 createRoot(document.getElementById("root")!).render(
 	<StrictMode>

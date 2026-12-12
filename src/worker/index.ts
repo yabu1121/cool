@@ -4,13 +4,16 @@ import { drizzle } from "drizzle-orm/d1";
 import { user, verification } from "./db/auth-schema";
 import {
 	DELETE_REASONS,
+	EVENT_NAMES,
 	contacts,
+	events,
 	likes,
 	pendingDeletions,
 	MOMENT_KINDS,
 	moments,
 	REACTIONS,
 	reports,
+	type EventName,
 	songs,
 	songVideos,
 	type MomentKind,
@@ -206,7 +209,9 @@ app.use("/api/*", async (c, next) => {
 	if (!c.req.path.startsWith("/api/auth/") && !sameOrigin(c.req.header("Origin"), c.req.url)) {
 		return c.json({ error: "このサイトからの操作ではありません" }, 403);
 	}
-	const { success } = await c.env.WRITE_LIMIT.limit({ key: clientKey((n) => c.req.header(n)) });
+	// 使われ方の記録は書き込みの回数に数えず、別に数える（記録のせいで投稿やリアクションが断られないように）
+	const prefix = c.req.path === "/api/events" ? "events:" : "";
+	const { success } = await c.env.WRITE_LIMIT.limit({ key: `${prefix}${clientKey((n) => c.req.header(n))}` });
 	if (!success) return c.json(TOO_MANY, 429);
 	return next();
 });
@@ -1041,6 +1046,32 @@ app.post("/api/contact", async (c) => {
 	return c.json({ ok: true }, 201);
 });
 
+const EVENT_BATCH = 40;
+const EVENT_KEEP_MS = 90 * 86400000;
+const EVENT_DETAIL = /^[a-z0-9_-]{0,20}$/;
+const isEventName = (v: unknown): v is EventName => typeof v === "string" && (EVENT_NAMES as readonly string[]).includes(v);
+
+app.post("/api/events", async (c) => {
+	const input = await c.req.json<{ deviceId?: unknown; events?: unknown }>().catch(() => null);
+	if (typeof input?.deviceId !== "string" || !DEVICE_ID.test(input.deviceId) || !Array.isArray(input.events)) {
+		return c.json({ error: "記録の形が違います" }, 400);
+	}
+	const actor = await authorKeyOf(input.deviceId);
+	const rows = input.events
+		.slice(0, EVENT_BATCH)
+		.filter((e): e is Record<string, unknown> => !!e && typeof e === "object")
+		.filter((e) => isEventName(e.name))
+		.map((e) => ({
+			name: e.name as EventName,
+			actor,
+			momentId: Number.isSafeInteger(e.momentId) && (e.momentId as number) > 0 ? (e.momentId as number) : null,
+			songId: typeof e.songId === "string" && SONG_ID.test(e.songId) ? e.songId : null,
+			detail: typeof e.detail === "string" && EVENT_DETAIL.test(e.detail) ? e.detail : "",
+		}));
+	if (rows.length) await db(c.env).insert(events).values(rows);
+	return c.body(null, 204);
+});
+
 app.use("/api/admin/*", async (c, next) => {
 	const { success } = await c.env.WRITE_LIMIT.limit({ key: `admin:${clientKey((n) => c.req.header(n))}` });
 	if (!success) return c.json(TOO_MANY, 429);
@@ -1122,7 +1153,8 @@ app.post("/api/admin/stats", async (c) => {
 	const emails = Array.isArray(input?.excludeEmails)
 		? input.excludeEmails.filter((v): v is string => typeof v === "string" && v.length <= 200).slice(0, 10)
 		: [];
-	const [excludedRows, momentRows, likeRows, userRows] = await Promise.all([
+	const since = Math.floor((Date.now() - 14 * 86400000) / 1000);
+	const [excludedRows, momentRows, likeRows, userRows, eventRows] = await Promise.all([
 		emails.length ? db(c.env).select({ id: user.id }).from(user).where(inArray(user.email, emails)) : Promise.resolve([]),
 		db(c.env)
 			.select({
@@ -1143,6 +1175,12 @@ app.post("/api/admin/stats", async (c) => {
 			.orderBy(desc(moments.createdAt)),
 		db(c.env).select({ deviceId: likes.deviceId, at: likes.createdAt }).from(likes),
 		db(c.env).select({ id: user.id, at: user.createdAt }).from(user),
+		c.env.DB.prepare(
+			"SELECT date(created_at, 'unixepoch', '+9 hours') AS day, name, actor, count(*) AS n FROM events WHERE created_at >= ?1 GROUP BY day, name, actor",
+		)
+			.bind(since)
+			.all<{ day: string; name: EventName; actor: string; n: number }>()
+			.then((r) => r.results),
 	]);
 	const excluded = new Set(excludedRows.map((r) => `user:${r.id}`));
 	const hashed = new Map<string, string>();
@@ -1192,9 +1230,46 @@ app.post("/api/admin/stats", async (c) => {
 		const d = perDay.get(jstDay(new Date(u.at)));
 		if (d) d.accounts += 1;
 	}
+	// 使われ方の記録：日ごとの来た人・また来た人と、操作ごとの回数・人数（直近14日）
+	const visitDays = new Map<string, Set<string>>();
+	const eventDays = new Map(days.map((d) => [d, { visitors: new Set<string>(), counts: {} as Record<string, number> }]));
+	const eventTotals = Object.fromEntries(EVENT_NAMES.map((n) => [n, { count: 0, people: new Set<string>() }]));
+	for (const r of eventRows) {
+		const d = eventDays.get(r.day);
+		if (!d) continue;
+		d.counts[r.name] = (d.counts[r.name] ?? 0) + r.n;
+		eventTotals[r.name].count += r.n;
+		eventTotals[r.name].people.add(r.actor);
+		if (r.name === "visit") {
+			d.visitors.add(r.actor);
+			const set = visitDays.get(r.actor) ?? new Set<string>();
+			set.add(r.day);
+			visitDays.set(r.actor, set);
+		}
+	}
+	const firstVisit = new Map([...visitDays].map(([a, set]) => [a, [...set].sort()[0]]));
+
 	return c.json({
 		today,
 		excluded: excluded.size,
+		events: {
+			names: EVENT_NAMES,
+			totals: {
+				visitors: visitDays.size,
+				returning: [...visitDays.values()].filter((s) => s.size >= 2).length,
+				byName: Object.fromEntries(EVENT_NAMES.map((n) => [n, { count: eventTotals[n].count, people: eventTotals[n].people.size }])),
+			},
+			days: days.map((d) => {
+				const v = eventDays.get(d)!;
+				const visitors = [...v.visitors];
+				return {
+					day: d,
+					visitors: visitors.length,
+					newVisitors: visitors.filter((a) => firstVisit.get(a) === d).length,
+					counts: v.counts,
+				};
+			}),
+		},
 		totals: {
 			people: actorDays.size,
 			returning: [...actorDays.values()].filter((s) => s.size >= 2).length,
@@ -1233,5 +1308,10 @@ export default {
 			.bind(Math.floor(Date.now() / 1000))
 			.all<{ user_id: string }>();
 		for (const row of due.results) ctx.waitUntil(purgeUser(env, row.user_id));
+		ctx.waitUntil(
+			env.DB.prepare("DELETE FROM events WHERE created_at < ?1")
+				.bind(Math.floor((Date.now() - EVENT_KEEP_MS) / 1000))
+				.run(),
+		);
 	},
 } satisfies ExportedHandler<Bindings>;
