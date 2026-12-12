@@ -23,6 +23,7 @@ import { NAV_ICONS } from "../ui/navIcons";
 import MomentMenu from "../ui/MomentMenu";
 import ReactionBar from "../ui/ReactionBar";
 import VideoPicker from "../ui/VideoPicker";
+import { track } from "../track";
 import LoginNudge from "../ui/LoginNudge";
 import Consent from "../ui/Consent";
 import { useAgreed } from "../ui/agreements";
@@ -103,6 +104,12 @@ const SongPage = () => {
 		};
 	}, [id, known, navigate, search]);
 
+	// 共有された区間（?t=）から開いたかも残す
+	const fromLink = startAt !== undefined;
+	useEffect(() => {
+		track("song_open", { songId: id, detail: fromLink ? "link" : "" });
+	}, [id, fromLink]);
+
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			const t = e.target as HTMLElement | null;
@@ -158,6 +165,7 @@ const SongPage = () => {
 	};
 
 	const pickRange = (range: Range) => {
+		track("clip_mark", { songId: song.id });
 		setDraft(range);
 		setPosted(null);
 		setFormError(null);
@@ -214,6 +222,7 @@ const SongPage = () => {
 			tokens.set(moment.id, editToken);
 			update({ ...detail, moments: [moment, ...detail.moments] });
 			setPosted({ moment, token: editToken });
+			track("clip_post", { songId: song.id, momentId: moment.id, detail: kind });
 			setCopied(false);
 			setDraft(null);
 			setNote("");
@@ -241,9 +250,11 @@ const SongPage = () => {
 		const url = clipUrl(m.id);
 		const text = `${song.title} / ${song.artistName} の ${clock(m.seconds)}`;
 		if (navigator.share) {
+			track("share", { momentId: m.id, detail: "native" });
 			await navigator.share({ title: "cool", text: shareText(song, m), url }).catch(() => undefined);
 			return;
 		}
+		track("share", { momentId: m.id, detail: "copy" });
 		await navigator.clipboard.writeText(`${text}\n${url}`);
 		setCopied(true);
 	};

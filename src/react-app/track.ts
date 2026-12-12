@@ -1,0 +1,70 @@
+import { deviceId } from "./api";
+
+// 使われ方の記録。どこで帰っているかを見るためだけに使い、サーバーでは端末 ID のハッシュで数える
+export type EventName = "visit" | "feed_view" | "feed_complete" | "post_open" | "song_open" | "clip_mark" | "clip_post" | "share" | "share_open";
+
+type Event = { name: EventName; momentId?: number; songId?: string; detail?: string };
+
+const NO_TRACK_KEY = "cool:no-track";
+const FLUSH_MS = 10_000;
+const BATCH = 40;
+
+const queue: Event[] = [];
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+const off = () => {
+	try {
+		return localStorage.getItem(NO_TRACK_KEY) === "1";
+	} catch {
+		return true;
+	}
+};
+
+// 管理ページを開いた端末は、自分の操作を数えないようにする
+export const stopTracking = () => {
+	try {
+		localStorage.setItem(NO_TRACK_KEY, "1");
+	} catch {
+		// 保存できないときは何もしない
+	}
+	queue.length = 0;
+};
+
+const flush = () => {
+	clearTimeout(timer);
+	timer = undefined;
+	if (!queue.length || off()) {
+		queue.length = 0;
+		return;
+	}
+	const body = JSON.stringify({ deviceId: deviceId(), events: queue.splice(0, BATCH) });
+	const blob = new Blob([body], { type: "application/json" });
+	// ページを閉じる途中でも届くように sendBeacon を先に使う
+	if (!navigator.sendBeacon?.("/api/events", blob)) {
+		fetch("/api/events", { method: "POST", body, headers: { "Content-Type": "application/json" }, keepalive: true }).catch(() => undefined);
+	}
+	if (queue.length) flush();
+};
+
+export const track = (name: EventName, props: Omit<Event, "name"> = {}) => {
+	if (off()) return;
+	queue.push({ name, ...props });
+	if (queue.length >= BATCH) flush();
+	else timer ??= setTimeout(flush, FLUSH_MS);
+};
+
+if (typeof window !== "undefined") {
+	addEventListener("pagehide", flush);
+	document.addEventListener("visibilitychange", () => {
+		if (document.visibilityState === "hidden") flush();
+	});
+}
+
+// 開いた最初のページの種類（feed・song・clip・post・other）
+export const entryOf = (path: string) => {
+	if (path === "/") return "feed";
+	if (path.startsWith("/songs/")) return "song";
+	if (path.startsWith("/c/")) return "clip";
+	if (path === "/post") return "post";
+	return "other";
+};

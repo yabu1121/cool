@@ -38,6 +38,14 @@
 				"limit": 6,
 				"period": 60
 			}
+		},
+		{
+			"name": "EVENT_LIMIT",
+			"namespace_id": "1003",
+			"simple": {
+				"limit": 120,
+				"period": 60
+			}
 		}
 	],
 	"routes": [

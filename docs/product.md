@@ -55,7 +55,7 @@
 
 ## 荒らし対策と問い合わせ
 
-- Cloudflare の Rate Limiting（wrangler.json の ratelimits）。IP ごとに、書き込み全体は1分20回、投稿と問い合わせは1分6回。超えたら 429
+- Cloudflare の Rate Limiting（wrangler.json の ratelimits）。IP ごとに、書き込み全体は1分20回、投稿と問い合わせは1分6回、使われ方の記録は別枠で1分120回。超えたら 429
 - 「見えなくする」：投稿に端末IDのハッシュ（author_key）を付け、見る側の端末で非表示にする。下の帯から全部戻せる
 - 問い合わせ：/contact から送ると D1 の contacts に入り、/admin で読む・対応済みにする
 

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { track } from "../track";
 import { api, clipUrl, clock, REPORT_REASONS, shareText, type Moment, type Song } from "../api";
 import { More } from "./Icons";
 import { blockedAuthors, reportedMoments } from "./store";
@@ -91,19 +92,26 @@ const MomentMenu = ({ moment, song, mine = false, onDelete }: Props) => {
 
 	return (
 		<span className="menu-pop">
-			<a href={`https://x.com/intent/post?text=${encodeURIComponent(tagged)}&url=${encodeURIComponent(url)}`} target="_blank" rel="noopener noreferrer">
+			<a
+				href={`https://x.com/intent/post?text=${encodeURIComponent(tagged)}&url=${encodeURIComponent(url)}`}
+				target="_blank"
+				rel="noopener noreferrer"
+				onClick={() => track("share", { momentId: moment.id, detail: "x" })}
+			>
 				X
 			</a>
 			<a
 				href={`https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`}
 				target="_blank"
 				rel="noopener noreferrer"
+				onClick={() => track("share", { momentId: moment.id, detail: "line" })}
 			>
 				LINE
 			</a>
 			<button
 				type="button"
 				onClick={async () => {
+					track("share", { momentId: moment.id, detail: "copy" });
 					await navigator.clipboard.writeText(`${text}\n${url}`);
 					setCopied(true);
 				}}
@@ -111,7 +119,13 @@ const MomentMenu = ({ moment, song, mine = false, onDelete }: Props) => {
 				{copied ? "コピーした" : "リンクをコピー"}
 			</button>
 			{typeof navigator.share === "function" && (
-				<button type="button" onClick={() => navigator.share({ title: "cool", text: tagged, url }).catch(() => undefined)}>
+				<button
+					type="button"
+					onClick={() => {
+						track("share", { momentId: moment.id, detail: "native" });
+						navigator.share({ title: "cool", text: tagged, url }).catch(() => undefined);
+					}}
+				>
 					その他
 				</button>
 			)}

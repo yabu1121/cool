@@ -4,6 +4,7 @@ import { api, songLength, type Me } from "../api";
 import SongSearch from "../SongSearch";
 import Dial from "../ui/Dial";
 import { Close } from "../ui/Icons";
+import { track } from "../track";
 
 const STEPS = ["曲を選ぶ", "流しながら2回タップ", "種類を選ぶ"];
 
@@ -11,6 +12,7 @@ const PostPage = () => {
 	const [me, setMe] = useState<Me | null>(null);
 
 	useEffect(() => {
+		track("post_open");
 		api
 			.me()
 			.then(setMe)
