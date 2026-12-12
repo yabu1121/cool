@@ -4,7 +4,7 @@ const PrivacyPage = () => (
 	<div className="wrap">
 		<article className="card doc boom">
 			<h1>プライバシーポリシー</h1>
-			<p className="sub">2026年12月10日 制定・2026年12月10日 改定（アカウントの削除を自分でできるように）</p>
+			<p className="sub">2026年12月10日 制定・2026年12月12日 改定（アクセス解析の送り先を追加）</p>
 			<p>cool（以下「本サービス」）は、利用者の情報を次のとおり扱います。本サービスはログインしなくても使えます。ログインは任意です。</p>
 
 			<h2>1. 取得する情報</h2>
@@ -99,6 +99,11 @@ const PrivacyPage = () => (
 							<td data-label="送り先">Apple（iTunes Search API・画像の配信）</td>
 							<td data-label="送られる情報">IP アドレス、ブラウザの種類、検索した言葉、曲の ID</td>
 							<td data-label="目的">曲の検索、曲の情報とジャケット画像の表示</td>
+						</tr>
+						<tr>
+							<td data-label="送り先">Cloudflare（Web Analytics）</td>
+							<td data-label="送られる情報">見ているページの URL、どこから来たか、ブラウザの種類、ページの読み込みの速さ（Cookie は使いません）</td>
+							<td data-label="目的">訪問者の数と、よく見られるページを知るため</td>
 						</tr>
 						<tr>
 							<td data-label="送り先">Google（ログイン）</td>
