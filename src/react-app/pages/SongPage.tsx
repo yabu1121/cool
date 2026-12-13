@@ -248,10 +248,10 @@ const SongPage = () => {
 
 	const share = async (m: Moment) => {
 		const url = clipUrl(m.id);
-		const text = `${song.title} / ${song.artistName} の ${clock(m.seconds)}`;
+		const text = shareText(song, m);
 		if (navigator.share) {
 			track("share", { momentId: m.id, detail: "native" });
-			await navigator.share({ title: "cool", text: shareText(song, m), url }).catch(() => undefined);
+			await navigator.share({ title: "cool", text, url }).catch(() => undefined);
 			return;
 		}
 		track("share", { momentId: m.id, detail: "copy" });

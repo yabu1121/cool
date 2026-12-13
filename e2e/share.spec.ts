@@ -5,7 +5,7 @@ test("切り抜きのページに共有カードと説明が入る", async ({ pa
 	const m = moments[0];
 	const html = await (await request.get(`/c/${m.id}`)).text();
 	expect(html).toContain(`<title>${m.song.title}`);
-	expect(html).toMatch(new RegExp(`og:image" content="[^"]*/og/c/${m.id}\\.png"`));
+	expect(html).toMatch(new RegExp(`og:image" content="[^"]*/og/c/${m.id}\\.png\\?v=\\d+"`));
 	expect(html).toContain('"@type":"CreativeWork"');
 	const img = await request.get(`/og/c/${m.id}.png`);
 	expect(img.headers()["content-type"]).toBe("image/png");
@@ -13,10 +13,24 @@ test("切り抜きのページに共有カードと説明が入る", async ({ pa
 
 	const song = await (await request.get(`/songs/${m.songId}`)).text();
 	expect(song).toContain('"@type":"MusicRecording"');
-	expect(song).toMatch(/og:image" content="[^"]*\/og\/s\/\d+\.png"/);
+	expect(song).toMatch(/og:image" content="[^"]*\/og\/s\/\d+\.png\?v=\d+"/);
 
 	await page.goto(`/c/${m.id}`);
 	await expect(page.getByText(m.song.title).first()).toBeVisible();
+});
+
+test("共有カードは10枚の柄のどれでも画像になる", async ({ request }) => {
+	const { moments } = (await (await request.get("/api/moments")).json()) as { moments: { id: number }[] };
+	const seen = new Set<number>();
+	for (const m of moments) {
+		if (seen.has(m.id % 10)) continue;
+		seen.add(m.id % 10);
+		const img = await request.get(`/og/c/${m.id}.png?v=e2e`);
+		expect(img.status(), `柄 ${m.id % 10}`).toBe(200);
+		expect(img.headers()["content-type"]).toBe("image/png");
+		expect((await img.body()).length).toBeGreaterThan(20_000);
+	}
+	expect(seen.size).toBe(10);
 });
 
 test("届いたリンクはフィードで開き、その切り抜きが先頭に印付きで出る。説明は初めての端末だけ", async ({ page, request }) => {

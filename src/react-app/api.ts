@@ -235,31 +235,9 @@ export const songLength = (song: Song) => (song.durationMs ? Math.ceil(song.dura
 export const momentPath = (songId: string, start: number, end?: number, video?: string | null) =>
 	`/songs/${songId}?t=${start}${end !== undefined ? `&e=${end}` : ""}${video ? `&v=${video}` : ""}`;
 
-const KIND_TAGS: Partial<Record<Kind, string>> = {
-	guitar: "ギターソロ",
-	bass: "ベース",
-	drums: "ドラム",
-	riff: "ギターリフ",
-	vocal: "歌声",
-	lyrics: "歌詞",
-};
-
-const asTag = (v: string) => v.replace(/[^\p{L}\p{N}_]/gu, "");
-
-export const shareTags = (artistName: string, kind: Kind) =>
-	["cool_music", "おすすめ曲", asTag(artistName), KIND_TAGS[kind]]
-		.filter((t): t is string => !!t)
-		.map((t) => `#${t}`)
-		.join(" ");
-
-const SHARE_LINES: [string, string][] = [
-	["がおすすめ！", "みんなの「カッケー区間」も教えて！"],
-	["ここ聴いて！", "あなたの「カッケー区間」も教えて！"],
-	["が好きすぎる", "みんなの推し区間はどこ？"],
-	["を何回も聴いてる", "あなたの好きな区間も教えて！"],
-];
-
-export const shareText = (song: Pick<Song, "title" | "artistName">, m: { seconds: number; endSeconds: number; kind: Kind }) => {
-	const [lead, ask] = SHARE_LINES[Math.floor(Math.random() * SHARE_LINES.length)];
-	return `「${song.title}」${song.artistName}\n${clock(m.seconds)}〜${clock(m.endSeconds)} ${lead}\n\n${ask}\n${shareTags(song.artistName, m.kind)}`;
+// 共有の文。書いた一言が先頭、そのあと曲名とアーティスト。ハッシュタグは cool のものだけ（こちらで探せるように）
+export const shareText = (song: Pick<Song, "title" | "artistName">, m: { seconds: number; endSeconds: number; body?: string | null }) => {
+	const head = `${song.title} / ${song.artistName}`;
+	const body = m.body?.trim();
+	return body ? `${body}\n${head} #cool_music` : `${head} の ${clock(m.seconds)}〜${clock(m.endSeconds)} #cool_music`;
 };
