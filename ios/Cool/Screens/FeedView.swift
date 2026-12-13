@@ -4,10 +4,37 @@ struct FeedView: View {
     @State private var top = false
     @State private var loaded: [FeedMoment]?
     @ObservedObject private var blocked = Stores.blocked
+    @ObservedObject private var prefs = Prefs.shared
+    @Environment(\.navigate) private var navigate
+    @State private var error: String?
+    @State private var active: String?
 
     private var list: [FeedMoment]? { loaded.map { visible($0) { $0.authorKey } } }
-    @State private var error: String?
-    @State private var active: Int?
+
+    /// 1枚ぶん。同じ切り抜きが周ごとに出るので、周の番号と組にして区別する
+    private struct Item: Identifiable {
+        let round: Int
+        let m: FeedMoment
+        var id: String { "\(round)-\(m.id)" }
+    }
+
+    private var looped: Bool { (list?.count ?? 0) > 1 }
+
+    /// 最後に近づいたら、同じ並びをもう一周ぶん後ろに足す（最初へ巻き戻さず、下へ流れ続ける）
+    private var shown: [Item] {
+        guard let list else { return [] }
+        guard looped else { return list.map { Item(round: 0, m: $0) } }
+        let at = active.flatMap { a in index(of: a) } ?? 0
+        let rounds = (at + 2) / list.count + 1
+        return (0..<rounds).flatMap { r in list.map { Item(round: r, m: $0) } }
+    }
+
+    private func index(of id: String) -> Int? {
+        guard let list, !list.isEmpty else { return nil }
+        let parts = id.split(separator: "-", maxSplits: 1)
+        guard parts.count == 2, let r = Int(parts[0]), let mid = Int(parts[1]), let i = list.firstIndex(where: { $0.id == mid }) else { return nil }
+        return r * list.count + i
+    }
 
     var body: some View {
         NavigationStack {
@@ -15,18 +42,32 @@ struct FeedView: View {
                 SkyBackground()
                 if let list {
                     if list.isEmpty {
-                        VStack(spacing: 10) {
+                        VStack(spacing: 14) {
                             LogoDisc(size: 100, arc: false, spin: true)
                             Text("まだ切り抜きがありません").font(AppFont.jp(15)).foregroundStyle(Color.sub)
+                            Button("切り抜く") { navigate(.post) }
+                                .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
                         }
                         .frame(maxHeight: .infinity)
                     } else {
+                        let items = shown
                         ScrollView(.vertical) {
                             LazyVStack(spacing: 0) {
-                                ForEach(list) { m in
-                                    FeedSlide(m: m, active: active == m.id)
-                                        .containerRelativeFrame(.vertical)
-                                        .id(m.id)
+                                ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                                    FeedSlide(
+                                        m: item.m,
+                                        active: active == item.id,
+                                        hasPrev: i > 0,
+                                        hasNext: looped,
+                                        onPrev: { go(i - 1, items) },
+                                        onNext: { go(i + 1, items) },
+                                        // 区間を流し終えたら次の切り抜きへ。設定で切っているときと、1件しかないときはその区間をくり返す
+                                        onEnd: prefs.autoNext && looped ? { go(i + 1, items) } : nil,
+                                        onSkip: looped ? { go(i + 1, items) } : nil,
+                                        tab: top ? "top" : "new"
+                                    )
+                                    .containerRelativeFrame(.vertical)
+                                    .id(item.id)
                                 }
                             }
                             .scrollTargetLayout()
@@ -46,6 +87,19 @@ struct FeedView: View {
             .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
         }
         .task(id: top) { await load() }
+        .onChange(of: active) { _, id in
+            if let id, let i = index(of: id), let list, !list.isEmpty {
+                Track.send(.feed_view, momentId: list[i % list.count].id, detail: top ? "top" : "new")
+            }
+        }
+    }
+
+    private func go(_ i: Int, _ items: [Item]) {
+        guard i >= 0 else { return }
+        // 足した周の分は shown を作り直したときに出るので、まだなければ次の周の先頭の id を作って送る
+        let id = i < items.count ? items[i].id : list.map { l in Item(round: i / l.count, m: l[i % l.count]).id }
+        guard let id else { return }
+        withAnimation(.easeInOut(duration: 0.35)) { active = id }
     }
 
     private var header: some View {
@@ -72,6 +126,7 @@ struct FeedView: View {
                 .background(on ? Color.ink : .clear, in: Capsule())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func load() async {
@@ -80,7 +135,7 @@ struct FeedView: View {
         do {
             let l = top ? try await API.weeklyTop() : try await API.feed()
             loaded = l
-            active = l.first?.id
+            active = l.first.map { Item(round: 0, m: $0).id }
         } catch {
             self.error = error.localizedDescription
         }
@@ -90,14 +145,33 @@ struct FeedView: View {
 struct FeedSlide: View {
     let m: FeedMoment
     let active: Bool
+    var hasPrev = false
+    var hasNext = false
+    var onPrev: () -> Void = {}
+    var onNext: () -> Void = {}
+    /// 区間を流し終えたとき。渡さなければ同じ区間をくり返す
+    var onEnd: (() -> Void)? = nil
+    /// 動画が流せないとき
+    var onSkip: (() -> Void)? = nil
+    var tab = "new"
     @StateObject private var player = PlayerController()
 
     var body: some View {
         VStack(spacing: 14) {
             Spacer(minLength: 56)
             VideoBox {
-                if active, let vid = m.youtubeId ?? m.song.youtubeId {
+                if m.youtubeId ?? m.song.youtubeId == nil {
+                    Text("この曲の動画はまだありません").font(AppFont.jp(13)).foregroundStyle(Color.skyPale)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if active, let vid = m.youtubeId ?? m.song.youtubeId {
                     YouTubePlayer(videoId: vid, start: m.seconds, loop: (m.seconds, m.endSeconds), controller: player)
+                        .overlay {
+                            // 動画を押すと一時停止と再生を切り替える
+                            Color.clear.contentShape(Rectangle()).onTapGesture { player.toggle() }
+                                .accessibilityElement()
+                                .accessibilityLabel(player.playing ? "一時停止" : "再生")
+                                .accessibilityAddTraits(.isButton)
+                        }
                 } else {
                     AsyncImage(url: m.song.artwork(600)) { $0.resizable().scaledToFill() } placeholder: { Color.ink }
                         .overlay(Color.black.opacity(0.35))
@@ -145,10 +219,35 @@ struct FeedSlide: View {
                         Spacer()
                         MomentMenu(moment: m.moment, song: m.song)
                     }
+                    HStack(spacing: 10) {
+                        if hasPrev {
+                            Button(action: onPrev) {
+                                Image(systemName: "chevron.up").font(.system(size: 15, weight: .bold)).foregroundStyle(Color.ink)
+                                    .frame(width: 44, height: 44).background(Color.pale, in: Circle())
+                            }
+                            .accessibilityLabel("前の切り抜き")
+                        }
+                        Spacer()
+                        if hasNext {
+                            Button(action: onNext) {
+                                HStack(spacing: 6) {
+                                    Text("次の切り抜き")
+                                    Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold))
+                                }
+                            }
+                            .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
+                        }
+                    }
                 }
             }
             Spacer(minLength: 96)
         }
         .padding(.horizontal, 14)
+        .onChange(of: player.loopEnds) {
+            guard active else { return }
+            Track.send(.feed_complete, momentId: m.id, detail: tab)
+            onEnd?()
+        }
+        .onChange(of: player.failed) { _, failed in if failed, active { onSkip?() } }
     }
 }

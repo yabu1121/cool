@@ -97,6 +97,8 @@ struct SongView: View {
         .task {
             if picked == nil { picked = video }
             if loop == nil, !repicked { loop = clip }
+            // 共有された区間（リンクやランキング）から開いたかも残す
+            Track.send(.song_open, songId: songId, detail: clip != nil || startAt != nil ? "link" : "")
             await load()
         }
         .onChange(of: player.failed) { _, failed in
@@ -388,6 +390,7 @@ struct SongView: View {
                 ShareLink(item: API.base.appending(path: "c/\(m.id)"), message: Text(shareText(title: song.title, artist: song.artistName, start: m.seconds, end: m.endSeconds, kind: m.kind))) {
                     Label("共有する", systemImage: "square.and.arrow.up").lineLimit(1).frame(maxWidth: .infinity)
                 }
+                .simultaneousGesture(TapGesture().onEnded { Track.send(.share, momentId: m.id, detail: "native") })
                 .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
                 Button { navigate(.feed) } label: {
                     Label("フィードで見る", systemImage: "dot.radiowaves.left.and.right").lineLimit(1).minimumScaleFactor(0.85).frame(maxWidth: .infinity)
@@ -496,6 +499,7 @@ struct SongView: View {
     }
 
     private func pickRange(_ r: (Double, Double)) {
+        Track.send(.clip_mark, songId: detail?.song.id ?? songId)
         draft = r
         posted = nil
         formError = nil
@@ -565,6 +569,7 @@ struct SongView: View {
                 let r = try await API.mark(song.id, start: d.0, end: d.1, kind: kind, youtubeId: video)
                 Stores.tokens.set("\(r.moment.id):\(r.editToken)", true)
                 posted = r.moment
+                Track.send(.clip_post, momentId: r.moment.id, songId: song.id, detail: kind.rawValue)
                 draft = nil
                 note = ""
                 detail?.moments.insert(r.moment, at: 0)
