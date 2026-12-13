@@ -105,6 +105,7 @@ enum API {
         let id: Int
         let seconds: Double
         let endSeconds: Double
+        var youtubeId: String?
         let kind: Kind
         let likes: Int
         let periodLikes: Int?
@@ -146,15 +147,33 @@ enum API {
         return r.songs
     }
 
-    static func song(_ id: String, known: Song? = nil) async throws -> SongDetail {
+    /// 同じ曲の別の版を開くと、サーバーは本の曲の ID を `{ redirect }` で返す
+    private enum SongResponse: Decodable {
+        case detail(SongDetail)
+        case redirect(String)
+
+        private struct Redirect: Decodable { let redirect: String }
+
+        init(from decoder: Decoder) throws {
+            if let r = try? Redirect(from: decoder) { self = .redirect(r.redirect) } else { self = .detail(try SongDetail(from: decoder)) }
+        }
+    }
+
+    static func song(_ id: String, known: Song? = nil, hops: Int = 0) async throws -> SongDetail {
+        let r: SongResponse
         do {
-            return try await send("/api/songs/\(id)")
+            r = try await send("/api/songs/\(id)")
         } catch let e as APIError where e.message.contains("取れませんでした") {
             let found: Song? = if let known, known.id == id { known } else { try? await ITunes.lookup(id) }
             if let song = found {
                 let _: OK = try await send("/api/songs", method: "POST", body: ["song": song.json])
             }
-            return try await send("/api/songs/\(id)")
+            r = try await send("/api/songs/\(id)")
+        }
+        switch r {
+        case .detail(let d): return d
+        case .redirect(let main) where hops < 2 && main != id: return try await song(main, hops: hops + 1)
+        case .redirect: throw APIError(message: "曲を開けませんでした")
         }
     }
 
@@ -163,10 +182,19 @@ enum API {
         return r.reactions
     }
 
-    static func mark(_ songId: String, start: Double, end: Double, kind: Kind) async throws -> MarkResponse {
-        try await send("/api/songs/\(songId)/moments", method: "POST", body: [
+    static func mark(_ songId: String, start: Double, end: Double, kind: Kind, youtubeId: String?) async throws -> MarkResponse {
+        var body: [String: Any] = [
             "seconds": Int(start), "endSeconds": Int(end.rounded(.up)), "kind": kind.rawValue, "deviceId": deviceId,
-        ])
+        ]
+        if let youtubeId { body["youtubeId"] = youtubeId }
+        return try await send("/api/songs/\(songId)/moments", method: "POST", body: body)
+    }
+
+    private struct PastedVideo: Decodable { let video: Video }
+
+    static func addVideo(_ songId: String, url: String) async throws -> Video {
+        let r: PastedVideo = try await send("/api/songs/\(songId)/youtube", method: "PUT", body: ["url": url])
+        return r.video
     }
 }
 
