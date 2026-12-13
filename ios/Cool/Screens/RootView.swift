@@ -3,6 +3,7 @@ import SwiftUI
 enum Tab: Hashable { case feed, explore, ranking, collection }
 
 struct RootView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var tab: Tab = .feed
     @State private var posting = false
     @State private var opened: OpenedClip?
@@ -55,6 +56,7 @@ struct RootView: View {
             guard url.host() == "c", let id = Int(url.lastPathComponent) else { return }
             Task {
                 if let r = try? await API.moment(id) {
+                    Track.send(.share_open, momentId: r.moment.id, songId: r.song.id)
                     opened = OpenedClip(id: id, songId: r.song.id, start: r.moment.seconds, end: r.moment.endSeconds, youtubeId: r.moment.youtubeId)
                 }
             }
@@ -62,6 +64,8 @@ struct RootView: View {
         .environment(\.navigate, go)
         // ログインしていれば、ほかの端末で付けたリアクションも手元にそろえる
         .task { await AuthStore.shared.refresh() }
+        .task { Track.send(.visit, detail: "app") }
+        .onChange(of: scenePhase) { _, phase in if phase != .active { Track.flush() } }
     }
 
     /// 画面の奥からほかのタブや切り抜く画面へ移る

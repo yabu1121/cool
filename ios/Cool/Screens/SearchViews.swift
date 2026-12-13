@@ -415,6 +415,7 @@ struct PostView: View {
         }
         .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
         .task {
+            Track.send(.post_open)
             guard let me = try? await API.me() else { return }
             var seen = Set<String>()
             recent = Array((me.reacted + me.mine).filter { seen.insert($0.song.id).inserted }.prefix(8))
