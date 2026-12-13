@@ -170,7 +170,7 @@ struct RankingView: View {
                     RankRow(id: s.song.id, song: s.song, start: s.sample?.seconds ?? 0, end: s.sample?.endSeconds ?? 0, sub: "切り抜き \(s.posts)", score: s.score, clip: false)
                 }
             } else {
-                rows = try await API.rankMoments(period, kind).map { m in
+                rows = try await visible(API.rankMoments(period, kind)) { $0.authorKey }.map { m in
                     RankRow(id: String(m.id), song: m.song, start: m.seconds, end: m.endSeconds, sub: "\(m.kind.label) \(clock(m.seconds))", score: period == "all" ? m.likes : (m.periodLikes ?? m.likes), clip: true, youtubeId: m.youtubeId)
                 }
             }

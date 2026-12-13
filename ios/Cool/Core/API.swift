@@ -109,6 +109,7 @@ enum API {
         let kind: Kind
         let likes: Int
         let periodLikes: Int?
+        var authorKey: String?
         let song: Song
     }
 
@@ -188,6 +189,14 @@ enum API {
         ]
         if let youtubeId { body["youtubeId"] = youtubeId }
         return try await send("/api/songs/\(songId)/moments", method: "POST", body: body)
+    }
+
+    static func report(_ momentId: Int, reason: String) async throws {
+        let _: OK = try await send("/api/moments/\(momentId)/report", method: "POST", body: ["reason": reason])
+    }
+
+    static func remove(_ momentId: Int, token: String?) async throws {
+        let _: OK = try await send("/api/moments/\(momentId)", method: "DELETE", body: token.map { ["token": $0] } ?? [:])
     }
 
     private struct PastedVideo: Decodable { let video: Video }

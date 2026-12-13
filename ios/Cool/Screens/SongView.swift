@@ -25,6 +25,8 @@ struct SongView: View {
     @State private var posted: Moment?
     @State private var formError: String?
     @ObservedObject private var agreements = Stores.agreements
+    @ObservedObject private var blocked = Stores.blocked
+    @ObservedObject private var tokens = Stores.tokens
 
     private let lead = 1.0
     private let maxRange = 60.0
@@ -267,27 +269,32 @@ struct SongView: View {
             VStack(alignment: .leading, spacing: 12) {
                 SongRow(song: detail.song)
                 let current = current(detail)
-                let list = current.map { c in detail.moments.filter { ($0.youtubeId ?? detail.song.youtubeId) == c } } ?? detail.moments
+                let all = visible(detail.moments) { $0.authorKey }
+                let list = current.map { c in all.filter { ($0.youtubeId ?? detail.song.youtubeId) == c } } ?? all
                 Text("\(current != nil && (detail.videos?.count ?? 0) > 1 ? "この動画の切り抜き" : "この曲の切り抜き") \(list.count)").font(AppFont.jp(15))
                 if list.isEmpty {
                     Text("まだ切り抜かれていません").font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub)
                 }
                 ForEach(list) { m in
+                    let mine = Stores.token(m.id) != nil || (detail.ownIds ?? []).contains(m.id)
                     VStack(alignment: .leading, spacing: 8) {
-                        Button {
-                            player.setLoop(m.seconds, m.endSeconds)
-                        } label: {
-                            HStack {
-                                Text("\(clock(m.seconds))–\(clock(m.endSeconds))").font(AppFont.num(16))
-                                Text(m.kind.label).font(AppFont.jp(11)).padding(.horizontal, 8).padding(.vertical, 3).background(Color.pale, in: Capsule())
-                                Spacer()
-                                Image(systemName: "play.circle.fill").foregroundStyle(Color.skyDeep)
+                        HStack(alignment: .top) {
+                            Button {
+                                player.setLoop(m.seconds, m.endSeconds)
+                            } label: {
+                                HStack {
+                                    Text("\(clock(m.seconds))–\(clock(m.endSeconds))").font(AppFont.num(16))
+                                    Text(m.kind.label).font(AppFont.jp(11)).padding(.horizontal, 8).padding(.vertical, 3).background(Color.pale, in: Capsule())
+                                    Spacer()
+                                    Image(systemName: "play.circle.fill").foregroundStyle(Color.skyDeep)
+                                }
                             }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(Color.ink)
+                            MomentMenu(moment: m, song: detail.song, mine: mine, onDelete: mine ? { try await remove(m) } : nil)
                         }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Color.ink)
                         if !m.body.isEmpty { Text(m.body).font(AppFont.jp(14)) }
-                        ReactionBar(momentId: m.id, counts: m.reactions)
+                        ReactionBar(momentId: m.id, counts: m.reactions, disabled: mine)
                     }
                     .padding(.vertical, 6)
                 }
@@ -342,6 +349,14 @@ struct SongView: View {
             }
             posting = false
         }
+    }
+
+    private func remove(_ m: Moment) async throws {
+        try await API.remove(m.id, token: Stores.token(m.id))
+        Stores.forgetToken(m.id)
+        if posted?.id == m.id { posted = nil }
+        detail?.moments.removeAll { $0.id == m.id }
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private func load() async {
