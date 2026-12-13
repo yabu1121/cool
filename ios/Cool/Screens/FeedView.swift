@@ -58,6 +58,7 @@ struct FeedView: View {
             }
             .padding(4)
             .background(.white.opacity(0.85), in: Capsule())
+            AccountButton()
         }
         .padding(.horizontal, 18)
         .padding(.top, 4)

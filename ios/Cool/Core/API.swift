@@ -86,8 +86,11 @@ enum API {
         }
     }
 
+    struct Deletion: Decodable, Equatable { let purgeAt: String }
+
     struct MeResponse: Decodable {
         let user: AuthUser?
+        let deletion: Deletion?
         var reacted: [MeMoment]
         var mine: [MeMoment]
     }
@@ -108,6 +111,17 @@ enum API {
 
     static func claim() async throws {
         let _: OK = try await send("/api/me/claim", method: "POST", body: ["deviceId": deviceId])
+    }
+
+    private struct DeleteResponse: Decodable { let purgeAt: String }
+
+    static func deleteAccount(reasons: [String], note: String) async throws -> String {
+        let r: DeleteResponse = try await send("/api/me/delete", method: "POST", body: ["confirm": true, "reasons": reasons, "note": note])
+        return r.purgeAt
+    }
+
+    static func cancelDelete() async throws {
+        let _: OK = try await send("/api/me/delete/cancel", method: "POST", body: [:])
     }
 
     static func signOut() async {
@@ -243,6 +257,10 @@ enum API {
     static func edit(_ momentId: Int, token: String, body: String) async throws -> Moment {
         let r: Edited = try await send("/api/moments/\(momentId)", method: "PATCH", body: ["token": token, "body": body])
         return r.moment
+    }
+
+    static func contact(body: String, replyTo: String) async throws {
+        let _: OK = try await send("/api/contact", method: "POST", body: ["body": body, "replyTo": replyTo])
     }
 
     static func report(_ momentId: Int, reason: String) async throws {
