@@ -37,4 +37,7 @@ test("記録の API は形の違うものを断り、知らない操作は捨て
 		data: { deviceId: "e2e-device-0001", events: [{ name: "visit", detail: "feed" }, { name: "hack" }, { name: "share", detail: "<script>" }] },
 	});
 	expect(ok.status()).toBe(204);
+	// まとめて送れる上限（40件）でも保存できる（D1 の値の数の上限を超えない）
+	const many = Array.from({ length: 40 }, () => ({ name: "feed_view", momentId: 1, songId: "1", detail: "new" }));
+	expect((await request.post("/api/events", { data: { deviceId: "e2e-device-0002", events: many } })).status()).toBe(204);
 });

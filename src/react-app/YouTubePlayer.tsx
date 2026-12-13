@@ -11,6 +11,7 @@ type YTPlayer = {
 	setVolume?: (volume: number) => void;
 	getCurrentTime: () => number;
 	getPlayerState: () => number;
+	getIframe?: () => HTMLIFrameElement | null;
 	destroy: () => void;
 };
 
@@ -36,6 +37,8 @@ const ENDED = 0;
 const PLAYING = 1;
 const BUFFERING = 3;
 const AUTOPLAY_GRACE_MS = 1200;
+// 2本目からは読み込みに時間がかかることがあるので、止められたと決めるまで長めに待つ
+const RELOAD_GRACE_MS = 3000;
 const TICK_MS = 200;
 
 let apiReady: Promise<YTNamespace> | null = null;
@@ -64,12 +67,14 @@ export type Range = { start: number; end: number };
 export type PlayerHandle = {
 	playFrom: (seconds: number) => void;
 	toggle: () => void;
+	pause: () => void;
 	load: (videoId: string, start: number) => void;
 	currentTime: () => number;
 	unmute: () => void;
 };
 
 type Props = {
+	/** 変わっても作り直さず、同じプレーヤーで読み込み直す（iPhone で一度出した音を保つため） */
 	videoId: string;
 	startAt?: number;
 	loop: Range | null;
@@ -85,7 +90,9 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 	const holder = useRef<HTMLDivElement>(null);
 	const player = useRef<YTPlayer | null>(null);
 	const ready = useRef(false);
-	const initialStart = useRef(startAt);
+	const startRef = useRef(startAt);
+	const videoRef = useRef(videoId);
+	const loaded = useRef<string | null>(null);
 	const loopRef = useRef(loop);
 	const tickRef = useRef(onTick);
 	const mutedRef = useRef(onMuted);
@@ -94,6 +101,8 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 	const volumeRef = useRef(volume);
 
 	useEffect(() => {
+		startRef.current = startAt;
+		videoRef.current = videoId;
 		loopRef.current = loop;
 		tickRef.current = onTick;
 		mutedRef.current = onMuted;
@@ -101,19 +110,51 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 		loopEndRef.current = onLoopEnd;
 	});
 
+	// 自動再生が止められたら、音を消して流し直す（ブラウザは触っていない音つき再生を止めることがある）
+	const graceTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	const watchAutoplay = (p: YTPlayer, wait = AUTOPLAY_GRACE_MS) => {
+		clearTimeout(graceTimer.current);
+		graceTimer.current = setTimeout(() => {
+			const state = p.getPlayerState();
+			if (state === PLAYING || state === BUFFERING) return;
+			p.mute();
+			p.playVideo();
+			mutedRef.current(true);
+		}, wait);
+	};
+
+	// プレーヤーは1回だけ作る。動画が変わったら下の effect で読み込み直す
 	useEffect(() => {
 		let cancelled = false;
-		let grace: ReturnType<typeof setTimeout> | undefined;
 		let ticker: ReturnType<typeof setInterval> | undefined;
 		const mount = document.createElement("div");
 		holder.current?.appendChild(mount);
 
+		// 区間の終わりを見る。タブが裏だとタイマーが間引かれるので、表に戻ったときにもすぐ見る
+		const check = (p: YTPlayer) => {
+			const t = p.getCurrentTime();
+			const state = p.getPlayerState();
+			const range = loopRef.current;
+			if (range && (t >= range.end || state === ENDED)) {
+				p.seekTo(range.start, true);
+				if (state === ENDED) p.playVideo();
+				loopEndRef.current?.();
+			}
+			// シークの直後の読み込み中（BUFFERING）も流れている扱いにする（ボタンが一瞬 ▶ に戻らないように）
+			tickRef.current(t, state === PLAYING || state === BUFFERING);
+		};
+		const onVisible = () => {
+			if (document.visibilityState === "visible" && player.current && ready.current) check(player.current);
+		};
+		document.addEventListener("visibilitychange", onVisible);
+
 		loadApi().then((YT) => {
 			if (cancelled) return;
+			const first = videoRef.current;
 			const p = new YT.Player(mount, {
-				videoId,
+				videoId: first,
 				playerVars: {
-					start: Math.floor(initialStart.current ?? 0),
+					start: Math.floor(startRef.current ?? 0),
 					autoplay: 1,
 					rel: 0,
 					playsinline: 1,
@@ -127,27 +168,15 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 					onError: () => errorRef.current(),
 					onReady: () => {
 						ready.current = true;
+						loaded.current = first;
 						if (volumeRef.current !== undefined) p.setVolume?.(volumeRef.current);
-						p.playVideo();
-						grace = setTimeout(() => {
-							const state = p.getPlayerState();
-							if (state === PLAYING || state === BUFFERING) return;
-							p.mute();
-							p.playVideo();
-							mutedRef.current(true);
-						}, AUTOPLAY_GRACE_MS);
-						ticker = setInterval(() => {
-							const t = p.getCurrentTime();
-							const state = p.getPlayerState();
-							const range = loopRef.current;
-							if (range && (t >= range.end || state === ENDED)) {
-								p.seekTo(range.start, true);
-								if (state === ENDED) p.playVideo();
-								loopEndRef.current?.();
-							}
-							// シークの直後の読み込み中（BUFFERING）も流れている扱いにする（ボタンが一瞬 ▶ に戻らないように）
-							tickRef.current(t, state === PLAYING || state === BUFFERING);
-						}, TICK_MS);
+						// 読み込み中に動画が変わっていたら、今の動画を読み込む
+						if (videoRef.current !== first) {
+							loaded.current = videoRef.current;
+							p.loadVideoById({ videoId: videoRef.current, startSeconds: startRef.current ?? 0 });
+						} else p.playVideo();
+						watchAutoplay(p);
+						ticker = setInterval(() => check(p), TICK_MS);
 					},
 				},
 			});
@@ -156,13 +185,28 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 
 		return () => {
 			cancelled = true;
-			clearTimeout(grace);
+			clearTimeout(graceTimer.current);
 			clearInterval(ticker);
+			document.removeEventListener("visibilitychange", onVisible);
 			ready.current = false;
-			player.current?.destroy();
+			const p = player.current;
+			// iframe は mount と置き換わっているので、本体を消さないと音が残ることがある
+			const iframe = p?.getIframe?.();
+			p?.destroy();
+			iframe?.remove();
 			player.current = null;
 			mount.remove();
 		};
+		// oxlint-disable-next-line react/exhaustive-deps -- プレーヤーは1回だけ作る。watchAutoplay は ref しか読まない
+	}, []);
+
+	useEffect(() => {
+		const p = player.current;
+		if (!p || !ready.current || loaded.current === videoId) return;
+		loaded.current = videoId;
+		p.loadVideoById({ videoId, startSeconds: startRef.current ?? 0 });
+		watchAutoplay(p, RELOAD_GRACE_MS);
+		// oxlint-disable-next-line react/exhaustive-deps -- 動画が変わったときだけ読み込み直す
 	}, [videoId]);
 
 	useEffect(() => {
@@ -175,6 +219,10 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 			if (!player.current || !ready.current) return;
 			player.current.seekTo(seconds, true);
 			player.current.playVideo();
+		},
+		pause: () => {
+			if (!player.current || !ready.current) return;
+			player.current.pauseVideo();
 		},
 		toggle: () => {
 			if (!player.current || !ready.current) return;

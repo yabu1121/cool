@@ -1047,6 +1047,7 @@ app.post("/api/contact", async (c) => {
 });
 
 const EVENT_BATCH = 40;
+const EVENT_CHUNK = 16;
 const EVENT_KEEP_MS = 90 * 86400000;
 const EVENT_DETAIL = /^[a-z0-9_-]{0,20}$/;
 const isEventName = (v: unknown): v is EventName => typeof v === "string" && (EVENT_NAMES as readonly string[]).includes(v);
@@ -1068,7 +1069,11 @@ app.post("/api/events", async (c) => {
 			songId: typeof e.songId === "string" && SONG_ID.test(e.songId) ? e.songId : null,
 			detail: typeof e.detail === "string" && EVENT_DETAIL.test(e.detail) ? e.detail : "",
 		}));
-	if (rows.length) await db(c.env).insert(events).values(rows);
+	// D1 は1回の問い合わせに値を100個までしか渡せない（1件に5個使うので、16件ずつに分ける）
+	const chunks = Array.from({ length: Math.ceil(rows.length / EVENT_CHUNK) }, (_, i) => rows.slice(i * EVENT_CHUNK, (i + 1) * EVENT_CHUNK));
+	const d = db(c.env);
+	const [head, ...rest] = chunks.map((chunk) => d.insert(events).values(chunk));
+	if (head) await d.batch([head, ...rest]);
 	return c.body(null, 204);
 });
 
