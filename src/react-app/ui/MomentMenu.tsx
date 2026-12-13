@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { track } from "../track";
-import { api, clipUrl, clock, REPORT_REASONS, shareText, type Moment, type Song } from "../api";
+import { api, clipUrl, REPORT_REASONS, shareText, type Moment, type Song } from "../api";
 import { More } from "./Icons";
 import { blockedAuthors, reportedMoments } from "./store";
 
@@ -12,8 +12,7 @@ const MomentMenu = ({ moment, song, mine = false, onDelete }: Props) => {
 	const [copied, setCopied] = useState(false);
 	const reported = reportedMoments.use().includes(moment.id);
 	const url = clipUrl(moment.id);
-	const text = `${song.title} / ${song.artistName} の ${clock(moment.seconds)}`;
-	const [tagged] = useState(() => shareText(song, moment));
+	const text = shareText(song, moment);
 
 	if (mode === "closed") {
 		return (
@@ -93,7 +92,7 @@ const MomentMenu = ({ moment, song, mine = false, onDelete }: Props) => {
 	return (
 		<span className="menu-pop">
 			<a
-				href={`https://x.com/intent/post?text=${encodeURIComponent(tagged)}&url=${encodeURIComponent(url)}`}
+				href={`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`}
 				target="_blank"
 				rel="noopener noreferrer"
 				onClick={() => track("share", { momentId: moment.id, detail: "x" })}
@@ -123,7 +122,7 @@ const MomentMenu = ({ moment, song, mine = false, onDelete }: Props) => {
 					type="button"
 					onClick={() => {
 						track("share", { momentId: moment.id, detail: "native" });
-						navigator.share({ title: "cool", text: tagged, url }).catch(() => undefined);
+						navigator.share({ title: "cool", text, url }).catch(() => undefined);
 					}}
 				>
 					その他

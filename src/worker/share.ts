@@ -1,34 +1,13 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { Context, Hono } from "hono";
-import { ImageResponse } from "workers-og";
-import logoSvg from "../../brand/cool-logo.svg?raw";
-import { moments, songs, type MomentKind } from "./db/schema";
+import { clock, cut, esc, KIND_LABEL, momentCard, songCard } from "./cards";
+import { moments, songs } from "./db/schema";
 
 const SITE = "cool";
-const KIND_LABEL: Record<MomentKind, string> = {
-	guitar: "ギターソロ",
-	bass: "ベース",
-	drums: "ドラム",
-	lyrics: "歌詞が刺さる",
-	vocal: "声",
-	intro: "イントロ",
-	riff: "リフ",
-};
 const MOMENT_ID = /^\d{1,12}$/;
 const SONG_ID = /^\d{1,20}$/;
 const IMAGE_TTL = 60 * 60 * 24 * 7;
-
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-
-const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-const cut = (v: string, n: number) =>
-	Array.from(v).length > n
-		? `${Array.from(v)
-				.slice(0, n - 1)
-				.join("")}…`
-		: v;
 
 type Meta = {
 	title: string;
@@ -91,56 +70,8 @@ const rewrite = async (c: Context<{ Bindings: Env }>, meta: Meta | null) => {
 	return out.transform(new Response(page.body, { status: 200, headers }));
 };
 
-const fontCache = new Map<string, ArrayBuffer>();
-
-const loadFont = async (family: string, text: string) => {
-	const key = `${family}:${text}`;
-	const hit = fontCache.get(key);
-	if (hit) return hit;
-	const css = await fetch(`https://fonts.googleapis.com/css2?family=${family}:wght@700&text=${encodeURIComponent(text)}`).then((r) => r.text());
-	const url = css.match(/src: url\((.+?)\) format\('(opentype|truetype)'\)/)?.[1];
-	if (!url) throw new Error(`font ${family}`);
-	const data = await fetch(url).then((r) => r.arrayBuffer());
-	if (fontCache.size > 50) fontCache.clear();
-	fontCache.set(key, data);
-	return data;
-};
-
-const logoUri = `data:image/svg+xml;base64,${btoa(logoSvg)}`;
-
-const card = async (o: { title: string; artist: string; art: string | null; time: string | null; kind: string | null; note: string | null }) => {
-	const title = cut(o.title, 28);
-	const artist = cut(o.artist, 30);
-	const note = o.note ? `「${cut(o.note, 34)}」` : "";
-	const jpText = `${title}${artist}${o.kind ?? ""}${note}の切り抜き件`;
-	const numText = `${o.time ?? ""}0123456789:–`;
-	const [zen, quick] = await Promise.all([loadFont("Zen+Maru+Gothic", jpText), loadFont("Quicksand", numText)]);
-	const art = o.art ? o.art.replace(/\d+x\d+bb/, "600x600bb") : null;
-	const html = `
-<div style="width:1200px;height:630px;display:flex;background:linear-gradient(180deg,#7CC6EE 0%,#BFE3F6 70%,#F7F8F9 100%);font-family:Zen;color:#2A323D;padding:56px;">
-  <div style="display:flex;position:relative;width:100%;height:100%;background:#FFFFFF;border-radius:48px;padding:44px;align-items:center;">
-    <div style="display:flex;width:400px;height:400px;border-radius:200px;background:#E0EFF8;align-items:center;justify-content:center;flex-shrink:0;">
-      <div style="display:flex;width:340px;height:340px;border-radius:170px;background-color:#2A323D;${art ? `background-image:url(${esc(art)});background-size:340px 340px;` : ""}"></div>
-    </div>
-    <div style="display:flex;flex-direction:column;margin-left:52px;flex:1;justify-content:center;padding-bottom:40px;">
-      ${o.kind ? `<div style="display:flex;align-self:flex-start;background:#FFD84D;border-radius:999px;padding:8px 22px;font-size:28px;margin-bottom:22px;">${esc(o.kind)}</div>` : ""}
-      ${o.time ? `<div style="display:flex;font-family:Quicksand;font-size:72px;line-height:1;margin-bottom:22px;">${esc(o.time)}</div>` : ""}
-      <div style="display:flex;font-size:48px;line-height:1.25;">${esc(title)}</div>
-      <div style="display:flex;font-size:30px;color:#5B6675;margin-top:10px;">${esc(artist)}</div>
-      ${note ? `<div style="display:flex;font-size:28px;margin-top:22px;">${esc(note)}</div>` : ""}
-    </div>
-    <img src="${logoUri}" width="150" height="95" style="position:absolute;right:44px;bottom:36px;" />
-  </div>
-</div>`;
-	return new ImageResponse(html, {
-		width: 1200,
-		height: 630,
-		fonts: [
-			{ name: "Zen", data: zen, weight: 700, style: "normal" },
-			{ name: "Quicksand", data: quick, weight: 700, style: "normal" },
-		],
-	});
-};
+// カードの柄を変えたら上げる。X などは画像を URL ごとに覚えているので、URL を変えて取り直させる
+const CARD_VERSION = 2;
 
 const cached = async (c: Context<{ Bindings: Env }>, make: () => Promise<Response | null>) => {
 	const cache = caches.default;
@@ -160,13 +91,15 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 			const row = await loadMoment(c.env, c.req.param("file").replace(/\.png$/, ""));
 			if (!row) return null;
 			const { moment, song } = row;
-			return card({
+			return momentCard({
+				id: moment.id,
 				title: song.title,
 				artist: song.artistName,
-				art: song.artworkUrl,
-				time: `${clock(moment.seconds)}–${clock(moment.endSeconds)}`,
-				kind: null,
-				note: moment.body || null,
+				kind: moment.kind,
+				seconds: moment.seconds,
+				endSeconds: moment.endSeconds,
+				durationMs: song.durationMs,
+				createdAt: new Date(moment.createdAt),
 			});
 		}),
 	);
@@ -175,7 +108,7 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 		cached(c, async () => {
 			const found = await loadSong(c.env, c.req.param("file").replace(/\.png$/, ""));
 			if (!found) return null;
-			return card({ title: found.song.title, artist: found.song.artistName, art: found.song.artworkUrl, time: null, kind: null, note: null });
+			return songCard({ title: found.song.title, artist: found.song.artistName, count: found.count });
 		}),
 	);
 
@@ -193,7 +126,7 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 			title,
 			description,
 			url,
-			image: `${origin}/og/c/${moment.id}.png`,
+			image: `${origin}/og/c/${moment.id}.png?v=${CARD_VERSION}`,
 			imageAlt: `${song.title} ${range} ${kind}`,
 			summary: description,
 			jsonLd: {
@@ -232,7 +165,7 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 			title,
 			description,
 			url,
-			image: `${origin}/og/s/${song.id}.png`,
+			image: `${origin}/og/s/${song.id}.png?v=${CARD_VERSION}`,
 			imageAlt: `${song.title} ${song.artistName}`,
 			summary: description,
 			jsonLd: {
