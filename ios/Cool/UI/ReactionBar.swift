@@ -3,12 +3,14 @@ import WidgetKit
 
 struct ReactionBar: View {
     let momentId: Int
+    var disabled = false
     @State var counts: ReactionCounts
     @ObservedObject private var mine = Stores.reactions
     @State private var bounce: Reaction?
 
-    init(momentId: Int, counts: ReactionCounts?) {
+    init(momentId: Int, counts: ReactionCounts?, disabled: Bool = false) {
         self.momentId = momentId
+        self.disabled = disabled
         _counts = State(initialValue: counts ?? [:])
     }
 
@@ -34,6 +36,9 @@ struct ReactionBar: View {
                     .scaleEffect(bounce == r ? 1.12 : 1)
                 }
                 .buttonStyle(.plain)
+                .disabled(disabled)
+                .opacity(disabled ? 0.55 : 1)
+                .accessibilityHint(disabled ? "自分の切り抜きです" : "")
                 .accessibilityLabel("\(r.label) \(counts[r.rawValue] ?? 0)")
                 .accessibilityAddTraits(on ? .isSelected : [])
             }

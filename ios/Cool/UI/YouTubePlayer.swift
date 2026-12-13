@@ -14,6 +14,13 @@ final class PlayerController: ObservableObject {
         if let start, let end, start.isFinite, end.isFinite { call("setLoop(\(start),\(end))") } else { call("setLoop(null,null)") }
     }
 
+    /// くり返す区間だけ変える（流す位置は動かさない）
+    func setRange(_ start: Double?, _ end: Double?) {
+        if let start, let end, start.isFinite, end.isFinite { call("setRange(\(start),\(end))") } else { call("setRange(null,null)") }
+    }
+
+    func playFrom(_ t: Double) { if t.isFinite { call("playFrom(\(t))") } }
+
     func toggle() { call("toggle()") }
     func seek(_ t: Double) { if t.isFinite { call("seek(\(t))") } }
 }
@@ -65,6 +72,8 @@ struct YouTubePlayer: UIViewRepresentable {
         function setLoop(s,e){loopS=s;loopE=e;if(s!==null){player.seekTo(s,true);player.playVideo();}}
         function toggle(){if(player.getPlayerState()==1){player.pauseVideo();}else{player.playVideo();}}
         function seek(t){player.seekTo(t,true);}
+        function setRange(s,e){loopS=s;loopE=e;}
+        function playFrom(t){player.seekTo(t,true);player.playVideo();}
         </script></body></html>
         """
     }

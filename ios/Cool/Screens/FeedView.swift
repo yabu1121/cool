@@ -2,7 +2,10 @@ import SwiftUI
 
 struct FeedView: View {
     @State private var top = false
-    @State private var list: [FeedMoment]?
+    @State private var loaded: [FeedMoment]?
+    @ObservedObject private var blocked = Stores.blocked
+
+    private var list: [FeedMoment]? { loaded.map { visible($0) { $0.authorKey } } }
     @State private var error: String?
     @State private var active: Int?
 
@@ -71,11 +74,11 @@ struct FeedView: View {
     }
 
     private func load() async {
-        list = nil
+        loaded = nil
         error = nil
         do {
             let l = top ? try await API.weeklyTop() : try await API.feed()
-            list = l
+            loaded = l
             active = l.first?.id
         } catch {
             self.error = error.localizedDescription
@@ -133,10 +136,14 @@ struct FeedSlide: View {
                         .foregroundStyle(m.body.isEmpty ? Color.sub : Color.ink)
                         .lineLimit(2)
                     ReactionBar(momentId: m.id, counts: m.reactions)
-                    NavigationLink(value: m.song) {
-                        Text("この曲で切り抜く")
+                    HStack {
+                        NavigationLink(value: m.song) {
+                            Text("この曲で切り抜く")
+                        }
+                        .buttonStyle(PillButtonStyle(fill: .sun))
+                        Spacer()
+                        MomentMenu(moment: m.moment, song: m.song)
                     }
-                    .buttonStyle(PillButtonStyle(fill: .sun))
                 }
             }
             Spacer(minLength: 96)
