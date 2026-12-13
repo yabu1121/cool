@@ -12,6 +12,7 @@ type YTPlayer = {
 	getCurrentTime: () => number;
 	getPlayerState: () => number;
 	getIframe?: () => HTMLIFrameElement | null;
+	getVideoData?: () => { video_id?: string } | undefined;
 	destroy: () => void;
 };
 
@@ -21,7 +22,7 @@ type YTNamespace = {
 		opts: {
 			videoId: string;
 			playerVars?: Record<string, number | string>;
-			events?: { onReady?: () => void; onError?: (e: { data: number }) => void };
+			events?: { onReady?: () => void; onError?: (e: { data: number }) => void; onStateChange?: (e: { data: number }) => void };
 		},
 	) => YTPlayer;
 };
@@ -33,6 +34,21 @@ declare global {
 	}
 }
 
+// localStorage に cool:debug-player=1 を入れたときだけ、プレーヤーの動きをコンソールに出す（裏のタブでの不具合を調べるため）
+const debug = (...args: unknown[]) => {
+	try {
+		if (localStorage.getItem("cool:debug-player") !== "1") return;
+	} catch {
+		return;
+	}
+	console.log(`[cool-player ${new Date().toISOString().slice(11, 23)} ${document.visibilityState}${document.hasFocus() ? "" : " blur"}]`, ...args);
+};
+
+const PAUSED = 2;
+const CUED = 5;
+const UNSTARTED = -1;
+// 読み込みを頼んだ動画にまだ切り替わっていないとき、頼み直すまでの間
+const RELOAD_RETRY_MS = 4000;
 const ENDED = 0;
 const PLAYING = 1;
 const BUFFERING = 3;
@@ -93,6 +109,9 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 	const startRef = useRef(startAt);
 	const videoRef = useRef(videoId);
 	const loaded = useRef<string | null>(null);
+	const loadedAt = useRef(0);
+	// 人が止めたかどうか（止めたものを、表に戻ったときに勝手に流さないため）
+	const userPaused = useRef(false);
 	const loopRef = useRef(loop);
 	const tickRef = useRef(onTick);
 	const mutedRef = useRef(onMuted);
@@ -117,6 +136,7 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 		graceTimer.current = setTimeout(() => {
 			const state = p.getPlayerState();
 			if (state === PLAYING || state === BUFFERING) return;
+			debug("autoplay blocked, muting", { state });
 			p.mute();
 			p.playVideo();
 			mutedRef.current(true);
@@ -135,7 +155,19 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 			const t = p.getCurrentTime();
 			const state = p.getPlayerState();
 			const range = loopRef.current;
+			// 次の動画を頼んでも、読み込まれるまでは前の動画の位置が返る。そこに新しい区間を当てると、
+			// 前の動画を巻き戻したり（ループに聞こえる）、さらに次へ進んだりするので、切り替わるまで待つ
+			const actual = p.getVideoData?.()?.video_id;
+			if (actual && loaded.current && actual !== loaded.current) {
+				if (Date.now() - loadedAt.current > RELOAD_RETRY_MS) {
+					debug("video not switched, reloading", { actual, want: loaded.current });
+					loadedAt.current = Date.now();
+					p.loadVideoById({ videoId: loaded.current, startSeconds: startRef.current ?? 0 });
+				}
+				return;
+			}
 			if (range && (t >= range.end || state === ENDED)) {
+				debug("range end", { t, range, state });
 				p.seekTo(range.start, true);
 				if (state === ENDED) p.playVideo();
 				loopEndRef.current?.();
@@ -144,9 +176,22 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 			tickRef.current(t, state === PLAYING || state === BUFFERING);
 		};
 		const onVisible = () => {
-			if (document.visibilityState === "visible" && player.current && ready.current) check(player.current);
+			debug("visibilitychange");
+			const p = player.current;
+			if (document.visibilityState !== "visible" || !p || !ready.current) return;
+			check(p);
+			// 裏にいる間に始められなかった再生を、戻ったときに流す（人が止めたものは流さない）
+			const state = p.getPlayerState();
+			if (!userPaused.current && (state === PAUSED || state === CUED || state === UNSTARTED)) {
+				debug("resume on visible", { state });
+				p.playVideo();
+			}
 		};
+		const onFocus = () => debug("window focus");
+		const onBlur = () => debug("window blur");
 		document.addEventListener("visibilitychange", onVisible);
+		window.addEventListener("focus", onFocus);
+		window.addEventListener("blur", onBlur);
 
 		loadApi().then((YT) => {
 			if (cancelled) return;
@@ -165,10 +210,16 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 					fs: 0,
 				},
 				events: {
-					onError: () => errorRef.current(),
+					onError: (e) => {
+						debug("error", e.data);
+						errorRef.current();
+					},
+					onStateChange: (e) => debug("state", e.data, p.getVideoData?.()?.video_id, p.getCurrentTime().toFixed(1)),
 					onReady: () => {
+						debug("ready", first);
 						ready.current = true;
 						loaded.current = first;
+						loadedAt.current = Date.now();
 						if (volumeRef.current !== undefined) p.setVolume?.(volumeRef.current);
 						// 読み込み中に動画が変わっていたら、今の動画を読み込む
 						if (videoRef.current !== first) {
@@ -188,6 +239,8 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 			clearTimeout(graceTimer.current);
 			clearInterval(ticker);
 			document.removeEventListener("visibilitychange", onVisible);
+			window.removeEventListener("focus", onFocus);
+			window.removeEventListener("blur", onBlur);
 			ready.current = false;
 			const p = player.current;
 			// iframe は mount と置き換わっているので、本体を消さないと音が残ることがある
@@ -203,7 +256,10 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 	useEffect(() => {
 		const p = player.current;
 		if (!p || !ready.current || loaded.current === videoId) return;
+		debug("load", videoId, startRef.current);
 		loaded.current = videoId;
+		loadedAt.current = Date.now();
+		userPaused.current = false;
 		p.loadVideoById({ videoId, startSeconds: startRef.current ?? 0 });
 		watchAutoplay(p, RELOAD_GRACE_MS);
 		// oxlint-disable-next-line react/exhaustive-deps -- 動画が変わったときだけ読み込み直す
@@ -217,6 +273,7 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 	useImperativeHandle(ref, () => ({
 		playFrom: (seconds) => {
 			if (!player.current || !ready.current) return;
+			userPaused.current = false;
 			player.current.seekTo(seconds, true);
 			player.current.playVideo();
 		},
@@ -226,11 +283,14 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 		},
 		toggle: () => {
 			if (!player.current || !ready.current) return;
-			if (player.current.getPlayerState() === PLAYING) player.current.pauseVideo();
+			userPaused.current = player.current.getPlayerState() === PLAYING;
+			if (userPaused.current) player.current.pauseVideo();
 			else player.current.playVideo();
 		},
 		load: (id, start) => {
 			if (!player.current || !ready.current) return;
+			loaded.current = id;
+			loadedAt.current = Date.now();
 			player.current.loadVideoById({ videoId: id, startSeconds: start });
 		},
 		currentTime: () => (player.current && ready.current ? player.current.getCurrentTime() : 0),

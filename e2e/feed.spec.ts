@@ -71,7 +71,7 @@ type YtWindow = { __ytCreated: number; __ytLoads: string[]; __ytPlayer: { t: num
 const yt = (page: import("@playwright/test").Page) =>
 	page.evaluate(() => {
 		const w = window as unknown as YtWindow;
-		return { created: w.__ytCreated, loads: w.__ytLoads };
+		return { created: w.__ytCreated ?? 0, loads: w.__ytLoads ?? [] };
 	});
 
 test("切り抜きが変わってもプレーヤーは作り直さず、同じプレーヤーで次の動画を読み込む", async ({ page }) => {
@@ -108,4 +108,25 @@ test("裏から戻ったとき、区間を過ぎていたらすぐ頭に戻す",
 		document.dispatchEvent(new Event("visibilitychange"));
 	});
 	expect(await page.evaluate(() => (window as unknown as YtWindow).__ytPlayer.t)).toBe(10);
+});
+
+test("次の動画の読み込みが遅くても、前の動画に新しい区間を当てて巻き戻したり飛ばしたりしない", async ({ page }) => {
+	// 裏のタブでは YouTube の読み込みが遅くなる。切り替わるまで 1.5 秒かかることにする
+	await page.addInitScript(() => {
+		(window as unknown as { __ytLoadDelay: number }).__ytLoadDelay = 1500;
+		const times: number[] = [];
+		(window as unknown as { __loadTimes: number[] }).__loadTimes = times;
+		const timer = setInterval(() => {
+			const w = window as unknown as { __ytLoads?: string[] };
+			if (w.__ytLoads && w.__ytLoads.length > times.length) times.push(performance.now());
+			if (times.length >= 3) clearInterval(timer);
+		}, 20);
+	});
+	await page.route("**/api/moments", (r) => r.fulfill({ json: { moments } }));
+	await page.goto("/");
+	await expect(page.getByText("切り抜き1", { exact: true })).toBeVisible();
+	await expect.poll(async () => (await yt(page)).loads.slice(0, 3), { timeout: 20_000 }).toEqual(["vid1", "vid2", "vid3"]);
+	const times = await page.evaluate(() => (window as unknown as { __loadTimes: number[] }).__loadTimes);
+	// 2本目は、切り替わって（1.5秒）から区間（1秒）を流し終えるまで次へ進まない
+	expect(times[2] - times[1]).toBeGreaterThan(2_000);
 });
