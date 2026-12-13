@@ -34,7 +34,7 @@ import {
 	type VideoCandidate,
 } from "./youtube";
 
-type Bindings = Env & { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string };
+type Bindings = Env & { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string; SELF_EMAILS?: string };
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -1052,11 +1052,23 @@ const EVENT_KEEP_MS = 90 * 86400000;
 const EVENT_DETAIL = /^[a-z0-9_-]{0,20}$/;
 const isEventName = (v: unknown): v is EventName => typeof v === "string" && (EVENT_NAMES as readonly string[]).includes(v);
 
+const isSelf = async (env: Bindings, headers: Headers) => {
+	const list = (env.SELF_EMAILS ?? "")
+		.split(",")
+		.map((e) => e.trim().toLowerCase())
+		.filter(Boolean);
+	if (!list.length) return false;
+	const u = await currentUser(env, headers).catch(() => null);
+	return !!u?.email && list.includes(u.email.toLowerCase());
+};
+
 app.post("/api/events", async (c) => {
 	const input = await c.req.json<{ deviceId?: unknown; events?: unknown }>().catch(() => null);
 	if (typeof input?.deviceId !== "string" || !DEVICE_ID.test(input.deviceId) || !Array.isArray(input.events)) {
 		return c.json({ error: "記録の形が違います" }, 400);
 	}
+	// 作った本人がログインして使っている分は数えない（SELF_EMAILS にカンマ区切りで置く）
+	if (await isSelf(c.env, c.req.raw.headers)) return c.body(null, 204);
 	const actor = await authorKeyOf(input.deviceId);
 	const rows = input.events
 		.slice(0, EVENT_BATCH)
