@@ -216,6 +216,11 @@ const FeedPage = () => {
 	// 裏ではなめらかに動かさない。戻ったときに途中の切り抜きを通って、次々に読み込まないように
 	const go = (i: number) => {
 		if (!slides.current[i]) return;
+		try {
+			if (localStorage.getItem("cool:debug-player") === "1") console.log("[cool-feed]", document.visibilityState, "go", i);
+		} catch {
+			// 出せなくても進む
+		}
 		setActive(i);
 		slides.current[i]?.scrollIntoView({ behavior: document.visibilityState === "visible" ? "smooth" : "auto", block: "start" });
 	};
