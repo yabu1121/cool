@@ -10,6 +10,8 @@ struct SongView: View {
     @State private var picked: String?
     @State private var choosing = false
     @State private var broken = false
+    /// 開いたあとに動画を選び直したか。選び直したら、渡された区間ではなく頭から流す
+    @State private var repicked = false
     @State private var popular = false
     @State private var pasteURL = ""
     @State private var pasting = false
@@ -97,6 +99,7 @@ struct SongView: View {
     private func pick(_ v: Video) {
         if detail?.videos?.contains(v) != true { detail?.videos = (detail?.videos ?? []) + [v] }
         picked = v.youtubeId
+        repicked = true
         choosing = false
         broken = false
         player.failed = false
@@ -108,7 +111,7 @@ struct SongView: View {
     @ViewBuilder private func videoBox(_ vid: String) -> some View {
         Card(padding: 8) {
             VideoBox {
-                YouTubePlayer(videoId: vid, start: picked == nil ? clip?.0 ?? 0 : 0, loop: picked == nil ? clip : nil, controller: player)
+                YouTubePlayer(videoId: vid, start: repicked ? 0 : clip?.0 ?? 0, loop: repicked ? nil : clip, controller: player)
                     .id(vid)
             }
         }
