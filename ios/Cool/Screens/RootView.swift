@@ -10,6 +10,7 @@ struct RootView: View {
     /// 増やすとフィードを読み直す（投稿したあと「フィードで見る」で、いま投稿した切り抜きを先頭に出す）
     @State private var feedVersion = 0
     @State private var postPath = NavigationPath()
+    @State private var collectionPath = NavigationPath()
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -18,7 +19,7 @@ struct RootView: View {
                 case .feed: FeedView().id(feedVersion)
                 case .explore: NavigationStack { ExploreView() }
                 case .ranking: NavigationStack { RankingView() }
-                case .collection: NavigationStack { CollectionView() }
+                case .collection: NavigationStack(path: $collectionPath) { CollectionView() }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -59,6 +60,8 @@ struct RootView: View {
             }
         }
         .environment(\.navigate, go)
+        // ログインしていれば、ほかの端末で付けたリアクションも手元にそろえる
+        .task { await AuthStore.shared.refresh() }
     }
 
     /// 画面の奥からほかのタブや切り抜く画面へ移る
@@ -67,7 +70,10 @@ struct RootView: View {
         openedSong = nil
         switch route {
         case .feed: posting = false; tab = .feed; feedVersion += 1
-        case .account: posting = false; tab = .collection
+        case .account:
+            posting = false
+            tab = .collection
+            collectionPath = NavigationPath([AppScreen.settings])
         case .post:
             // 切り抜く画面の奥にいるときは、曲を選ぶところまで戻す
             postPath = NavigationPath()

@@ -136,10 +136,25 @@ struct SongDetail: Codable {
 }
 
 struct SongSummary: Codable, Identifiable {
+    struct Mark: Codable { let seconds: Double; let endSeconds: Double }
+
     let song: Song
     let total: Int
     let score: Int
+    var kinds: [String: Int]? = nil
+    var top: Moment? = nil
+    var marks: [Mark]? = nil
     var id: String { song.id }
+}
+
+/// YouTube のリンクから調べた動画と、曲の候補
+struct Resolved: Decodable {
+    struct VideoInfo: Decodable { let title: String; let channel: String }
+    let youtubeId: String
+    let start: Double?
+    let video: VideoInfo
+    let query: String
+    var candidates: [Song]
 }
 
 /// 「2:14」「2：14」「134」を秒にする。読めなければ nil
