@@ -28,13 +28,20 @@ struct MomentMenu: View {
     var body: some View {
         Menu {
             Section {
-                Button { open("https://x.com/intent/post", ["text": shareMessage, "url": url.absoluteString]) } label: {
+                Button {
+                    Track.send(.share, momentId: moment.id, detail: "x")
+                    open("https://x.com/intent/post", ["text": shareMessage, "url": url.absoluteString])
+                } label: {
                     Label("X で送る", systemImage: "paperplane")
                 }
-                Button { open("https://social-plugins.line.me/lineit/share", ["url": url.absoluteString, "text": plain]) } label: {
+                Button {
+                    Track.send(.share, momentId: moment.id, detail: "line")
+                    open("https://social-plugins.line.me/lineit/share", ["url": url.absoluteString, "text": plain])
+                } label: {
                     Label("LINE で送る", systemImage: "bubble.left")
                 }
                 Button {
+                    Track.send(.share, momentId: moment.id, detail: "copy")
                     UIPasteboard.general.string = "\(plain)\n\(url.absoluteString)"
                     copied = true
                 } label: {
@@ -43,6 +50,7 @@ struct MomentMenu: View {
                 ShareLink(item: url, message: Text(shareMessage)) {
                     Label("その他", systemImage: "square.and.arrow.up")
                 }
+                .simultaneousGesture(TapGesture().onEnded { Track.send(.share, momentId: moment.id, detail: "native") })
             }
             Section {
                 if mine, onDelete != nil {

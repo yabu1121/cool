@@ -63,7 +63,8 @@ struct FeedView: View {
                                         onNext: { go(i + 1, items) },
                                         // 区間を流し終えたら次の切り抜きへ。設定で切っているときと、1件しかないときはその区間をくり返す
                                         onEnd: prefs.autoNext && looped ? { go(i + 1, items) } : nil,
-                                        onSkip: looped ? { go(i + 1, items) } : nil
+                                        onSkip: looped ? { go(i + 1, items) } : nil,
+                                        tab: top ? "top" : "new"
                                     )
                                     .containerRelativeFrame(.vertical)
                                     .id(item.id)
@@ -86,6 +87,11 @@ struct FeedView: View {
             .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
         }
         .task(id: top) { await load() }
+        .onChange(of: active) { _, id in
+            if let id, let i = index(of: id), let list, !list.isEmpty {
+                Track.send(.feed_view, momentId: list[i % list.count].id, detail: top ? "top" : "new")
+            }
+        }
     }
 
     private func go(_ i: Int, _ items: [Item]) {
@@ -147,6 +153,7 @@ struct FeedSlide: View {
     var onEnd: (() -> Void)? = nil
     /// 動画が流せないとき
     var onSkip: (() -> Void)? = nil
+    var tab = "new"
     @StateObject private var player = PlayerController()
 
     var body: some View {
@@ -236,7 +243,11 @@ struct FeedSlide: View {
             Spacer(minLength: 96)
         }
         .padding(.horizontal, 14)
-        .onChange(of: player.loopEnds) { if active { onEnd?() } }
+        .onChange(of: player.loopEnds) {
+            guard active else { return }
+            Track.send(.feed_complete, momentId: m.id, detail: tab)
+            onEnd?()
+        }
         .onChange(of: player.failed) { _, failed in if failed, active { onSkip?() } }
     }
 }

@@ -263,6 +263,15 @@ enum API {
         let _: OK = try await send("/api/contact", method: "POST", body: ["body": body, "replyTo": replyTo])
     }
 
+    /// 使われ方の記録を送る。失敗しても何もしない（使う人の操作を止めない）
+    nonisolated static func sendEvents(_ events: [[String: Any]]) async {
+        var req = URLRequest(url: base.appending(path: "api/events"))
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["deviceId": deviceId, "events": events])
+        _ = try? await URLSession.shared.data(for: req)
+    }
+
     static func report(_ momentId: Int, reason: String) async throws {
         let _: OK = try await send("/api/moments/\(momentId)/report", method: "POST", body: ["reason": reason])
     }
