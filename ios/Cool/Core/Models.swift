@@ -88,7 +88,7 @@ struct Moment: Codable, Identifiable, Hashable {
     let endSeconds: Double
     var youtubeId: String?
     let kind: Kind
-    let body: String
+    var body: String
     let likes: Int
     let authorKey: String?
     let createdAt: String
@@ -140,4 +140,33 @@ struct SongSummary: Codable, Identifiable {
     let total: Int
     let score: Int
     var id: String { song.id }
+}
+
+/// 「2:14」「2：14」「134」を秒にする。読めなければ nil
+func parseClock(_ v: String) -> Double? {
+    let t = v.trimmingCharacters(in: .whitespaces)
+    let parts = t.split(whereSeparator: { $0 == ":" || $0 == "：" })
+    if parts.count == 2, parts[0].count <= 2, parts[1].count <= 2, let m = Int(parts[0]), let s = Int(parts[1]), s < 60 { return Double(m * 60 + s) }
+    if parts.count == 1, t.count <= 4, let s = Int(t) { return Double(s) }
+    return nil
+}
+
+private let isoFull: ISO8601DateFormatter = {
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return f
+}()
+
+private let isoPlain = ISO8601DateFormatter()
+
+func parseDate(_ iso: String) -> Date? { isoFull.date(from: iso) ?? isoPlain.date(from: iso) }
+
+/// 「たった今」「3分前」「2時間前」「4日前」
+func timeAgo(_ iso: String, now: Date = .now) -> String {
+    guard let d = parseDate(iso) else { return "" }
+    let sec = max(0, Int(now.timeIntervalSince(d)))
+    if sec < 60 { return "たった今" }
+    if sec < 3600 { return "\(sec / 60)分前" }
+    if sec < 86400 { return "\(sec / 3600)時間前" }
+    return "\(sec / 86400)日前"
 }
