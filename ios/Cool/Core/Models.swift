@@ -86,6 +86,7 @@ struct Moment: Codable, Identifiable, Hashable {
     let songId: String
     let seconds: Double
     let endSeconds: Double
+    let youtubeId: String?
     let kind: Kind
     let body: String
     let likes: Int
@@ -99,6 +100,7 @@ struct FeedMoment: Codable, Identifiable, Hashable {
     let songId: String
     let seconds: Double
     let endSeconds: Double
+    let youtubeId: String?
     let kind: Kind
     let body: String
     let likes: Int
@@ -107,8 +109,11 @@ struct FeedMoment: Codable, Identifiable, Hashable {
     var reactions: ReactionCounts?
     let song: Song
 
+    /// 切り抜きを作った動画。古いデータで空のときは曲の動画で流す（Web の FeedPage と同じ）
+    var video: String? { youtubeId ?? song.youtubeId }
+
     var moment: Moment {
-        Moment(id: id, songId: songId, seconds: seconds, endSeconds: endSeconds, kind: kind, body: body, likes: likes, authorKey: authorKey, createdAt: createdAt, reactions: reactions)
+        Moment(id: id, songId: songId, seconds: seconds, endSeconds: endSeconds, youtubeId: youtubeId, kind: kind, body: body, likes: likes, authorKey: authorKey, createdAt: createdAt, reactions: reactions)
     }
 }
 

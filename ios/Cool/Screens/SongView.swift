@@ -4,6 +4,8 @@ import WidgetKit
 struct SongView: View {
     let songId: String
     var clip: (Double, Double)? = nil
+    /// 開いた切り抜きの動画。なければ曲の動画で流す
+    var video: String? = nil
     var known: Song? = nil
     @State private var detail: SongDetail?
     @State private var error: String?
@@ -55,7 +57,7 @@ struct SongView: View {
     @ViewBuilder private func video(_ song: Song) -> some View {
         Card(padding: 8) {
             VideoBox {
-                if let vid = song.youtubeId {
+                if let vid = video ?? song.youtubeId {
                     YouTubePlayer(videoId: vid, start: clip?.0 ?? 0, loop: clip, controller: player)
                 } else {
                     Text("この曲の動画はまだありません").font(AppFont.jp(13)).foregroundStyle(Color.skyPale)
@@ -201,7 +203,7 @@ struct SongView: View {
         formError = nil
         Task {
             do {
-                let r = try await API.mark(song.id, start: d.0, end: d.1, kind: kind)
+                let r = try await API.mark(song.id, start: d.0, end: d.1, kind: kind, video: video ?? song.youtubeId)
                 Stores.tokens.set("\(r.moment.id):\(r.editToken)", true)
                 posted = r.moment
                 draft = nil
