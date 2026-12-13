@@ -70,12 +70,29 @@ enum API {
         let seconds: Double
         let endSeconds: Double
         let song: Song
+        var songId: String?
+        var youtubeId: String?
+        var kind: Kind?
+        var body: String?
+        var authorKey: String?
+        var createdAt: String?
+        /// 自分が付けたリアクション（反応したものだけ）
+        var kinds: [Reaction]?
+        /// 反応した時（反応したものだけ）
+        var at: String?
+
+        var moment: Moment {
+            Moment(id: id, songId: songId ?? song.id, seconds: seconds, endSeconds: endSeconds, youtubeId: youtubeId, kind: kind ?? .vocal, body: body ?? "", likes: 0, authorKey: authorKey, createdAt: createdAt ?? "")
+        }
     }
+
+    struct Deletion: Decodable, Equatable { let purgeAt: String }
 
     struct MeResponse: Decodable {
         let user: AuthUser?
-        let reacted: [MeMoment]
-        let mine: [MeMoment]
+        let deletion: Deletion?
+        var reacted: [MeMoment]
+        var mine: [MeMoment]
     }
 
     static func me() async throws -> MeResponse {
@@ -94,6 +111,17 @@ enum API {
 
     static func claim() async throws {
         let _: OK = try await send("/api/me/claim", method: "POST", body: ["deviceId": deviceId])
+    }
+
+    private struct DeleteResponse: Decodable { let purgeAt: String }
+
+    static func deleteAccount(reasons: [String], note: String) async throws -> String {
+        let r: DeleteResponse = try await send("/api/me/delete", method: "POST", body: ["confirm": true, "reasons": reasons, "note": note])
+        return r.purgeAt
+    }
+
+    static func cancelDelete() async throws {
+        let _: OK = try await send("/api/me/delete/cancel", method: "POST", body: [:])
     }
 
     static func signOut() async {
@@ -229,6 +257,10 @@ enum API {
     static func edit(_ momentId: Int, token: String, body: String) async throws -> Moment {
         let r: Edited = try await send("/api/moments/\(momentId)", method: "PATCH", body: ["token": token, "body": body])
         return r.moment
+    }
+
+    static func contact(body: String, replyTo: String) async throws {
+        let _: OK = try await send("/api/contact", method: "POST", body: ["body": body, "replyTo": replyTo])
     }
 
     static func report(_ momentId: Int, reason: String) async throws {

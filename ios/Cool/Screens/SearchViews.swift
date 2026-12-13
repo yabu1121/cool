@@ -30,6 +30,8 @@ struct SongRoute: Hashable {
     let songId: String
     var video: String? = nil
     var start: Double? = nil
+    /// 渡すと start〜end をくり返す
+    var end: Double? = nil
 }
 
 // Apple は同じ回線から検索が続くと数分断るので、打ち終わってから送る
