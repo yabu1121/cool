@@ -6,6 +6,8 @@ struct SongView: View {
     var clip: (Double, Double)? = nil
     var known: Song? = nil
     var video: String? = nil
+    /// 区間なしで、ここから流す（リンクに時間が付いていたとき）
+    var startAt: Double? = nil
     @State private var detail: SongDetail?
     @State private var picked: String?
     @State private var choosing = false
@@ -135,7 +137,7 @@ struct SongView: View {
     @ViewBuilder private func videoBox(_ vid: String) -> some View {
         Card(padding: 8) {
             VideoBox {
-                YouTubePlayer(videoId: vid, start: repicked ? 0 : clip?.0 ?? 0, loop: repicked ? nil : clip, controller: player)
+                YouTubePlayer(videoId: vid, start: repicked ? 0 : clip?.0 ?? startAt ?? 0, loop: repicked ? nil : clip, controller: player)
                     .id(vid)
             }
         }

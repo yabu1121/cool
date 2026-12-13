@@ -143,9 +143,42 @@ enum API {
         return r.songs
     }
 
-    static func clippedSongs() async throws -> [SongSummary] {
-        let r: SongsResponse = try await send("/api/songs")
+    static func clippedSongs(popular: Bool = false, kind: Kind? = nil) async throws -> [SongSummary] {
+        var c = URLComponents()
+        c.path = "/api/songs"
+        c.queryItems = [URLQueryItem(name: "sort", value: popular ? "popular" : "new")]
+        if let kind { c.queryItems?.append(URLQueryItem(name: "kind", value: kind.rawValue)) }
+        let r: SongsResponse = try await send(c.string!)
         return r.songs
+    }
+
+    private struct FoundSongs: Decodable { let songs: [Song] }
+
+    /// 曲を探す。Apple に直接聞き、断られたらサーバーに聞き直す
+    static func search(_ term: String) async throws -> [Song] {
+        do {
+            return try await ITunes.search(term)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            var c = URLComponents()
+            c.path = "/api/search"
+            c.queryItems = [URLQueryItem(name: "q", value: term)]
+            let r: FoundSongs = try await send(c.string!)
+            return r.songs
+        }
+    }
+
+    static func resolve(_ url: String) async throws -> Resolved {
+        var r: Resolved = try await send("/api/resolve", method: "POST", body: ["url": url])
+        if r.candidates.isEmpty, !r.query.isEmpty {
+            r.candidates = Array(((try? await ITunes.search(r.query)) ?? []).prefix(8))
+        }
+        return r
+    }
+
+    static func saveSong(_ song: Song) async throws {
+        let _: OK = try await send("/api/songs", method: "POST", body: ["song": song.json])
     }
 
     /// 同じ曲の別の版を開くと、サーバーは本の曲の ID を `{ redirect }` で返す
@@ -241,7 +274,8 @@ enum ITunes {
     private static func get(_ path: String, _ query: [String: String]) async throws -> [Song] {
         var c = URLComponents(string: "https://itunes.apple.com/\(path)")!
         c.queryItems = (["country": "JP", "lang": "ja_jp"].merging(query) { $1 }).map { URLQueryItem(name: $0.key, value: $0.value) }
-        let (data, _) = try await URLSession.shared.data(from: c.url!)
+        let (data, res) = try await URLSession.shared.data(from: c.url!)
+        guard (res as? HTTPURLResponse)?.statusCode == 200 else { throw APIError(message: "曲を探せませんでした") }
         return try JSONDecoder().decode(Results.self, from: data).results.compactMap(\.song)
     }
 
