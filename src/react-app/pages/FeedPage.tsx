@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, clock, kindOf, songLength, type FeedMoment, type Moment } from "../api";
 import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
@@ -51,47 +51,51 @@ const Intro = ({ onClose }: { onClose: () => void }) => (
 	</div>
 );
 
-type SlideProps = {
-	m: FeedMoment;
-	active: boolean;
-	player: RefObject<PlayerHandle | null>;
-	muted: boolean;
-	onMuted: (muted: boolean) => void;
-	onEnd?: () => void;
-	onSkip?: () => void;
-};
+const videoOf = (m: FeedMoment) => m.youtubeId ?? m.song.youtubeId ?? null;
 
-const SlideVideo = ({ m, active, player, muted, onMuted, onEnd, onSkip }: SlideProps) => {
-	const [now, setNow] = useState(m.seconds);
-	const range = useMemo(() => ({ start: m.seconds, end: m.endSeconds }), [m.seconds, m.endSeconds]);
-	const level = volume.use();
-
-	if (!(m.youtubeId ?? m.song.youtubeId)) {
+// 切り抜きごとの動画の枠。今の1枚は空けておき、上に重ねたプレーヤー（Stage）が入る
+const SlideVideo = ({ m, active }: { m: FeedMoment; active: boolean }) => {
+	if (!videoOf(m)) {
 		return (
 			<div className="video">
 				<div className="video-empty">この曲の動画はまだありません</div>
 			</div>
 		);
 	}
-
-	if (!active) {
-		return (
-			<div className="video">
-				<div className="poster" aria-hidden="true">
-					{m.song.artworkUrl && <img src={m.song.artworkUrl} alt="" loading="lazy" />}
-					<span>
-						<Play /> {clock(m.seconds)} から
-					</span>
-				</div>
-			</div>
-		);
-	}
-
+	if (active) return <div className="video" />;
 	return (
-		<div className="video tappable" onClick={() => (muted ? player.current?.unmute() : player.current?.toggle())}>
+		<div className="video">
+			<div className="poster" aria-hidden="true">
+				{m.song.artworkUrl && <img src={m.song.artworkUrl} alt="" loading="lazy" />}
+				<span>
+					<Play /> {clock(m.seconds)} から
+				</span>
+			</div>
+		</div>
+	);
+};
+
+type StageProps = {
+	m: FeedMoment;
+	stage: RefObject<HTMLDivElement | null>;
+	player: RefObject<PlayerHandle | null>;
+	muted: boolean;
+	onMuted: (muted: boolean) => void;
+	onEnd: () => void;
+	onSkip?: () => void;
+};
+
+// フィードのプレーヤーは1つだけ。切り抜きが変わっても作り直さず、次の動画を読み込む。
+// 作り直すと iPhone では切り抜きごとにタップが要り、裏のタブでは古いプレーヤーの音が残ることがあるため
+const Stage = ({ m, stage, player, muted, onMuted, onEnd, onSkip }: StageProps) => {
+	const [now, setNow] = useState(m.seconds);
+	const range = useMemo(() => ({ start: m.seconds, end: m.endSeconds }), [m.seconds, m.endSeconds]);
+	const level = volume.use();
+	return (
+		<div ref={stage} className="video tappable feed-stage" onClick={() => (muted ? player.current?.unmute() : player.current?.toggle())}>
 			<YouTubePlayer
 				ref={player}
-				videoId={(m.youtubeId ?? m.song.youtubeId)!}
+				videoId={videoOf(m)!}
 				startAt={m.seconds}
 				loop={range}
 				onTick={(t) => setNow(t)}
@@ -133,8 +137,8 @@ const FeedPage = () => {
 	const slides = useRef<(HTMLElement | null)[]>([]);
 	const box = useRef<HTMLDivElement>(null);
 	const player = useRef<PlayerHandle>(null);
-	const [mutedAt, setMutedAt] = useState<number | null>(null);
-	const videoMuted = mutedAt === active;
+	const stage = useRef<HTMLDivElement>(null);
+	const [videoMuted, setVideoMuted] = useState(false);
 
 	useEffect(() => {
 		let on = true;
@@ -189,8 +193,15 @@ const FeedPage = () => {
 	useEffect(() => {
 		const root = box.current;
 		if (!root || !shown) return;
+		// 付けた直後の最初の通知は、今見えている1枚を知らせるだけなので使わない。
+		// 使うと、下に並びを足したとき（スクロールが動かない裏のタブなど）に、前の1枚へ戻ってしまう
+		let first = true;
 		const io = new IntersectionObserver(
 			(entries) => {
+				if (first) {
+					first = false;
+					return;
+				}
 				for (const e of entries) {
 					if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.index));
 				}
@@ -201,11 +212,69 @@ const FeedPage = () => {
 		return () => io.disconnect();
 	}, [shown]);
 
-	const go = useCallback((i: number) => slides.current[i]?.scrollIntoView({ behavior: "smooth", block: "start" }), []);
+	// 次へ進むのはスクロールを待たずに決める（タブが裏だと、見えている1枚の判定が届かないため）。
+	// 裏ではなめらかに動かさない。戻ったときに途中の切り抜きを通って、次々に読み込まないように
+	const go = (i: number) => {
+		if (!slides.current[i]) return;
+		setActive(i);
+		slides.current[i]?.scrollIntoView({ behavior: document.visibilityState === "visible" ? "smooth" : "auto", block: "start" });
+	};
 	// 区間を流し終えたら次の切り抜きへ（最後のあとは下に足した一周目が続く）。設定で切っているときと、1件しかないときはその区間をくり返す
 	const advance = autoNext.use();
 	const next = advance && looped ? () => go(active + 1) : undefined;
-	const activeId = shown?.[active]?.m.id;
+	const current = shown?.[active]?.m ?? null;
+	const activeId = current?.id;
+	const currentVideo = current ? videoOf(current) : null;
+
+	// プレーヤーに渡す切り抜き。動画のない1枚に来ても、プレーヤーは消さずに前の動画のまま止めておく
+	const [stageClip, setStageClip] = useState<FeedMoment | null>(null);
+	if (current && currentVideo && current !== stageClip) setStageClip(current);
+
+	// 同じ動画の別の切り抜きに移ったときは、読み込み直さないのでその区間の頭へ動かす。動画のない切り抜きでは止める
+	const last = useRef<{ key: string; video: string | null } | null>(null);
+	const activeKey = current ? `${active}:${current.id}` : null;
+	useEffect(() => {
+		if (!activeKey || !current) return;
+		const prev = last.current;
+		last.current = { key: activeKey, video: currentVideo };
+		if (!currentVideo) player.current?.pause();
+		else if (prev && prev.key !== activeKey && prev.video === currentVideo) player.current?.playFrom(current.seconds);
+		// oxlint-disable-next-line react/exhaustive-deps -- 今の1枚が変わったときだけ動かす
+	}, [activeKey]);
+
+	// プレーヤーを、今の1枚の動画の枠にぴったり重ねる（DOM を動かすと iframe が読み込み直されるので、位置だけ合わせる）
+	useLayoutEffect(() => {
+		const root = box.current;
+		const el = stage.current;
+		if (!root || !el) return;
+		const place = () => {
+			const slot = slides.current[active]?.querySelector<HTMLElement>(".video");
+			if (!slot || !currentVideo) {
+				el.style.visibility = "hidden";
+				return;
+			}
+			let top = 0;
+			let left = 0;
+			for (let n: HTMLElement | null = slot; n && n !== root; n = n.offsetParent as HTMLElement | null) {
+				top += n.offsetTop;
+				left += n.offsetLeft;
+			}
+			Object.assign(el.style, {
+				visibility: "visible",
+				top: `${top}px`,
+				left: `${left}px`,
+				width: `${slot.offsetWidth}px`,
+				height: `${slot.offsetHeight}px`,
+				borderRadius: getComputedStyle(slot).borderRadius,
+			});
+		};
+		place();
+		const ro = new ResizeObserver(place);
+		ro.observe(root);
+		const slide = slides.current[active];
+		if (slide) ro.observe(slide);
+		return () => ro.disconnect();
+	}, [active, shown, currentVideo, intro]);
 	useEffect(() => {
 		if (activeId) track("feed_view", { momentId: activeId, detail: tab });
 	}, [activeId, active, tab]);
@@ -245,6 +314,7 @@ const FeedPage = () => {
 			<div className="feedbox" ref={box} role="feed" aria-label="切り抜き" aria-busy={!list}>
 				{loaded.error && loaded.tab === tab && <p className="error slide">{loaded.error}</p>}
 				{!list && !loaded.error && <p className="muted slide">読み込み中…</p>}
+				{stageClip && <Stage m={stageClip} stage={stage} player={player} muted={videoMuted} onMuted={setVideoMuted} onEnd={ended} onSkip={next} />}
 				{list && list.length === 0 && (
 					<div className="slide" style={{ justifyContent: "center", alignItems: "center", textAlign: "center" }}>
 						<EmptyArt size={140} />
@@ -270,15 +340,7 @@ const FeedPage = () => {
 						>
 							{isArrived && intro && <Intro onClose={closeIntro} />}
 							<div className="slide-video boom">
-								<SlideVideo
-									m={m}
-									active={i === active}
-									player={player}
-									muted={i === active && videoMuted}
-									onMuted={(v) => setMutedAt(v ? i : null)}
-									onEnd={ended}
-									onSkip={next}
-								/>
+								<SlideVideo m={m} active={i === active} />
 							</div>
 
 							<section className={`card slide-info boom ${isArrived ? "arrived" : ""}`} style={{ animationDelay: "0.1s" }}>

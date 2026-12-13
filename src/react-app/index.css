@@ -1049,6 +1049,14 @@ select {
 	overflow: hidden;
 }
 
+/* フィードのプレーヤー。今の1枚の動画の枠に重ね、スクロールといっしょに動く */
+.feed-stage {
+	position: absolute;
+	z-index: 3;
+	min-height: 0;
+	visibility: hidden;
+}
+
 /* 届いた切り抜き（/c/:id）。先頭の1枚だけ黄色い縁と札で目立たせる */
 .slide-info.arrived {
 	box-shadow: 0 0 0 4px var(--yellow);

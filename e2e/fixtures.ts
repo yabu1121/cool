@@ -4,6 +4,7 @@ const FAKE_YT = `
 (() => {
   class Player {
     constructor(el, opts) {
+      window.__ytCreated = (window.__ytCreated || 0) + 1; window.__ytPlayer = this; window.__ytLoads = [opts.videoId];
       this.opts = opts; this.t = (opts.playerVars && opts.playerVars.start) || 0; this.state = -1; this.muted = false;
       const box = document.createElement("div"); box.className = "fake-yt"; box.style.cssText = "position:absolute;inset:0;background:#333";
       el.replaceWith(box); this.box = box;
@@ -11,7 +12,7 @@ const FAKE_YT = `
       setTimeout(() => opts.events && opts.events.onReady && opts.events.onReady(), 50);
     }
     playVideo() { if (window.__forceMuted && !this.muted) return; this.state = 1; } pauseVideo() { this.state = 2; }
-    seekTo(s) { this.t = s; } loadVideoById(o) { this.t = o.startSeconds || 0; this.state = 1; }
+    seekTo(s) { this.t = s; } loadVideoById(o) { window.__ytLoads.push(o.videoId); this.t = o.startSeconds || 0; this.state = 1; }
     mute() { this.muted = true; } unMute() { this.muted = false; } isMuted() { return this.muted; }
     getCurrentTime() { return this.t; } getPlayerState() { return this.state; } destroy() { this.box.remove(); }
     setOption() {} unloadModule() {}
