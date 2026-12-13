@@ -8,7 +8,7 @@ import Sky from "./ui/Sky";
 
 const Layout = () => {
 	const { pathname } = useLocation();
-	const full = pathname === "/";
+	const full = pathname === "/" || pathname.startsWith("/c/");
 	const { data: session } = authClient.useSession();
 	const userId = session?.user.id;
 

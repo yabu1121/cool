@@ -1049,6 +1049,53 @@ select {
 	overflow: hidden;
 }
 
+/* 届いた切り抜き（/c/:id）。先頭の1枚だけ黄色い縁と札で目立たせる */
+.slide-info.arrived {
+	box-shadow: 0 0 0 4px var(--yellow);
+}
+
+.arrived-tag {
+	padding: 4px 12px;
+	border-radius: 999px;
+	background: var(--yellow);
+	font-size: 12px;
+	font-weight: 700;
+}
+
+.arrived-others {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.arrived-others .chip {
+	color: var(--ink);
+}
+
+.arrived-intro {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 4px 4px 4px 16px;
+	border-radius: 999px;
+	background: var(--white);
+	font-size: 12px;
+}
+
+.arrived-intro span {
+	flex: 1;
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.arrived-intro .icon-btn {
+	flex: none;
+	background: var(--gray);
+}
+
 .slide-nav {
 	display: flex;
 	align-items: center;
@@ -1159,6 +1206,18 @@ select {
 
 	.slide-body {
 		font-size: 21px;
+	}
+
+	.slide {
+		position: relative;
+	}
+
+	.arrived-intro {
+		position: absolute;
+		top: 76px;
+		left: 50%;
+		transform: translateX(-50%);
+		z-index: 4;
 	}
 
 	.time-big {
@@ -1429,6 +1488,13 @@ select {
 @media (max-width: 899px) {
 	.slide-info {
 		overflow-y: auto;
+	}
+
+	/* スマホではレコードを小さくし、リアクションと切り抜くボタンを最初の画面に入れる */
+	.slide-info .dial {
+		width: 84px;
+		height: 84px;
+		flex: none;
 	}
 }
 
@@ -1744,29 +1810,6 @@ select {
 	flex-direction: column;
 	align-items: center;
 	gap: 6px;
-}
-
-.shared-grid {
-	display: flex;
-	flex-direction: column;
-	gap: 14px;
-}
-
-@media (min-width: 900px) {
-	.shared-grid {
-		flex-direction: row;
-		align-items: flex-start;
-		gap: 24px;
-	}
-
-	.shared-grid > :first-child {
-		flex: 1;
-		min-width: 0;
-	}
-
-	.shared-grid > :last-child {
-		flex: 0 0 400px;
-	}
 }
 
 /* scrubber */
