@@ -1,6 +1,25 @@
 import { expect, test } from "./fixtures";
 
+// Apple の検索は、seed に動画付きで入れた「マリーゴールド」を返す（本物は版の並びが変わり、動画のない曲が先頭に来ることがある）
+const MARIGOLD = {
+	kind: "song",
+	trackId: 1402042897,
+	trackName: "マリーゴールド",
+	artistId: 1165017710,
+	artistName: "あいみょん",
+	collectionName: "マリーゴールド - Single",
+	trackViewUrl: "https://music.apple.com/jp/album/1402042886?i=1402042897",
+	trackTimeMillis: 308107,
+};
+
 test("曲を探して、時間で区間を決めて投稿し、反応して、消す", async ({ page }) => {
+	await page.route(/itunes\.apple\.com\/search/, (r) =>
+		r.fulfill({
+			contentType: "application/json",
+			headers: { "access-control-allow-origin": "*" },
+			body: JSON.stringify({ resultCount: 1, results: [MARIGOLD] }),
+		}),
+	);
 	await page.goto("/post");
 	await page.getByRole("searchbox").fill("マリーゴールド あいみょん");
 	await page
