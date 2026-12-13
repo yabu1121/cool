@@ -69,7 +69,7 @@ struct SongView: View {
                                     }
                                 }
                             }
-                            cutter(detail.song, length: currentVideo(detail)?.seconds ?? detail.song.length, video: current)
+                            cutter(detail.song, length: currentVideo(detail)?.seconds ?? detail.song.length, video: current, others: others(detail, video: current))
                         } else {
                             picker(detail)
                         }
@@ -221,9 +221,9 @@ struct SongView: View {
 
     private var hint: String {
         switch step {
-        case 1: player.playing ? "いいところが来たら「ここから」を押す" : "バーを動かすと、その位置から流れます"
+        case 1: player.playing ? "いいところが来たら「ここから」を押す" : "レコードかバーを押すと、その位置から流れます"
         case 2: "終わったら「ここまで」を押す"
-        case 3: "± で合わせて、種類を選ぶ"
+        case 3: "バーの端をなぞるか ± で合わせて、種類を選ぶ"
         default: "共有するか、フィードで見る"
         }
     }
@@ -237,7 +237,21 @@ struct SongView: View {
         return (f, max(h, player.time))
     }
 
-    @ViewBuilder private func cutter(_ song: Song, length: Double, video: String) -> some View {
+    /// この動画のほかの切り抜きの区間。区間を作っている間は出さない（自分の区間が見づらくなるため）
+    private func others(_ detail: SongDetail, video: String) -> [(Double, Double)] {
+        guard step == 1 else { return [] }
+        return visible(detail.moments) { $0.authorKey }
+            .filter { ($0.youtubeId ?? detail.song.youtubeId) == video }
+            .map { ($0.seconds, $0.endSeconds) }
+    }
+
+    private func setDraft(_ r: (Double, Double)) {
+        draft = r
+        loop = r
+        player.setRange(r.0, r.1)
+    }
+
+    @ViewBuilder private func cutter(_ song: Song, length: Double, video: String, others: [(Double, Double)]) -> some View {
         Card {
             VStack(spacing: 16) {
                 HStack(spacing: 6) {
@@ -251,8 +265,15 @@ struct SongView: View {
                 }
                 let clip = draft ?? posted.map { ($0.seconds, $0.endSeconds) } ?? loop
                 let shown = clip ?? marking
-                Dial(size: 220, length: length, start: shown?.0 ?? 0, end: shown?.1 ?? 0, art: song.artwork(600), playing: player.playing, now: player.time)
-                    .onTapGesture { player.toggle() }
+                let ceil = markCeil(length)
+                Dial(
+                    size: 230, length: length, start: shown?.0 ?? -1, end: shown?.1 ?? -1, art: song.artwork(600),
+                    playing: player.playing, now: player.time, others: others, editable: draft != nil,
+                    seekable: markFloor.flatMap { f in ceil.map { c in (f + 1)...max(f + 1, c - 1) } },
+                    onSeek: { seek($0, length: length) },
+                    onRange: { setDraft($0) },
+                    onTapCenter: { player.toggle() }
+                )
                 Text(hint).font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub).multilineTextAlignment(.center)
                 HStack(spacing: 12) {
                     Button { player.toggle() } label: {
@@ -267,8 +288,16 @@ struct SongView: View {
                         }
                     }
                 }
-                Slider(value: Binding(get: { player.time }, set: { seek($0, length: length) }), in: 0...length)
-                    .tint(.skyDeep)
+                Scrubber(
+                    duration: length, now: player.time, marks: others, range: marking ?? clip, editable: draft != nil,
+                    floor: markFloor, ceil: ceil,
+                    onSeek: { seek($0, length: length) },
+                    onRange: { setDraft($0) },
+                    onCommit: { part, r in
+                        // 直した側がすぐ聴けるように流す（終わりなら終わりの少し前から、それ以外は始まりから）
+                        player.playFrom(part == .end ? max(r.0, r.1 - endPreview) : r.0)
+                    }
+                )
 
                 if step <= 2 { tapControls(length) }
                 if let d = draft, posted == nil { adjust(d, song: song, length: length, video: video) }
@@ -461,7 +490,7 @@ struct SongView: View {
     private func seek(_ t: Double, length: Double) {
         var to = t
         if let f = markFloor, let c = markCeil(length) { to = min(c - 1, max(t, f + 1)) }
-        player.seek(to)
+        player.playFrom(to)
     }
 
     private func pickRange(_ r: (Double, Double)) {
