@@ -91,6 +91,7 @@ export type CardData = {
 	seconds: number;
 	endSeconds: number;
 	durationMs: number | null;
+	createdAt: Date;
 };
 
 type View = {
@@ -104,6 +105,13 @@ type View = {
 	p0: number;
 	p1: number;
 	dur: string;
+	date: string;
+};
+
+// 切り抜いた日（日本時間）を令和の年で書く
+const reiwa = (at: Date) => {
+	const jst = new Date(at.getTime() + 9 * 3600 * 1000);
+	return `令和${jst.getUTCFullYear() - 2018}年${jst.getUTCMonth() + 1}月${jst.getUTCDate()}日`;
 };
 
 const view = (d: CardData): View => {
@@ -119,6 +127,7 @@ const view = (d: CardData): View => {
 		p0: Math.min(0.98, d.seconds / total),
 		p1: Math.min(1, d.endSeconds / total),
 		dur: clock(total),
+		date: reiwa(d.createdAt),
 	};
 };
 
@@ -244,7 +253,7 @@ const chartCard: Template = {
     ${lined("処　方", `<div style="display:flex;">この区間を、気が済むまでくり返し聴くこと</div>`)}
   </div>
   <div style="display:flex;align-items:center;position:absolute;left:86px;bottom:56px;font-family:MinchoBody;font-size:24px;">
-    令和8年12月13日　cool 医院
+    ${v.date}　cool 医院
     <div style="display:flex;align-items:center;justify-content:center;width:84px;height:84px;margin-left:24px;border:5px solid ${SKY};border-radius:42px;color:#3A9BD0;font-family:Brush;font-size:30px;transform:rotate(-12deg);">cool</div>
   </div>
   ${tag()}
@@ -317,7 +326,7 @@ const thanksCard: Template = {
         ${row("", "ここに 感謝の気持ちを表します")}
       </div>
       <div style="display:flex;align-self:flex-start;align-items:center;font-size:30px;">
-        令和8年12月13日　聴いた人より
+        ${v.date}　聴いた人より
         <div style="display:flex;align-items:center;justify-content:center;width:90px;height:90px;margin-left:20px;background:${YELLOW};border:4px solid ${NAVY};font-size:30px;transform:rotate(4deg);">之印</div>
       </div>
     </div>

@@ -99,6 +99,7 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 				seconds: moment.seconds,
 				endSeconds: moment.endSeconds,
 				durationMs: song.durationMs,
+				createdAt: new Date(moment.createdAt),
 			});
 		}),
 	);
