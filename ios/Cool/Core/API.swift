@@ -70,12 +70,26 @@ enum API {
         let seconds: Double
         let endSeconds: Double
         let song: Song
+        var songId: String?
+        var youtubeId: String?
+        var kind: Kind?
+        var body: String?
+        var authorKey: String?
+        var createdAt: String?
+        /// 自分が付けたリアクション（反応したものだけ）
+        var kinds: [Reaction]?
+        /// 反応した時（反応したものだけ）
+        var at: String?
+
+        var moment: Moment {
+            Moment(id: id, songId: songId ?? song.id, seconds: seconds, endSeconds: endSeconds, youtubeId: youtubeId, kind: kind ?? .vocal, body: body ?? "", likes: 0, authorKey: authorKey, createdAt: createdAt ?? "")
+        }
     }
 
     struct MeResponse: Decodable {
         let user: AuthUser?
-        let reacted: [MeMoment]
-        let mine: [MeMoment]
+        var reacted: [MeMoment]
+        var mine: [MeMoment]
     }
 
     static func me() async throws -> MeResponse {

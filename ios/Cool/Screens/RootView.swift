@@ -59,6 +59,8 @@ struct RootView: View {
             }
         }
         .environment(\.navigate, go)
+        // ログインしていれば、ほかの端末で付けたリアクションも手元にそろえる
+        .task { await AuthStore.shared.refresh() }
     }
 
     /// 画面の奥からほかのタブや切り抜く画面へ移る

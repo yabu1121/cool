@@ -58,7 +58,12 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
 
     func refresh() async {
         guard token != nil else { user = nil; return }
-        if let me = try? await API.me() { user = me.user }
+        guard let me = try? await API.me() else { return }
+        user = me.user
+        // ほかの端末で付けたリアクションも、押した状態で出す
+        if me.user != nil {
+            for m in me.reacted { for k in m.kinds ?? [] { Stores.reactions.set("\(m.id):\(k.rawValue)", true) } }
+        }
     }
 
     func signIn() {
