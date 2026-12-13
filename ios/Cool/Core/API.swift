@@ -147,15 +147,33 @@ enum API {
         return r.songs
     }
 
-    static func song(_ id: String, known: Song? = nil) async throws -> SongDetail {
+    /// 同じ曲の別の版を開くと、サーバーは本の曲の ID を `{ redirect }` で返す
+    private enum SongResponse: Decodable {
+        case detail(SongDetail)
+        case redirect(String)
+
+        private struct Redirect: Decodable { let redirect: String }
+
+        init(from decoder: Decoder) throws {
+            if let r = try? Redirect(from: decoder) { self = .redirect(r.redirect) } else { self = .detail(try SongDetail(from: decoder)) }
+        }
+    }
+
+    static func song(_ id: String, known: Song? = nil, hops: Int = 0) async throws -> SongDetail {
+        let r: SongResponse
         do {
-            return try await send("/api/songs/\(id)")
+            r = try await send("/api/songs/\(id)")
         } catch let e as APIError where e.message.contains("取れませんでした") {
             let found: Song? = if let known, known.id == id { known } else { try? await ITunes.lookup(id) }
             if let song = found {
                 let _: OK = try await send("/api/songs", method: "POST", body: ["song": song.json])
             }
-            return try await send("/api/songs/\(id)")
+            r = try await send("/api/songs/\(id)")
+        }
+        switch r {
+        case .detail(let d): return d
+        case .redirect(let main) where hops < 2 && main != id: return try await song(main, hops: hops + 1)
+        case .redirect: throw APIError(message: "曲を開けませんでした")
         }
     }
 

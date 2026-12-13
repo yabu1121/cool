@@ -9,6 +9,7 @@ struct SongView: View {
     @State private var detail: SongDetail?
     @State private var picked: String?
     @State private var choosing = false
+    @State private var broken = false
     @State private var popular = false
     @State private var pasteURL = ""
     @State private var pasting = false
@@ -71,13 +72,17 @@ struct SongView: View {
             if picked == nil { picked = video }
             await load()
         }
+        .onChange(of: player.failed) { _, failed in
+            // 埋め込みが禁止されているなどで流せないときは、動画を選び直してもらう
+            if failed { broken = true }
+        }
         .onChange(of: player.time) { _, t in
             if let h = holdFrom, t - h >= maxRange - lead { finish(h, t) }
         }
     }
 
     private func current(_ detail: SongDetail) -> String? {
-        if choosing { return nil }
+        if choosing || broken { return nil }
         if let picked { return picked }
         let videos = detail.videos ?? []
         if clip != nil || videos.count <= 1 { return detail.song.youtubeId ?? videos.first?.youtubeId }
@@ -93,6 +98,8 @@ struct SongView: View {
         if detail?.videos?.contains(v) != true { detail?.videos = (detail?.videos ?? []) + [v] }
         picked = v.youtubeId
         choosing = false
+        broken = false
+        player.failed = false
         draft = nil
         posted = nil
         holdFrom = nil
