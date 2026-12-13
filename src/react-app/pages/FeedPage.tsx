@@ -1,6 +1,6 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
-import { api, clock, kindOf, songLength, type FeedMoment } from "../api";
+import { Link, useParams } from "react-router";
+import { api, clock, kindOf, songLength, type FeedMoment, type Moment } from "../api";
 import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
 import { Chevron, Play, Wave } from "../ui/Icons";
@@ -14,6 +14,42 @@ import EmptyArt from "../ui/EmptyArt";
 import { track } from "../track";
 
 type Tab = "new" | "top";
+
+// 届いた切り抜き（/c/:id から来たとき）。フィードの先頭に置き、同じ曲のほかの切り抜きも出す
+type Arrived = { id: string; m: FeedMoment | null; others: Moment[] };
+
+const INTRO_KEY = "cool:intro-seen";
+const OTHERS_MAX = 3;
+
+// 初めての端末だけ、届いた切り抜きの上に cool の説明を一行出す
+const useIntro = () => {
+	const [show, setShow] = useState(() => {
+		try {
+			return !localStorage.getItem(INTRO_KEY);
+		} catch {
+			return false;
+		}
+	});
+	useEffect(() => {
+		try {
+			localStorage.setItem(INTRO_KEY, "1");
+		} catch {
+			// 保存できなくても出すだけ
+		}
+	}, []);
+	return [show, () => setShow(false)] as const;
+};
+
+const Intro = ({ onClose }: { onClose: () => void }) => (
+	<div className="arrived-intro">
+		<span>
+			<b>cool</b>　曲のカッケー区間を切り抜いて送り合う
+		</span>
+		<button type="button" className="icon-btn" aria-label="説明を閉じる" onClick={onClose}>
+			×
+		</button>
+	</div>
+);
 
 type SlideProps = {
 	m: FeedMoment;
@@ -82,6 +118,10 @@ const SlideVideo = ({ m, active, player, muted, onMuted, onEnd, onSkip }: SlideP
 };
 
 const FeedPage = () => {
+	const { id: arrivedId } = useParams();
+	const [arrivedState, setArrived] = useState<Arrived | null>(null);
+	const arrived = arrivedId && arrivedState?.id === arrivedId ? arrivedState : null;
+	const [intro, closeIntro] = useIntro();
 	const [tab, setTab] = useState<Tab>("new");
 	const [loaded, setLoaded] = useState<{ tab: Tab; list: FeedMoment[] | null; error: string | null }>({
 		tab: "new",
@@ -105,7 +145,38 @@ const FeedPage = () => {
 		};
 	}, [tab]);
 
-	const list = useMemo(() => (loaded.tab === tab && loaded.list ? visibleTo(loaded.list, blocked) : null), [loaded, tab, blocked]);
+	useEffect(() => {
+		if (!arrivedId) return;
+		let on = true;
+		api
+			.moment(arrivedId)
+			.then(async (r) => {
+				if (!on) return;
+				setArrived({ id: arrivedId, m: { ...r.moment, song: r.song }, others: [] });
+				track("share_open", { momentId: r.moment.id, songId: r.song.id });
+				const detail = await api.song(r.song.id, r.song).catch(() => null);
+				if (!on || !detail || "redirect" in detail) return;
+				const others = detail.moments
+					.filter((x) => x.id !== r.moment.id)
+					.sort((a, b) => a.seconds - b.seconds)
+					.slice(0, OTHERS_MAX);
+				setArrived((a) => (a?.id === arrivedId ? { ...a, others } : a));
+			})
+			// 消された切り抜きなどで読めないときは、いつものフィードを出す
+			.catch(() => on && setArrived({ id: arrivedId, m: null, others: [] }));
+		return () => {
+			on = false;
+		};
+	}, [arrivedId]);
+
+	// 届いた切り抜きは「新着」の先頭に置く。読み込むまではフィードを出さない（先頭が入れ替わらないように）
+	const waiting = !!arrivedId && !arrived;
+	const list = useMemo(() => {
+		if (waiting || loaded.tab !== tab || !loaded.list) return null;
+		const base = arrived?.m && tab === "new" ? [arrived.m, ...loaded.list.filter((x) => x.id !== arrived.m!.id)] : loaded.list;
+		return visibleTo(base, blocked);
+	}, [loaded, tab, blocked, arrived, waiting]);
+	const arrivedMomentId = tab === "new" ? arrived?.m?.id : undefined;
 	const looped = (list?.length ?? 0) > 1;
 	// 最後に近づいたら、同じ並びをもう一周ぶん後ろに足す（最初へ巻き戻さず、下へ流れ続ける）
 	const rounds = list && looped ? Math.floor((active + 2) / list.length) + 1 : 1;
@@ -186,6 +257,7 @@ const FeedPage = () => {
 				{shown?.map(({ m, round }, i) => {
 					const k = kindOf(m.kind);
 					const len = songLength(m.song);
+					const isArrived = round === 0 && m.id === arrivedMomentId;
 					return (
 						<article
 							key={`${tab}-${round}-${m.id}`}
@@ -194,8 +266,9 @@ const FeedPage = () => {
 							ref={(el) => {
 								slides.current[i] = el;
 							}}
-							aria-label={`${m.song.title} ${clock(m.seconds)}から`}
+							aria-label={`${isArrived ? "届いた切り抜き " : ""}${m.song.title} ${clock(m.seconds)}から`}
 						>
+							{isArrived && intro && <Intro onClose={closeIntro} />}
 							<div className="slide-video boom">
 								<SlideVideo
 									m={m}
@@ -208,7 +281,7 @@ const FeedPage = () => {
 								/>
 							</div>
 
-							<section className="card slide-info boom" style={{ animationDelay: "0.1s" }}>
+							<section className={`card slide-info boom ${isArrived ? "arrived" : ""}`} style={{ animationDelay: "0.1s" }}>
 								<div className="row" style={{ gap: 16 }}>
 									<Dial size={120} len={len} start={m.seconds} end={m.endSeconds} art={m.song.artworkUrl} playing={i === active} />
 									<div className="stack" style={{ gap: 10, minWidth: 0 }}>
@@ -217,9 +290,10 @@ const FeedPage = () => {
 											<Wave width={22} />
 											{clock(m.endSeconds)}
 										</div>
-										<span className="chip" style={{ alignSelf: "flex-start" }}>
-											{k.label}
-										</span>
+										<div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+											<span className="chip">{k.label}</span>
+											{isArrived && <span className="arrived-tag">届いた切り抜き</span>}
+										</div>
 										<Link to={`/songs/${m.song.id}`} style={{ color: "var(--ink)", minWidth: 0 }}>
 											<span className="title ellipsis">{m.song.title}</span>
 											<span className="sub small ellipsis" style={{ display: "block" }}>
@@ -229,9 +303,7 @@ const FeedPage = () => {
 									</div>
 								</div>
 
-								<p className="slide-body" style={{ color: m.body ? "var(--ink)" : "var(--sub)" }}>
-									{m.body || "一言なし"}
-								</p>
+								{m.body && <p className="slide-body">{m.body}</p>}
 
 								<ReactionBar momentId={m.id} counts={m.reactions} />
 
@@ -241,6 +313,26 @@ const FeedPage = () => {
 									</Link>
 									<MomentMenu moment={m} song={m.song} />
 								</div>
+
+								{isArrived && arrived && arrived.others.length > 0 && (
+									<div className="arrived-others">
+										<span className="small sub">この曲のほかの切り抜き</span>
+										{arrived.others.map((o) => (
+											<Link
+												key={o.id}
+												to={`/c/${o.id}`}
+												className="chip"
+												onClick={() => {
+													// 別の届いた切り抜きへ移ったら、先頭から見せる
+													setActive(0);
+													box.current?.scrollTo({ top: 0 });
+												}}
+											>
+												{clock(o.seconds)}– {kindOf(o.kind).label}
+											</Link>
+										))}
+									</div>
+								)}
 
 								<nav className="slide-nav" aria-label="切り抜きの移動" style={{ marginTop: "auto" }}>
 									{i > 0 && (

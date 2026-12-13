@@ -19,6 +19,29 @@ test("切り抜きのページに共有カードと説明が入る", async ({ pa
 	await expect(page.getByText(m.song.title).first()).toBeVisible();
 });
 
+test("届いたリンクはフィードで開き、その切り抜きが先頭に印付きで出る。説明は初めての端末だけ", async ({ page, request }) => {
+	const { moments } = (await (await request.get("/api/moments")).json()) as { moments: { id: number; song: { title: string } }[] };
+	// 新着の先頭ではない切り抜きを選ぶ（先頭に来たことが分かるように）
+	const m = moments[moments.length - 1];
+	await page.goto(`/c/${m.id}`);
+	const first = page.locator(".slide").first();
+	await expect(first.getByText("届いた切り抜き")).toBeVisible();
+	await expect(first.getByText(m.song.title).first()).toBeVisible();
+	await expect(first.locator(".arrived-intro")).toBeVisible();
+	// 印は先頭の1枚だけ
+	await expect(page.locator(".slide-info.arrived")).toHaveCount(1);
+
+	await page.reload();
+	await expect(page.locator(".slide").first().getByText("届いた切り抜き")).toBeVisible();
+	await expect(page.locator(".arrived-intro")).toHaveCount(0);
+});
+
+test("消された切り抜きのリンクでも、いつものフィードが出る", async ({ page }) => {
+	await page.goto("/c/999999999");
+	await expect(page.locator(".slide").first()).toBeVisible();
+	await expect(page.locator(".slide-info.arrived")).toHaveCount(0);
+});
+
 test("ないページは 404、サイトマップと robots と llms.txt がある", async ({ request }) => {
 	expect((await request.get("/c/999999999")).status()).toBe(404);
 	const map = await (await request.get("/sitemap.xml")).text();
