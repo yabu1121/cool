@@ -191,6 +191,13 @@ enum API {
         return try await send("/api/songs/\(songId)/moments", method: "POST", body: body)
     }
 
+    private struct Edited: Decodable { let moment: Moment }
+
+    static func edit(_ momentId: Int, token: String, body: String) async throws -> Moment {
+        let r: Edited = try await send("/api/moments/\(momentId)", method: "PATCH", body: ["token": token, "body": body])
+        return r.moment
+    }
+
     static func report(_ momentId: Int, reason: String) async throws {
         let _: OK = try await send("/api/moments/\(momentId)/report", method: "POST", body: ["reason": reason])
     }

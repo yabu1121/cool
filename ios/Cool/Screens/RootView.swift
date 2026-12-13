@@ -7,12 +7,15 @@ struct RootView: View {
     @State private var posting = false
     @State private var opened: OpenedClip?
     @State private var openedSong: OpenedSong?
+    /// 増やすとフィードを読み直す（投稿したあと「フィードで見る」で、いま投稿した切り抜きを先頭に出す）
+    @State private var feedVersion = 0
+    @State private var postPath = NavigationPath()
 
     var body: some View {
         ZStack(alignment: .bottom) {
             Group {
                 switch tab {
-                case .feed: FeedView()
+                case .feed: FeedView().id(feedVersion)
                 case .explore: NavigationStack { ExploreView() }
                 case .ranking: NavigationStack { RankingView() }
                 case .collection: NavigationStack { CollectionView() }
@@ -20,28 +23,31 @@ struct RootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            BottomNav(tab: $tab) { posting = true }
+            BottomNav(tab: $tab) { go(.post) }
                 .padding(.horizontal, 14)
                 .padding(.bottom, 6)
         }
         .fullScreenCover(isPresented: $posting) {
-            NavigationStack { PostView() }
+            NavigationStack(path: $postPath) { PostView() }
+                .environment(\.navigate, go)
         }
         .sheet(item: $opened) { o in
             NavigationStack {
                 SongView(songId: o.songId, clip: (o.start, o.end), video: o.youtubeId)
                     .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
             }
+            .environment(\.navigate, go)
         }
         .sheet(item: $openedSong) { o in
             NavigationStack {
                 SongView(songId: o.id)
                     .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
             }
+            .environment(\.navigate, go)
         }
         .onOpenURL { url in
             guard url.scheme == "cool" else { return }
-            if url.host() == "post" { posting = true; return }
+            if url.host() == "post" { go(.post); return }
             if url.host() == "me" { tab = .collection; return }
             if url.host() == "ranking" { tab = .ranking; return }
             if url.host() == "songs", url.lastPathComponent.allSatisfy(\.isNumber) { openedSong = OpenedSong(id: url.lastPathComponent); return }
@@ -52,6 +58,34 @@ struct RootView: View {
                 }
             }
         }
+        .environment(\.navigate, go)
+    }
+
+    /// 画面の奥からほかのタブや切り抜く画面へ移る
+    private func go(_ route: AppRoute) {
+        opened = nil
+        openedSong = nil
+        switch route {
+        case .feed: posting = false; tab = .feed; feedVersion += 1
+        case .account: posting = false; tab = .collection
+        case .post:
+            // 切り抜く画面の奥にいるときは、曲を選ぶところまで戻す
+            postPath = NavigationPath()
+            posting = true
+        }
+    }
+}
+
+enum AppRoute { case feed, post, account }
+
+private struct NavigateKey: EnvironmentKey {
+    static let defaultValue: (AppRoute) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+    var navigate: (AppRoute) -> Void {
+        get { self[NavigateKey.self] }
+        set { self[NavigateKey.self] = newValue }
     }
 }
 
