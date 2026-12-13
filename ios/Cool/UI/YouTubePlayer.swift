@@ -6,6 +6,8 @@ final class PlayerController: ObservableObject {
     @Published var time: Double = 0
     @Published var playing = false
     @Published var failed = false
+    /// 区間の終わり（か動画の終わり）まで流れて頭に戻るたびに増える
+    @Published var loopEnds = 0
     fileprivate weak var webView: WKWebView?
 
     private func call(_ js: String) { webView?.evaluateJavaScript(js) }
@@ -68,7 +70,7 @@ struct YouTubePlayer: UIViewRepresentable {
         function post(){try{window.webkit.messageHandlers.yt.postMessage({t:player.getCurrentTime?player.getCurrentTime():0,s:player.getPlayerState?player.getPlayerState():-1})}catch(e){}}
         function onYouTubeIframeAPIReady(){player=new YT.Player('p',{videoId:\(idJSON),playerVars:{start:\(startSec),autoplay:1,playsinline:1,controls:0,rel:0,iv_load_policy:3,disablekb:1,cc_load_policy:0,fs:0},
         events:{onReady:function(){player.playVideo();},onStateChange:post,onError:function(){window.webkit.messageHandlers.yt.postMessage({e:1})}}});
-        setInterval(function(){if(!player||!player.getCurrentTime)return;var t=player.getCurrentTime();if(loopE!==null&&t>=loopE){player.seekTo(loopS,true);}post();},250);}
+        setInterval(function(){if(!player||!player.getCurrentTime)return;var t=player.getCurrentTime();var st=player.getPlayerState?player.getPlayerState():-1;if(loopE!==null&&(t>=loopE||st===0)){player.seekTo(loopS,true);if(st===0)player.playVideo();try{window.webkit.messageHandlers.yt.postMessage({l:1})}catch(e){}}post();},250);}
         function setLoop(s,e){loopS=s;loopE=e;if(s!==null){player.seekTo(s,true);player.playVideo();}}
         function toggle(){if(player.getPlayerState()==1){player.pauseVideo();}else{player.playVideo();}}
         function seek(t){player.seekTo(t,true);}
@@ -86,6 +88,7 @@ struct YouTubePlayer: UIViewRepresentable {
             guard let d = message.body as? [String: Any] else { return }
             Task { @MainActor in
                 if d["e"] != nil { controller.failed = true; return }
+                if d["l"] != nil { controller.loopEnds += 1; return }
                 if let t = d["t"] as? Double { controller.time = t }
                 if let s = d["s"] as? Int { controller.playing = s == 1 || s == 3 }
             }
