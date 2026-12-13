@@ -3,7 +3,6 @@ import WidgetKit
 
 struct CollectionView: View {
     @ObservedObject private var auth = AuthStore.shared
-    @ObservedObject private var agreements = Stores.agreements
     @ObservedObject private var tokens = Stores.tokens
     @State private var me: API.MeResponse?
     @State private var error: String?
@@ -30,7 +29,15 @@ struct CollectionView: View {
             SkyBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("コレクション").font(AppFont.jp(28))
+                    HStack {
+                        Text("コレクション").font(AppFont.jp(28))
+                        Spacer()
+                        NavigationLink(value: AppScreen.settings) {
+                            Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold)).foregroundStyle(Color.ink)
+                                .frame(width: 40, height: 40).background(.white, in: Circle())
+                        }
+                        .accessibilityLabel("その他")
+                    }
                     account
                     if let me { summary(me) }
                     HStack(spacing: 2) {
@@ -46,6 +53,12 @@ struct CollectionView: View {
             }
         }
         .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
+        .navigationDestination(for: AppScreen.self) { screen in
+            switch screen {
+            case .settings: SettingsView()
+            case .deleteAccount: DeleteAccountView()
+            }
+        }
         .navigationDestination(item: $listen) { r in
             SongView(songId: r.songId, clip: r.start.map { ($0, r.end ?? $0 + 10) }, video: r.video)
         }
@@ -57,6 +70,7 @@ struct CollectionView: View {
         }
         .task { await load() }
         .onChange(of: auth.user) { Task { await load() } }
+        .onChange(of: auth.deletion) { Task { await load() } }
     }
 
     private func load() async {
@@ -71,34 +85,12 @@ struct CollectionView: View {
 
     // MARK: アカウント
 
+    /// ログインしていなければログインをすすめ、削除を申し込んでいれば取り消しを出す。ログイン中は「その他」で見る
     @ViewBuilder private var account: some View {
-        Card {
-            if let u = auth.user {
-                HStack(spacing: 12) {
-                    AsyncImage(url: u.image.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: { Color.ink }
-                        .frame(width: 40, height: 40).clipShape(Circle())
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(u.name).font(AppFont.jp(15)).lineLimit(1)
-                        Text(u.email).font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
-                    }
-                    Spacer()
-                    Button("ログアウト") { Task { await auth.signOut() } }
-                        .buttonStyle(PillButtonStyle())
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("ログインすると、別の端末でもコレクションが見られます").font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub)
-                    ConsentToggle()
-                    let agreed = agreements.contains(Stores.terms) && agreements.contains(Stores.privacy)
-                    Button { auth.signIn() } label: {
-                        Label("Google でログイン", systemImage: "person.crop.circle").frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
-                    .disabled(auth.busy || !agreed)
-                    .opacity(auth.busy || !agreed ? 0.5 : 1)
-                    if let e = auth.error { Text(e).font(AppFont.jp(12)).foregroundStyle(.red) }
-                }
-            }
+        if auth.user == nil {
+            Card { LoginForm() }
+        } else if let d = auth.deletion {
+            Card { DeletionNotice(purgeAt: d.purgeAt) }
         }
     }
 
