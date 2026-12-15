@@ -228,19 +228,6 @@ export const api = {
 			...sendJson("POST", { done }),
 			headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
 		}),
-	adminNotices: (token: string) => request<{ items: Notice[] }>("/api/admin/notices", { headers: { Authorization: `Bearer ${token}` } }),
-	adminPostNotice: (token: string, title: string, body: string) =>
-		request<{ item: Notice }>("/api/admin/notices", {
-			...sendJson("POST", { title, body }),
-			headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-		}),
-	adminDeleteNotice: (token: string, id: number) =>
-		request<{ ok: true }>(`/api/admin/notices/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }),
-	adminPostRelease: (token: string, version: string, title: string, items: string[]) =>
-		request<{ ok: true }>("/api/admin/releases", {
-			...sendJson("POST", { version, title, items }),
-			headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-		}),
 	adminReports: (token: string) => request<{ items: ReportItem[] }>("/api/admin/reports", { headers: { Authorization: `Bearer ${token}` } }),
 	adminHide: (token: string, momentId: number, hidden: boolean) =>
 		request<{ id: number; hidden: boolean }>(`/api/admin/moments/${momentId}`, {
