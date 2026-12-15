@@ -191,9 +191,16 @@ const Crate = ({ recs, wide, focus, onFocus, onPut, hiddenKey, reduced, keys, di
 							{r.mine && <span className="num my-cut">MY CUT</span>}
 						</button>
 						{first && (
-							<span className="crate-divider" aria-hidden="true">
-								<span className="num">{r.monthLabel}</span>
-								<span>月</span>
+							<span className={`crate-divider ${r.shelf ? "shelf" : ""}`} aria-hidden="true">
+								{r.shelf ? (
+									// 自分の棚は、棚の名前を縦書きで
+									<span className="crate-shelf-name">{r.shelf.name}</span>
+								) : (
+									<>
+										<span className="num">{r.monthLabel}</span>
+										<span>月</span>
+									</>
+								)}
 							</span>
 						)}
 					</div>
