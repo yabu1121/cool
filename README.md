@@ -38,6 +38,7 @@ https://cool.y4bu.net
 - **共有カードにジャケットは使わない。** ジャケットは Apple の検索から借りているもので、cool の外（X など）に加工して出すと借りる条件から外れるため。柄は切り抜きの番号で10枚から決まり（`src/worker/cards.ts`）、柄を変えたら `CARD_VERSION` を上げて X などに取り直させる
 - **切り抜きと曲のページは、サーバーが HTML を書き換えて返す。** SPA のままだと X や LINE が title や og を読めないため。HTMLRewriter で title・説明・canonical・og・JSON-LD を入れる
 - **YouTube のプレーヤーは隠さない。** 規約どおり、タイトルとロゴは残し、字幕とマウスを乗せたときの操作だけ出さない
+- **開発中は動画の音を消して始める。** vite の開発サーバーと E2E で、裏で音が鳴らないように。音つきで確かめるときは localStorage に `cool:dev-sound=1` を入れる
 
 ### 守り
 
