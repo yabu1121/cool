@@ -28,7 +28,7 @@ struct SongView: View {
     @State private var formError: String?
     @State private var typed = ""
     @State private var note = ""
-    @State private var kindFilter: Kind?
+    @State private var clipsSheet = false
     /// くり返している区間（リンクやランキングから開いたとき・区間を決めたとき）
     @State private var loop: (Double, Double)?
     @ObservedObject private var auth = AuthStore.shared
@@ -36,80 +36,54 @@ struct SongView: View {
     @ObservedObject private var agreements = Stores.agreements
     @ObservedObject private var blocked = Stores.blocked
     @ObservedObject private var tokens = Stores.tokens
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @Environment(\.tabActive) private var tabActive
+    /// 下のメニューを隠す（曲のページは下のパネルが画面の下まで来るため）
+    @State private var chromeKey = UUID()
 
     private let lead = 1.0
     private let maxRange = 60.0
     /// 終わりを直したら、終わりの何秒前から流して確かめるか
     private let endPreview = 3.0
 
+    // 一画面に収める：上に戻る・曲名・切り抜き・…、真ん中に動画と円盤、下のパネルに段と時間のバーと操作
     var body: some View {
-        ZStack {
-            SkyBackground()
-            // 曲名・ジャケット・動画は手元にあれば先に出し、ほかの切り抜きや動画の一覧はあとから埋める
-            if detail != nil || known != nil || early != nil {
-                ScrollView {
-                    VStack(spacing: 16) {
-                        if let vid = detail.map(current) ?? early {
-                            if let detail, (detail.videos?.count ?? 0) > 1 {
-                                HStack {
-                                    Text(currentVideo(detail)?.title ?? detail.song.title)
-                                        .font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
-                                    Spacer()
-                                    Button("動画を変える") { choosing = true }
-                                        .buttonStyle(PillButtonStyle(fill: .white))
-                                        .font(AppFont.jp(12))
-                                }
-                            }
-                            videoBox(vid)
-                            if let l = loop, draft == nil, posted == nil {
-                                Card(padding: 14) {
-                                    HStack {
-                                        Text("\(clock(l.0))–\(clock(l.1)) をくり返し中").font(AppFont.num(15))
-                                        Spacer()
-                                        Button("続きも聴く") { setLoop(nil) }
-                                            .buttonStyle(PillButtonStyle())
-                                            .font(AppFont.jp(13))
-                                    }
-                                }
-                            }
-                            if let detail {
-                                cutter(detail.song, length: currentVideo(detail)?.seconds ?? detail.song.length, video: vid, others: others(detail, video: vid))
-                            } else {
-                                waitingDial
-                            }
-                        } else if let detail {
-                            picker(detail)
-                        } else {
-                            Card(padding: 8) {
-                                VideoBox {
-                                    AsyncImage(url: known?.artwork(600)) { $0.resizable().scaledToFill() } placeholder: { Color.ink }
-                                        .overlay(Color.black.opacity(0.35))
-                                        .clipped()
-                                }
-                            }
-                            waitingDial
-                        }
-                        if let detail {
-                            info(detail)
-                        } else if let known {
-                            Card { SongRow(song: known) }
-                        }
-                    }
-                    .padding(14)
-                    .padding(.bottom, 100)
-                }
-            } else if let error {
-                Text(error).font(AppFont.jp(14)).foregroundStyle(.red)
+        VStack(spacing: 8) {
+            header
+            if let detail, current(detail) == nil {
+                // 開いたとき：どの動画で切り抜くかを選んでもらう
+                ScrollView { picker(detail).padding(.horizontal, 14).padding(.bottom, 20) }
+                    .scrollBounceBehavior(.basedOnSize)
+            } else if detail == nil && known == nil && early == nil {
+                Spacer()
+                if let error { Text(error).font(AppFont.jp(14)).foregroundStyle(.red).padding(.horizontal, 20) } else { ProgressView() }
+                Spacer()
             } else {
-                ProgressView()
+                // 動画と円盤をひとかたまりにして、上のボタンと下のパネルのあいだの縦の真ん中へ
+                Spacer(minLength: 0)
+                VStack(spacing: 14) {
+                    videoArea
+                    stage
+                }
+                Spacer(minLength: 0)
+                panel
             }
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if let url = detail?.song.storeUrl.flatMap(URL.init(string:)) {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Link("Apple Music で聴く", destination: url).font(AppFont.jp(12))
-                }
+        .background(SkyBackground())
+        .ignoresSafeArea(edges: .bottom)
+        .foregroundStyle(Color.ink)
+        .toolbar(.hidden, for: .navigationBar)
+        // バーを隠しても、左端からのスワイプで戻れるように
+        .background(SwipeBackEnabler().frame(width: 0, height: 0))
+        .sheet(isPresented: $clipsSheet) {
+            if let detail {
+                SongClipsSheet(detail: detail, video: current(detail), onPlay: { m in
+                    clipsSheet = false
+                    if posted == nil && draft == nil && holdFrom == nil { setLoop((m.seconds, m.endSeconds)); player.playFrom(m.seconds) }
+                }, onDelete: { m in try await remove(m) })
+                .presentationDetents([.medium, .large])
+                .presentationBackground(Color.paper)
             }
         }
         .task {
@@ -119,6 +93,9 @@ struct SongView: View {
             Track.send(.song_open, songId: songId, detail: clip != nil || startAt != nil ? "link" : "")
             await load()
         }
+        .onAppear { NavChrome.shared.hide(chromeKey, tabActive) }
+        .onDisappear { NavChrome.shared.hide(chromeKey, false) }
+        .onChange(of: tabActive) { _, on in NavChrome.shared.hide(chromeKey, on) }
         .onChange(of: player.failed) { _, failed in
             // 埋め込みが禁止されているなどで流せないときは、動画を選び直してもらう
             if failed { broken = true }
@@ -135,252 +112,233 @@ struct SongView: View {
         return clip != nil ? known?.youtubeId : nil
     }
 
-    /// 読み込み中のレコード。ジャケットと区間は手元の分で先に出す
-    private var waitingDial: some View {
-        Card {
-            VStack(spacing: 16) {
-                Dial(
-                    size: 230, length: known?.length ?? 300, start: loop?.0 ?? -1, end: loop?.1 ?? -1, art: known?.artwork(600),
-                    playing: player.playing, now: player.time
-                )
-                if let error {
-                    Text(error).font(AppFont.jp(13)).foregroundStyle(.red)
-                } else {
-                    ProgressView()
-                }
+    private var song: Song? { detail?.song ?? known }
+
+    // MARK: 上
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            circleButton("chevron.left", "戻る") { dismiss() }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(song?.title ?? "").font(AppFont.jp(16)).lineLimit(1)
+                Text(song?.artistName ?? "").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
             }
-            .frame(maxWidth: .infinity)
-        }
-    }
-
-    private func current(_ detail: SongDetail) -> String? {
-        if choosing || broken { return nil }
-        if let picked { return picked }
-        let videos = detail.videos ?? []
-        if clip != nil || videos.count <= 1 { return detail.song.youtubeId ?? videos.first?.youtubeId }
-        return nil
-    }
-
-    private func currentVideo(_ detail: SongDetail) -> Video? {
-        guard let id = current(detail) else { return nil }
-        return detail.videos?.first { $0.youtubeId == id }
-    }
-
-    private func pick(_ v: Video) {
-        if detail?.videos?.contains(v) != true { detail?.videos = (detail?.videos ?? []) + [v] }
-        picked = v.youtubeId
-        repicked = true
-        loop = nil
-        choosing = false
-        broken = false
-        player.failed = false
-        draft = nil
-        posted = nil
-        holdFrom = nil
-    }
-
-    @ViewBuilder private func videoBox(_ vid: String) -> some View {
-        Card(padding: 8) {
-            VideoBox {
-                YouTubePlayer(videoId: vid, start: repicked ? 0 : clip?.0 ?? startAt ?? 0, loop: repicked ? nil : clip, controller: player)
-                    .id(vid)
-            }
-        }
-    }
-
-    @ViewBuilder private func picker(_ detail: SongDetail) -> some View {
-        let videos = (detail.videos ?? []).sorted {
-            popular ? ($0.views ?? -1) > ($1.views ?? -1) : ($0.order, -($0.views ?? -1)) < ($1.order, -($1.views ?? -1))
-        }
-        Card {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("切り抜く動画を選ぶ").font(AppFont.jp(16))
-                    Spacer()
-                    if videos.count > 1 {
-                        HStack(spacing: 2) {
-                            seg("本家順", !popular) { popular = false }
-                            seg("人気順", popular) { popular = true }
-                        }
-                        .padding(3).background(Color.pale, in: Capsule())
+            Spacer(minLength: 4)
+            if let detail {
+                Button { clipsSheet = true } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "list.bullet").font(.system(size: 12, weight: .bold))
+                        Text("切り抜き").font(AppFont.jp(12))
+                        Text("\(clips(detail).count)").font(AppFont.num(13))
                     }
+                    .padding(.horizontal, 12).frame(height: 36)
+                    .background(.white.opacity(0.9), in: Capsule())
                 }
-                ForEach(videos) { v in
-                    Button { pick(v) } label: {
-                        HStack(alignment: .top, spacing: 10) {
-                            AsyncImage(url: v.thumbnail) { $0.resizable().scaledToFill() } placeholder: { Color.pale }
-                                .frame(width: 112, height: 63).clipShape(RoundedRectangle(cornerRadius: 10))
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(v.title).font(AppFont.jp(13)).lineLimit(2).multilineTextAlignment(.leading)
-                                Text([v.channel, v.seconds.map { clock($0) }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ・ "))
-                                    .font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .foregroundStyle(Color.ink)
-                    }
-                    .buttonStyle(.plain)
-                }
-                if videos.isEmpty || pasting {
-                    Text(videos.isEmpty ? "この曲の動画が見つかりませんでした。YouTube のリンクを貼ってください。" : "ほかの YouTube の動画のリンクを貼ってください。")
-                        .font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
-                    TextField("https://youtu.be/...", text: $pasteURL)
-                        .textInputAutocapitalization(.never).keyboardType(.URL)
-                        .font(AppFont.jp(14, bold: false))
-                        .padding(12)
-                        .background(RoundedRectangle(cornerRadius: 14).stroke(Color.ring, lineWidth: 1.5))
-                    if let pasteError { Text(pasteError).font(AppFont.jp(12)).foregroundStyle(.red) }
-                    Button("この動画で切り抜く") { paste(detail.song.id) }
-                        .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
-                        .disabled(pasteURL.isEmpty)
-                } else {
-                    Button("ほかの動画のリンクを貼る") { pasting = true }
-                        .font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
-                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("この曲の切り抜き \(clips(detail).count)件")
             }
+            Menu {
+                if (detail?.videos?.count ?? 0) > 0 {
+                    Button { choosing = true } label: { Label("動画を変える", systemImage: "play.rectangle") }
+                }
+                if let url = song?.storeUrl.flatMap(URL.init(string:)) {
+                    Button { openURL(url) } label: { Label("Apple Music で聴く", systemImage: "music.note") }
+                }
+                ShareLink(item: API.base.appending(path: "songs/\(songId)")) { Label("曲を送る", systemImage: "square.and.arrow.up") }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold))
+                    .frame(width: 36, height: 36).background(.white.opacity(0.9), in: Circle())
+            }
+            .accessibilityLabel("その他")
         }
+        .padding(.horizontal, 14)
+        .padding(.top, 4)
     }
 
-    private func seg(_ label: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+    private func circleButton(_ icon: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(label).font(AppFont.jp(12))
-                .foregroundStyle(on ? .white : Color.ink)
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(on ? Color.ink : .clear, in: Capsule())
+            Image(systemName: icon).font(.system(size: 15, weight: .bold))
+                .frame(width: 36, height: 36).background(.white.opacity(0.9), in: Circle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
-    private func paste(_ songId: String) {
-        pasteError = nil
-        Task {
-            do {
-                pick(try await API.addVideo(songId, url: pasteURL))
-                pasteURL = ""
-                pasting = false
-            } catch {
-                pasteError = error.localizedDescription
+    /// この曲（動画が決まっていればこの動画）の切り抜き
+    private func clips(_ detail: SongDetail) -> [Moment] {
+        let all = visible(detail.moments) { $0.authorKey }
+        guard let c = current(detail), (detail.videos?.count ?? 0) > 1 else { return all }
+        return all.filter { ($0.youtubeId ?? detail.song.youtubeId) == c }
+    }
+
+    // MARK: 真ん中
+
+    /// 動画は高さ 204 で固定（YouTube の埋め込みの最小 200 を割らない）
+    @ViewBuilder private var videoArea: some View {
+        Group {
+            if let vid = detail.map(current) ?? early {
+                YouTubePlayer(videoId: vid, start: repicked ? 0 : clip?.0 ?? startAt ?? 0, loop: repicked ? nil : clip, controller: player)
+                    .id(vid)
+            } else {
+                AsyncImage(url: known?.artwork(600)) { $0.resizable().scaledToFill() } placeholder: { Color.ink }
+                    .overlay(Color.black.opacity(0.35))
             }
         }
+        .frame(height: 204)
+        .frame(maxWidth: .infinity)
+        .background(Color.ink)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(.horizontal, 14)
     }
 
-    private var step: Int { posted != nil ? 4 : draft != nil ? 3 : holdFrom != nil ? 2 : 1 }
+    /// 区間（決めた・投稿した・くり返している）
+    private var shownClip: (Double, Double)? { draft ?? posted.map { ($0.seconds, $0.endSeconds) } ?? loop }
 
-    private var hint: String {
-        switch step {
-        case 1: player.playing ? "いいところが来たら「ここから」を押す" : "レコードかバーを押すと、その位置から流れます"
-        case 2: "終わったら「ここまで」を押す"
-        case 3: "バーの端をなぞるか ± で合わせて、種類を選ぶ"
-        default: "共有するか、フィードで見る"
-        }
-    }
-
-    // 「ここから」を押したあとは、始まりより前と、始まりから60秒（最長）より先へは動かせない
-    private var markFloor: Double? { holdFrom.map { max(0, $0 - lead) } }
-    private func markCeil(_ length: Double) -> Double? { markFloor.map { min(length, $0 + maxRange) } }
-    /// 「ここから」から今までの区間。レコードに黄色で出す
-    private var marking: (Double, Double)? {
-        guard let h = holdFrom, let f = markFloor else { return nil }
-        return (f, max(h, player.time))
-    }
-
-    /// この動画のほかの切り抜きの区間。区間を作っている間は出さない（自分の区間が見づらくなるため）
-    private func others(_ detail: SongDetail, video: String) -> [(Double, Double)] {
-        guard step == 1 else { return [] }
-        return visible(detail.moments) { $0.authorKey }
-            .filter { ($0.youtubeId ?? detail.song.youtubeId) == video }
-            .map { ($0.seconds, $0.endSeconds) }
-    }
-
-    private func setDraft(_ r: (Double, Double)) {
-        draft = r
-        loop = r
-        player.setRange(r.0, r.1)
-    }
-
-    @ViewBuilder private func cutter(_ song: Song, length: Double, video: String, others: [(Double, Double)]) -> some View {
-        Card {
-            VStack(spacing: 16) {
-                HStack(spacing: 6) {
-                    ForEach(Array(["ここから", "ここまで", "種類"].enumerated()), id: \.offset) { i, label in
-                        let n = i + 1
-                        Text("\(n) \(label)").font(AppFont.jp(12))
-                            .foregroundStyle(step == n ? Color.ink : step > n ? .white : Color.sub)
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(step == n ? Color.sun : step > n ? Color.ink : Color.pale, in: Capsule())
-                    }
-                }
-                let clip = draft ?? posted.map { ($0.seconds, $0.endSeconds) } ?? loop
-                let shown = clip ?? marking
-                let ceil = markCeil(length)
-                Dial(
-                    size: 230, length: length, start: shown?.0 ?? -1, end: shown?.1 ?? -1, art: song.artwork(600),
-                    playing: player.playing, now: player.time, others: others, editable: draft != nil,
-                    seekable: markFloor.flatMap { f in ceil.map { c in (f + 1)...max(f + 1, c - 1) } },
-                    onSeek: { seek($0, length: length) },
-                    onRange: { setDraft($0) },
-                    onTapCenter: { player.toggle() }
-                )
-                Text(hint).font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub).multilineTextAlignment(.center)
-                HStack(spacing: 12) {
+    /// 円盤を左、右に時刻・秒数・再生を縦に積む
+    private var stage: some View {
+        let shown = shownClip ?? marking
+        let ceil = markCeil(length)
+        return HStack(spacing: 22) {
+            Dial(
+                size: step == 3 ? 128 : 148, length: length, start: shown?.0 ?? -1, end: shown?.1 ?? -1, art: song?.artwork(600),
+                playing: player.playing, now: player.time, others: detail.map { others($0, video: current($0) ?? "") } ?? [],
+                editable: draft != nil,
+                seekable: markFloor.flatMap { f in ceil.map { c in (f + 1)...max(f + 1, c - 1) } },
+                onSeek: step <= 2 ? { seek($0, length: length) } : nil,
+                onRange: { setDraft($0) },
+                onTapCenter: { player.toggle() }
+            )
+            VStack(alignment: .leading, spacing: 0) {
+                timeText(shown)
+                HStack(spacing: 10) {
+                    if step != 4 { skipButton("gobackward.5", "5秒戻る", -5) }
                     Button { player.toggle() } label: {
-                        Image(systemName: player.playing ? "pause.fill" : "play.fill").foregroundStyle(.white)
-                            .frame(width: 40, height: 40).background(Color.ink, in: Circle())
+                        Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
+                            .frame(width: 48, height: 48).background(Color.ink, in: Circle())
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel(player.playing ? "一時停止" : "再生")
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(timeLabel(length, clip: clip)).font(AppFont.num(26)).foregroundStyle(Color.ink)
-                        if let clip {
-                            Text("\(Int(clip.1 - clip.0))秒").font(AppFont.num(12, bold: false)).foregroundStyle(Color.sub)
-                        }
-                    }
+                    if step != 4 { skipButton("goforward.5", "5秒進む", 5) }
                 }
-                Scrubber(
-                    duration: length, now: player.time, marks: others, range: marking ?? clip, editable: draft != nil,
-                    floor: markFloor, ceil: ceil,
-                    onSeek: { seek($0, length: length) },
-                    onRange: { setDraft($0) },
-                    onCommit: { part, r in
-                        // 直した側がすぐ聴けるように流す（終わりなら終わりの少し前から、それ以外は始まりから）
-                        player.playFrom(part == .end ? max(r.0, r.1 - endPreview) : r.0)
-                    }
-                )
-
-                if step <= 2 { tapControls(length) }
-                if let d = draft, posted == nil { adjust(d, song: song, length: length, video: video) }
-                if let m = posted { postedView(m, song: song) }
-                if let formError { Text(formError).font(AppFont.jp(13)).foregroundStyle(.red) }
+                .padding(.top, 12)
             }
-            .frame(maxWidth: .infinity)
+            .frame(width: 152, alignment: .leading)
         }
     }
 
-    @ViewBuilder private func tapControls(_ length: Double) -> some View {
-        Button {
-            if !player.playing && holdFrom == nil { player.toggle() } else { tap() }
-        } label: {
-            Text(step == 2 ? "ここまで" : player.playing ? "ここから" : "再生して始める").frame(maxWidth: .infinity)
+    private func skipButton(_ symbol: String, _ label: String, _ delta: Double) -> some View {
+        Button { seek(player.time + delta, length: length) } label: {
+            Image(systemName: symbol).font(.system(size: 17, weight: .semibold))
+                .frame(width: 40, height: 40)
+                .background(.white.opacity(0.8), in: Circle())
         }
-        .buttonStyle(PillButtonStyle(fill: step == 2 ? .sun : .ink, text: step == 2 ? .ink : .white))
-        if holdFrom != nil {
-            Button("始まりからやり直す") { cancelMark() }
-                .font(AppFont.jp(13)).foregroundStyle(Color.sub)
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    /// 時刻（大きく）と、その下に秒数（または曲の長さ）
+    @ViewBuilder private func timeText(_ r: (Double, Double)?) -> some View {
+        if let r {
+            Text("\(clock(r.0)) – \(clock(r.1))").font(AppFont.num(24)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            Text("\(Int(r.1 - r.0))秒").font(AppFont.num(14, bold: false)).foregroundStyle(Color.sub).padding(.top, 2)
+        } else {
+            Text(clock(player.time)).font(AppFont.num(34)).monospacedDigit()
+            Text("/ \(clock(length))").font(AppFont.num(14, bold: false)).foregroundStyle(Color.sub).padding(.top, 2)
         }
-        HStack(spacing: 8) {
-            Text("時間で選ぶ").font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub)
-            TextField("2:14", text: $typed)
-                .keyboardType(.numbersAndPunctuation)
-                .submitLabel(.done)
-                .onSubmit { markTyped(length) }
-                .font(AppFont.num(16))
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .frame(width: 92)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.ring, lineWidth: 1.5))
-                .accessibilityLabel("時間")
-            Button("決める") { markTyped(length) }
-                .buttonStyle(PillButtonStyle())
-                .font(AppFont.jp(13))
-                .disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+
+    // MARK: 下のパネル（段と時間のバーはいつも出す）
+
+    private var panel: some View {
+        VStack(spacing: 10) {
+            Capsule().fill(Color.ring).frame(width: 36, height: 5)
+            if detail != nil {
+                switch step {
+                case 2: markingPanel
+                case 3: if let d = draft, let s = detail?.song, let v = detail.flatMap(current) { adjust(d, song: s, length: length, video: v) }
+                case 4: if let m = posted, let s = song { postedView(m, song: s) }
+                default: listeningPanel
+                }
+                if let formError { Text(formError).font(AppFont.jp(12)).foregroundStyle(.red) }
+            } else if let error {
+                Text(error).font(AppFont.jp(13)).foregroundStyle(.red).padding(.vertical, 20)
+            } else {
+                ProgressView().padding(.vertical, 40)
+            }
+        }
+        .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 28)
+        .frame(maxWidth: .infinity)
+        .background(.white, in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
+        .shadow(color: .black.opacity(0.08), radius: 16, y: -4)
+    }
+
+    private func steps(_ n: Int) -> some View {
+        HStack(spacing: 6) {
+            ForEach(Array(["ここから", "ここまで", "種類"].enumerated()), id: \.offset) { i, label in
+                let k = i + 1
+                Text("\(k) \(label)").font(AppFont.jp(11))
+                    .foregroundStyle(n == k ? Color.ink : n > k ? .white : Color.sub)
+                    .padding(.horizontal, 9).padding(.vertical, 4)
+                    .background(n == k ? Color.sun : n > k ? Color.ink : Color.pale, in: Capsule())
+            }
+            Spacer(minLength: 0)
+            // 区間をくり返しているとき（リンクやランキングから開いた・切り抜きを選んだ）
+            if n == 1, loop != nil {
+                Button("続きも聴く") { setLoop(nil) }.font(AppFont.jp(12)).foregroundStyle(Color.skyInk)
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func scrubber(editable: Bool = false) -> some View {
+        Scrubber(
+            duration: length, now: player.time, marks: detail.map { others($0, video: current($0) ?? "") } ?? [],
+            range: marking ?? shownClip, editable: editable,
+            floor: markFloor, ceil: markCeil(length),
+            onSeek: { seek($0, length: length) },
+            onRange: { setDraft($0) },
+            onCommit: { part, r in
+                // 直した側がすぐ聴けるように流す（終わりなら終わりの少し前から、それ以外は始まりから）
+                player.playFrom(part == .end ? max(r.0, r.1 - endPreview) : r.0)
+            }
+        )
+    }
+
+    private var listeningPanel: some View {
+        VStack(spacing: 10) {
+            steps(1)
+            scrubber()
+            Button {
+                if !player.playing { player.toggle() } else { tap() }
+            } label: {
+                Label(player.playing ? "ここから" : "再生して始める", systemImage: player.playing ? "scissors" : "play.fill")
+                    .font(AppFont.jp(17)).frame(maxWidth: .infinity, minHeight: 52)
+            }
+            .buttonStyle(BigButton(fill: .ink, text: .white))
+            HStack(spacing: 6) {
+                Image(systemName: "clock").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.sub)
+                TextField("時間で選ぶ（2:14）", text: $typed)
+                    .font(AppFont.num(15)).keyboardType(.numbersAndPunctuation)
+                    .submitLabel(.done).onSubmit { markTyped(length) }
+                    .accessibilityLabel("時間で選ぶ")
+                if !typed.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Button("決める") { markTyped(length) }.font(AppFont.jp(13)).foregroundStyle(Color.skyInk)
+                }
+            }
+            .padding(.horizontal, 16).frame(height: 40)
+            .background(Color.pale, in: Capsule())
+        }
+    }
+
+    private var markingPanel: some View {
+        VStack(spacing: 10) {
+            steps(2)
+            scrubber()
+            Button { tap() } label: {
+                Label("ここまで", systemImage: "scissors").font(AppFont.jp(17)).frame(maxWidth: .infinity, minHeight: 52)
+            }
+            .buttonStyle(BigButton(fill: .sun, text: .ink))
+            Button("始まりからやり直す") { cancelMark() }.font(AppFont.jp(13)).foregroundStyle(Color.sub).frame(height: 40)
         }
     }
 
@@ -463,64 +421,131 @@ struct SongView: View {
         }
     }
 
-    @ViewBuilder private func info(_ detail: SongDetail) -> some View {
+    private func current(_ detail: SongDetail) -> String? {
+        if choosing || broken { return nil }
+        if let picked { return picked }
+        let videos = detail.videos ?? []
+        if clip != nil || videos.count <= 1 { return detail.song.youtubeId ?? videos.first?.youtubeId }
+        return nil
+    }
+
+    private func currentVideo(_ detail: SongDetail) -> Video? {
+        guard let id = current(detail) else { return nil }
+        return detail.videos?.first { $0.youtubeId == id }
+    }
+
+    private func pick(_ v: Video) {
+        if detail?.videos?.contains(v) != true { detail?.videos = (detail?.videos ?? []) + [v] }
+        picked = v.youtubeId
+        repicked = true
+        loop = nil
+        choosing = false
+        broken = false
+        player.failed = false
+        draft = nil
+        posted = nil
+        holdFrom = nil
+    }
+
+    @ViewBuilder private func picker(_ detail: SongDetail) -> some View {
+        let videos = (detail.videos ?? []).sorted {
+            popular ? ($0.views ?? -1) > ($1.views ?? -1) : ($0.order, -($0.views ?? -1)) < ($1.order, -($1.views ?? -1))
+        }
         Card {
             VStack(alignment: .leading, spacing: 12) {
-                SongRow(song: detail.song)
-                let current = current(detail)
-                let all = visible(detail.moments) { $0.authorKey }.sorted { $0.seconds < $1.seconds }
-                let forVideo = current.map { c in all.filter { ($0.youtubeId ?? detail.song.youtubeId) == c } } ?? all
-                let list = kindFilter.map { k in forVideo.filter { $0.kind == k } } ?? forVideo
                 HStack {
-                    Text("\(current != nil && (detail.videos?.count ?? 0) > 1 ? "この動画の切り抜き" : "この曲の切り抜き") \(forVideo.count)").font(AppFont.jp(15))
+                    Text("切り抜く動画を選ぶ").font(AppFont.jp(16))
                     Spacer()
-                    Menu {
-                        Button("すべて") { kindFilter = nil }
-                        ForEach(Kind.allCases) { k in Button(k.label) { kindFilter = k } }
-                    } label: {
-                        HStack(spacing: 4) {
-                            Text(kindFilter?.label ?? "すべて").font(AppFont.jp(12))
-                            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                    if videos.count > 1 {
+                        HStack(spacing: 2) {
+                            seg("本家順", !popular) { popular = false }
+                            seg("人気順", popular) { popular = true }
+                        }
+                        .padding(3).background(Color.pale, in: Capsule())
+                    }
+                }
+                ForEach(videos) { v in
+                    Button { pick(v) } label: {
+                        HStack(alignment: .top, spacing: 10) {
+                            AsyncImage(url: v.thumbnail) { $0.resizable().scaledToFill() } placeholder: { Color.pale }
+                                .frame(width: 112, height: 63).clipShape(RoundedRectangle(cornerRadius: 10))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(v.title).font(AppFont.jp(13)).lineLimit(2).multilineTextAlignment(.leading)
+                                Text([v.channel, v.seconds.map { clock($0) }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ・ "))
+                                    .font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
                         }
                         .foregroundStyle(Color.ink)
-                        .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(Color.pale, in: Capsule())
                     }
-                    .accessibilityLabel("種類で絞る")
+                    .buttonStyle(.plain)
                 }
-                if list.isEmpty {
-                    Text("まだ切り抜かれていません").font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub)
-                }
-                ForEach(list) { m in
-                    let mine = Stores.token(m.id) != nil || (detail.ownIds ?? []).contains(m.id)
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(alignment: .top) {
-                            Button {
-                                setLoop((m.seconds, m.endSeconds))
-                            } label: {
-                                HStack {
-                                    Text("\(clock(m.seconds))–\(clock(m.endSeconds))").font(AppFont.num(16))
-                                    Text(m.kind.label).font(AppFont.jp(11)).padding(.horizontal, 8).padding(.vertical, 3).background(Color.pale, in: Capsule())
-                                    Spacer()
-                                    Image(systemName: "play.circle.fill").foregroundStyle(Color.skyDeep)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(Color.ink)
-                            MomentMenu(moment: m, song: detail.song, mine: mine, onDelete: mine ? { try await remove(m) } : nil)
-                        }
-                        if !m.body.isEmpty { Text(m.body).font(AppFont.jp(14)) }
-                        HStack(spacing: 10) {
-                            Text(timeAgo(m.createdAt))
-                            if mine { Text("自分の切り抜き") }
-                        }
-                        .font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub)
-                        ReactionBar(momentId: m.id, counts: m.reactions, disabled: mine)
-                    }
-                    .padding(.vertical, 6)
+                if videos.isEmpty || pasting {
+                    Text(videos.isEmpty ? "この曲の動画が見つかりませんでした。YouTube のリンクを貼ってください。" : "ほかの YouTube の動画のリンクを貼ってください。")
+                        .font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+                    TextField("https://youtu.be/...", text: $pasteURL)
+                        .textInputAutocapitalization(.never).keyboardType(.URL)
+                        .font(AppFont.jp(14, bold: false))
+                        .padding(12)
+                        .background(RoundedRectangle(cornerRadius: 14).stroke(Color.ring, lineWidth: 1.5))
+                    if let pasteError { Text(pasteError).font(AppFont.jp(12)).foregroundStyle(.red) }
+                    Button("この動画で切り抜く") { paste(detail.song.id) }
+                        .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
+                        .disabled(pasteURL.isEmpty)
+                } else {
+                    Button("ほかの動画のリンクを貼る") { pasting = true }
+                        .font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
                 }
             }
         }
+    }
+
+    private func seg(_ label: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label).font(AppFont.jp(12))
+                .foregroundStyle(on ? .white : Color.ink)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(on ? Color.ink : .clear, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func paste(_ songId: String) {
+        pasteError = nil
+        Task {
+            do {
+                pick(try await API.addVideo(songId, url: pasteURL))
+                pasteURL = ""
+                pasting = false
+            } catch {
+                pasteError = error.localizedDescription
+            }
+        }
+    }
+
+    private var step: Int { posted != nil ? 4 : draft != nil ? 3 : holdFrom != nil ? 2 : 1 }
+
+    // 「ここから」を押したあとは、始まりより前と、始まりから60秒（最長）より先へは動かせない
+    private var markFloor: Double? { holdFrom.map { max(0, $0 - lead) } }
+    private func markCeil(_ length: Double) -> Double? { markFloor.map { min(length, $0 + maxRange) } }
+    /// 「ここから」から今までの区間。レコードに黄色で出す
+    private var marking: (Double, Double)? {
+        guard let h = holdFrom, let f = markFloor else { return nil }
+        return (f, max(h, player.time))
+    }
+
+    /// この動画のほかの切り抜きの区間。区間を作っている間は出さない（自分の区間が見づらくなるため）
+    private func others(_ detail: SongDetail, video: String) -> [(Double, Double)] {
+        guard step == 1 else { return [] }
+        return visible(detail.moments) { $0.authorKey }
+            .filter { ($0.youtubeId ?? detail.song.youtubeId) == video }
+            .map { ($0.seconds, $0.endSeconds) }
+    }
+
+    private func setDraft(_ r: (Double, Double)) {
+        draft = r
+        loop = r
+        player.setRange(r.0, r.1)
     }
 
     private func clampRange(_ start: Double, _ end: Double, _ length: Double) -> (Double, Double) {
@@ -557,12 +582,6 @@ struct SongView: View {
         player.setRange(next.0, next.1)
         // 直した側がすぐ聴けるように流す（始まりなら頭から、終わりなら終わりの少し前から）
         player.playFrom(start ? next.0 : max(next.0, next.1 - endPreview))
-    }
-
-    private func timeLabel(_ length: Double, clip: (Double, Double)?) -> String {
-        if let c = clip { return "\(clock(c.0)) – \(clock(c.1))" }
-        if let h = holdFrom { return "\(clock(max(0, h - lead))) → \(clock(player.time))" }
-        return "\(clock(player.time)) / \(clock(length))"
     }
 
     private func tap() {
@@ -665,6 +684,19 @@ struct SongView: View {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+}
+
+/// 大きなボタン（独自）。押すと少し縮む
+struct BigButton: ButtonStyle {
+    var fill: Color
+    var text: Color
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(text)
+            .background(fill, in: Capsule())
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
