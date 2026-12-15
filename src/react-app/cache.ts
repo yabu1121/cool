@@ -65,7 +65,15 @@ export const useCached = <T>(key: string, load: () => Promise<T>) => {
 		put(key, next);
 		setState({ key, data: next, error: null });
 	};
-	return { data: current.data, error: current.error, update };
+	// 下に引っぱって更新したとき。手元の分は出したまま、読み直して差し替える
+	const reload = () => {
+		running.delete(key);
+		return fetchCached(key, load).then(
+			(data) => setState({ key, data, error: null }),
+			() => undefined,
+		);
+	};
+	return { data: current.data, error: current.error, update, reload };
 };
 
 // 一覧で見た曲。曲のページを開いたとき、曲名・ジャケット・長さを先に出すのに使う
