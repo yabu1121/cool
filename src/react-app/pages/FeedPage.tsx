@@ -19,8 +19,6 @@ type Tab = "new" | "top";
 // 届いた切り抜き（/c/:id から来たとき）。フィードの先頭に置き、同じ曲のほかの切り抜きも出す
 type Arrived = { id: string; m: FeedMoment | null; others: Moment[] };
 
-const INTRO_KEY = "cool:intro-seen";
-
 const keyOf = (tab: Tab) => (tab === "new" ? "feed:new" : "rank:moments:week:all");
 const loadFeed = (tab: Tab) => () =>
 	(tab === "new" ? api.feed() : api.rankMoments("week", "all")).then((r) => {
@@ -42,36 +40,6 @@ const refreshed = (old: FeedMoment[], fresh: FeedMoment[]) => {
 	return old.map((m) => byId.get(m.id) ?? m);
 };
 const OTHERS_MAX = 3;
-
-// 初めての端末だけ、届いた切り抜きの上に cool の説明を一行出す
-const useIntro = () => {
-	const [show, setShow] = useState(() => {
-		try {
-			return !localStorage.getItem(INTRO_KEY);
-		} catch {
-			return false;
-		}
-	});
-	useEffect(() => {
-		try {
-			localStorage.setItem(INTRO_KEY, "1");
-		} catch {
-			// 保存できなくても出すだけ
-		}
-	}, []);
-	return [show, () => setShow(false)] as const;
-};
-
-const Intro = ({ onClose }: { onClose: () => void }) => (
-	<div className="arrived-intro">
-		<span>
-			<b>cool</b>　曲のカッケー区間を切り抜いて送り合う
-		</span>
-		<button type="button" className="icon-btn" aria-label="説明を閉じる" onClick={onClose}>
-			×
-		</button>
-	</div>
-);
 
 const videoOf = (m: FeedMoment) => m.youtubeId ?? m.song.youtubeId ?? null;
 
@@ -147,7 +115,6 @@ const FeedPage = () => {
 	const { id: arrivedId } = useParams();
 	const [arrivedState, setArrived] = useState<Arrived | null>(null);
 	const arrived = arrivedId && arrivedState?.id === arrivedId ? arrivedState : null;
-	const [intro, closeIntro] = useIntro();
 	// 戻ってきたときは、前に見ていたタブと1枚から（届いた切り抜きから来たときは先頭から）
 	const [spot] = useState(() => {
 		if (arrivedId || !lastSpot) return null;
@@ -318,7 +285,7 @@ const FeedPage = () => {
 		const slide = slides.current[active];
 		if (slide) ro.observe(slide);
 		return () => ro.disconnect();
-	}, [active, shown, currentVideo, intro]);
+	}, [active, shown, currentVideo]);
 	useEffect(() => {
 		if (activeId) track("feed_view", { momentId: activeId, detail: tab });
 	}, [activeId, active, tab]);
@@ -386,7 +353,6 @@ const FeedPage = () => {
 							}}
 							aria-label={`${isArrived ? "届いた切り抜き " : ""}${m.song.title} ${clock(m.seconds)}から`}
 						>
-							{isArrived && intro && <Intro onClose={closeIntro} />}
 							<div className="slide-video boom">
 								<SlideVideo m={m} active={i === active} />
 							</div>
