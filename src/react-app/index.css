@@ -2611,6 +2611,18 @@ button.srow:hover,
 	font-size: 13px;
 }
 
+/* 新しくなったこと */
+.release-version {
+	font-size: 22px;
+	font-weight: 700;
+}
+
+.release-items {
+	margin: 0;
+	padding-left: 20px;
+	line-height: 1.9;
+}
+
 /* ログインのボタン */
 .login-buttons {
 	display: flex;

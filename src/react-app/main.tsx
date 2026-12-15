@@ -14,7 +14,7 @@ import RankingPage from "./pages/RankingPage";
 import DeleteAccountPage from "./pages/DeleteAccountPage";
 import SettingsPage from "./pages/SettingsPage";
 import AccountPane from "./pages/settings/AccountPane";
-import { ContactPane, HiddenPane, PlayPane } from "./pages/settings/panes";
+import { ContactPane, HiddenPane, LicensesPane, PlayPane, ReleasesPane } from "./pages/settings/panes";
 import SongPage from "./pages/SongPage";
 import TermsPage from "./pages/TermsPage";
 import { entryOf, track } from "./track";
@@ -41,6 +41,8 @@ const router = createBrowserRouter([
 					{ path: "play", element: <PlayPane /> },
 					{ path: "hidden", element: <HiddenPane /> },
 					{ path: "contact", element: <ContactPane /> },
+					{ path: "releases", element: <ReleasesPane /> },
+					{ path: "licenses", element: <LicensesPane /> },
 				],
 			},
 			{ path: "/settings/delete", element: <DeleteAccountPage /> },
