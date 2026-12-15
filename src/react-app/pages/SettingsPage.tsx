@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, EyeOff, FileText, Mail, Shield, SquarePlay } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copyright, EyeOff, FileText, Mail, Shield, Sparkles, SquarePlay } from "lucide-react";
 import { Link, Outlet, useMatch } from "react-router";
 import { authClient } from "../auth";
 import { Face, Group, RowLink, RowPlain } from "./settings/parts";
@@ -59,8 +59,10 @@ const SettingsPage = () => {
 						<RowLink to="/settings/contact" icon={Mail} label="問い合わせ" />
 					</Group>
 					<Group title="cool について">
+						<RowLink to="/settings/releases" icon={Sparkles} label="新しくなったこと" />
 						<RowPlain to="/terms" icon={FileText} label="利用規約" />
 						<RowPlain to="/privacy" icon={Shield} label="プライバシーポリシー" />
+						<RowLink to="/settings/licenses" icon={Copyright} label="ライセンスとほかの規約" />
 					</Group>
 				</nav>
 
