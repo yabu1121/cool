@@ -4680,6 +4680,18 @@ button.srow:hover,
 	font-size: 26px;
 }
 
+.ex-search {
+	flex-basis: 100%;
+}
+
+.ex-clear {
+	display: flex;
+	padding: 4px;
+	border: 0;
+	background: none;
+	color: var(--sub);
+}
+
 .ex-kinds {
 	display: flex;
 	gap: 6px;
@@ -4826,10 +4838,36 @@ button.srow:hover,
 	color: var(--sub);
 }
 
+.btn.ex-cut {
+	flex: none;
+	gap: 4px;
+	min-height: 34px;
+	padding: 0 14px;
+}
+
 .ex-sec {
 	margin: 8px 4px 0;
 	font-size: 14px;
 	color: var(--ink);
+}
+
+.ex-card {
+	padding: 2px 14px;
+	border-radius: 22px;
+	background: var(--white);
+}
+
+.ex-apple {
+	margin: 0;
+	text-align: center;
+}
+
+.ex-results,
+.ex-col,
+.ex-artist {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
 }
 
 /* YouTube のリンクを貼ったとき */
@@ -4974,6 +5012,12 @@ button.srow:hover,
 		font-size: 34px;
 	}
 
+	.ex-search {
+		flex: 1;
+		flex-basis: auto;
+		min-height: 56px;
+	}
+
 	.ex-browse {
 		display: flex;
 		align-items: flex-start;
@@ -5061,4 +5105,26 @@ button.srow:hover,
 		min-height: 80px;
 		padding: 6px 8px;
 	}
+
+	.ex-cols {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 24px;
+		align-items: start;
+	}
+
+	.ex-results {
+		gap: 12px;
+	}
+
+	.ex-link {
+		width: 640px;
+		max-width: 100%;
+		align-self: center;
+	}
+}
+
+/* 消すボタンはこちらで出すので、ブラウザの × は出さない */
+.ex-search input::-webkit-search-cancel-button {
+	display: none;
 }

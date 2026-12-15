@@ -1,14 +1,16 @@
-import { ChevronRight } from "lucide-react";
-import { useMemo } from "react";
+import { ChevronRight, Link2, Scissors, Search, CircleX } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { api, KINDS, kindOf, songLength, type Kind, type SongSummary } from "../api";
+import { api, clock, isYoutubeLink, KINDS, kindOf, songLength, type Kind, type Song, type SongSummary } from "../api";
 import { rememberSongs, useCached } from "../cache";
-import SongSearch from "../SongSearch";
+import { oneEach, useSongSearch } from "../searchSongs";
+import { LinkResolver } from "../SongSearch";
 import Dial from "../ui/Dial";
 import SettingsButton from "../ui/SettingsButton";
 import { useWide } from "../ui/useWide";
 
 const isKind = (v: string | null): v is Kind => KINDS.some((k) => k.id === v);
+const norm = (s: string) => s.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
 // PC の「すべての曲」は2列で12曲
 const PC_SONGS = 12;
 
@@ -40,12 +42,114 @@ const SongRow = ({ s, kind }: { s: SongSummary; kind?: Kind }) => {
 	);
 };
 
+// まだ切り抜かれていない曲の行：ジャケット（区間の弧はなし）と「切り抜く」
+const NotYetRow = ({ song }: { song: Song }) => (
+	<li>
+		<div className="ex-row">
+			<Dial size={52} len={songLength(song)} start={-1} end={-1} art={song.artworkUrl} playing={false} />
+			<span className="ex-row-main">
+				<span className="ex-row-title ellipsis">{song.title}</span>
+				<span className="sub small ellipsis">
+					{song.artistName}
+					{song.durationMs ? (
+						<>
+							・<span className="num">{clock(songLength(song))}</span>
+						</>
+					) : null}
+				</span>
+			</span>
+			<Link to={`/songs/${song.id}`} state={{ song }} className="btn yellow small ex-cut" aria-label={`${song.title} を切り抜く`}>
+				<Scissors size={15} aria-hidden="true" />
+				切り抜く
+			</Link>
+		</div>
+	</li>
+);
+
+const AppleNote = () => <p className="sub small ex-apple">曲の情報は Apple Music から</p>;
+
+// 打ったとき：曲・cool で切り抜かれた → 曲・まだ切り抜かれていない
+const Results = ({
+	term,
+	songs,
+	all,
+	error,
+	searching,
+	wide,
+}: {
+	term: string;
+	songs: Song[];
+	all: SongSummary[];
+	error: string | null;
+	searching: boolean;
+	wide: boolean;
+}) => {
+	const q = norm(term);
+	const byId = new Map(all.map((s) => [s.song.id, s]));
+	const found = oneEach(songs);
+	// cool の曲は、Apple の結果に出なくても曲名・アーティスト名が合えば出す
+	const clipped = all.filter((s) => norm(s.song.title).includes(q) || norm(s.song.artistName).includes(q));
+	for (const s of found) {
+		const sum = byId.get(s.id);
+		if (sum && !clipped.includes(sum)) clipped.push(sum);
+	}
+	const notYet = found.filter((s) => !byId.has(s.id));
+	const left = clipped.length > 0 && (
+		<>
+			<h3 className="ex-sec">曲・cool で切り抜かれた</h3>
+			<ul className="ex-card">
+				{clipped.slice(0, 10).map((s) => (
+					<SongRow key={s.song.id} s={s} />
+				))}
+			</ul>
+		</>
+	);
+	const right = notYet.length > 0 && (
+		<>
+			<h3 className="ex-sec">曲・まだ切り抜かれていない</h3>
+			<ul className="ex-card">
+				{notYet.map((s) => (
+					<NotYetRow key={s.id} song={s} />
+				))}
+			</ul>
+			<AppleNote />
+		</>
+	);
+
+	return (
+		<div className="ex-results">
+			{searching && (
+				<p className="muted" role="status">
+					探しています…
+				</p>
+			)}
+			{error && <p className="error">{error}</p>}
+			{!searching && !error && clipped.length === 0 && notYet.length === 0 && <p className="muted">見つかりませんでした。</p>}
+			{wide ? (
+				<div className="ex-cols">
+					<div className="ex-col">{left}</div>
+					<div className="ex-col">{right}</div>
+				</div>
+			) : (
+				<div className="ex-col">
+					{left}
+					{right}
+				</div>
+			)}
+		</div>
+	);
+};
+
 const ExplorePage = () => {
 	const [params, setParams] = useSearchParams();
 	const wide = useWide();
 	const sort = params.get("sort") === "popular" ? "popular" : "new";
 	const kindParam = params.get("kind");
 	const kind = isKind(kindParam) ? kindParam : undefined;
+	const [q, setQ] = useState("");
+	const composing = useRef(false);
+	const term = q.trim();
+	const { isLink, current, searching } = useSongSearch(term, composing);
 
 	const loadSongs = (k?: Kind) => () =>
 		api.songs(sort, k).then((r) => {
@@ -62,6 +166,7 @@ const ExplorePage = () => {
 		for (const s of all) for (const [k, n] of Object.entries(s.kinds)) totals.set(k as Kind, (totals.get(k as Kind) ?? 0) + (n ?? 0));
 		return KINDS.map((k) => ({ ...k, n: totals.get(k.id) ?? 0 })).sort((a, b) => b.n - a.n);
 	}, [all]);
+	const known = useMemo(() => new Map(all.map((s) => [s.song.id, s])), [all]);
 
 	const setParam = (name: string, value: string | null) => {
 		const next = new URLSearchParams(params);
@@ -69,6 +174,32 @@ const ExplorePage = () => {
 		else next.set(name, value);
 		setParams(next, { replace: true });
 	};
+	const search = (
+		<label className="search ex-search">
+			{isYoutubeLink(term) ? <Link2 size={18} aria-hidden="true" /> : <Search />}
+			<input
+				type="search"
+				aria-label="曲名・アーティスト名で探す"
+				placeholder="曲名・アーティスト名で探す"
+				value={q}
+				onChange={(e) => {
+					setQ(e.target.value);
+				}}
+				onCompositionStart={() => {
+					composing.current = true;
+				}}
+				onCompositionEnd={(e) => {
+					composing.current = false;
+					setQ(e.currentTarget.value);
+				}}
+			/>
+			{q && (
+				<button type="button" className="ex-clear" aria-label="消す" onClick={() => setQ("")}>
+					<CircleX size={18} aria-hidden="true" />
+				</button>
+			)}
+		</label>
+	);
 
 	const kindPicker = (
 		<div className="ex-kinds" role="group" aria-label="種類で絞る">
@@ -118,7 +249,13 @@ const ExplorePage = () => {
 		</section>
 	);
 
-	const body = wide ? (
+	const body = isLink ? (
+		<div className="ex-link">
+			<LinkResolver url={term} known={known} />
+		</div>
+	) : term ? (
+		<Results term={term} songs={current?.songs ?? []} all={all} error={current?.error ?? null} searching={searching} wide={wide} />
+	) : wide ? (
 		<div className="ex-browse">
 			<div className="ex-side">
 				<h2 className="ex-sec">種類から</h2>
@@ -140,8 +277,8 @@ const ExplorePage = () => {
 				<span className="sp-only">
 					<SettingsButton />
 				</span>
+				{search}
 			</div>
-			<SongSearch placeholder="曲名・アーティスト名" />
 			{body}
 		</div>
 	);
