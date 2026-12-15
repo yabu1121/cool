@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
-import { api, clock, KINDS, kindOf, songLength, type Kind, type Period, type Song } from "../api";
+import { api, clock, KINDS, kindOf, songLength, type Kind, type MomentRanking, type Period, type Song, type SongRanking } from "../api";
+import { useCached } from "../cache";
 import Dial from "../ui/Dial";
 import { blockedAuthors, visibleTo } from "../ui/store";
 import EmptyArt from "../ui/EmptyArt";
@@ -22,45 +23,36 @@ const RankingPage = () => {
 	const kindParam = params.get("kind");
 	const kind: Kind | "all" = isKind(kindParam) ? kindParam : "all";
 	const type = params.get("type") === "songs" ? "songs" : "moments";
-	const key = `${type}:${period}:${kind}`;
 	const blocked = blockedAuthors.use();
-	const [loaded, setLoaded] = useState<{ key: string; rows: Row[] | null; error: string | null }>({ key: "", rows: null, error: null });
-
-	useEffect(() => {
-		let on = true;
-		const req: Promise<Row[]> =
-			type === "moments"
-				? api.rankMoments(period, kind).then((r) =>
-						visibleTo(r.moments, blocked).map((m) => ({
-							key: String(m.id),
-							to: `/c/${m.id}`,
-							song: m.song,
-							start: m.seconds,
-							end: m.endSeconds,
-							sub: `${kindOf(m.kind).label} ${clock(m.seconds)}`,
-							score: period === "all" ? m.likes : m.periodLikes,
-							scoreLabel: "リアクション",
-						})),
-					)
-				: api.rankSongs(period, kind).then((r) =>
-						r.songs.map((s) => ({
-							key: s.song.id,
-							to: `/songs/${s.song.id}`,
-							song: s.song,
-							start: s.sample?.seconds ?? -1,
-							end: s.sample?.endSeconds ?? -1,
-							sub: `切り抜き ${s.posts}`,
-							score: s.score,
-							scoreLabel: "切り抜き＋リアクション",
-						})),
-					);
-		req.then((rows) => on && setLoaded({ key, rows, error: null })).catch((e: Error) => on && setLoaded({ key, rows: null, error: e.message }));
-		return () => {
-			on = false;
-		};
-	}, [key, type, period, kind, blocked]);
-
-	const rows = loaded.key === key ? loaded.rows : null;
+	// 「切り抜き・今週・すべて」はフィードの「今週の人気」と同じものなので、置き場も同じ
+	const fetched = useCached<MomentRanking | SongRanking>(`rank:${type}:${period}:${kind}`, () =>
+		type === "moments" ? api.rankMoments(period, kind) : api.rankSongs(period, kind),
+	);
+	const rows = useMemo((): Row[] | null => {
+		const r = fetched.data;
+		if (!r) return null;
+		if ("moments" in r)
+			return visibleTo(r.moments, blocked).map((m) => ({
+				key: String(m.id),
+				to: `/c/${m.id}`,
+				song: m.song,
+				start: m.seconds,
+				end: m.endSeconds,
+				sub: `${kindOf(m.kind).label} ${clock(m.seconds)}`,
+				score: period === "all" ? m.likes : m.periodLikes,
+				scoreLabel: "リアクション",
+			}));
+		return r.songs.map((s) => ({
+			key: s.song.id,
+			to: `/songs/${s.song.id}`,
+			song: s.song,
+			start: s.sample?.seconds ?? -1,
+			end: s.sample?.endSeconds ?? -1,
+			sub: `切り抜き ${s.posts}`,
+			score: s.score,
+			scoreLabel: "切り抜き＋リアクション",
+		}));
+	}, [fetched.data, blocked, period]);
 	const periodLabel = PERIODS.find((p) => p.id === period)?.label ?? "";
 
 	const setParam = (name: string, value: string | null) => {
@@ -108,8 +100,8 @@ const RankingPage = () => {
 				</select>
 			</div>
 
-			{loaded.error && loaded.key === key && <p className="error">{loaded.error}</p>}
-			{!rows && <p className="muted">読み込み中…</p>}
+			{fetched.error && <p className="error">{fetched.error}</p>}
+			{!rows && !fetched.error && <p className="muted">読み込み中…</p>}
 			{rows && rows.length === 0 && (
 				<div className="empty">
 					<EmptyArt size={110} />
