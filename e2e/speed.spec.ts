@@ -68,8 +68,10 @@ test("フィードで見ていた切り抜きは、ほかのページから戻�
 	await page.route("**/api/moments", (r) => r.fulfill({ json: { moments: feed } }));
 	await page.goto("/");
 	await expect(page.getByText("速さの切り抜き1", { exact: true })).toBeVisible();
-	await page.locator('.slide[data-index="0"]').getByRole("button", { name: "次の切り抜き" }).click();
-	await page.locator('.slide[data-index="1"]').getByRole("button", { name: "次の切り抜き" }).click();
+	// スマホは上になぞり、PC は「次の切り抜き」か ↓キーで進む。どちらでも効く ↓キーで2つ進める
+	await page.keyboard.press("ArrowDown");
+	await expect(page.locator('.slide[data-index="1"]')).toBeInViewport({ ratio: 0.6 });
+	await page.keyboard.press("ArrowDown");
 	await expect(page.locator('.slide[data-index="2"]')).toBeInViewport({ ratio: 0.6 });
 
 	await menu(page, "曲を探す").click();
