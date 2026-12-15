@@ -1,5 +1,21 @@
 import { expect, test } from "./fixtures";
 
+// Apple には、ヨルシカの3曲（1曲は cool で切り抜かれている）を返す
+const itunes = async (page: import("@playwright/test").Page) => {
+	await page.route(/itunes\.apple\.com\/(search|lookup)/, (r) => {
+		const songs = [
+			{ kind: "song", trackId: 1648876333, trackName: "ただ君に晴れ", artistId: 1250709916, artistName: "ヨルシカ", trackTimeMillis: 198000 },
+			{ kind: "song", trackId: 91, trackName: "言って。", artistId: 1250709916, artistName: "ヨルシカ", trackTimeMillis: 240000 },
+			{ kind: "song", trackId: 92, trackName: "春泥棒", artistId: 1250709916, artistName: "ヨルシカ", trackTimeMillis: 300000 },
+		];
+		return r.fulfill({
+			contentType: "application/json",
+			headers: { "access-control-allow-origin": "*" },
+			body: JSON.stringify({ resultCount: 3, results: songs }),
+		});
+	});
+};
+
 test("種類は札で絞り、もう一度押すと戻る。見出しが「○○の曲」になる", async ({ page }) => {
 	await page.goto("/songs");
 	const kinds = page.getByRole("group", { name: "種類で絞る" });
@@ -11,6 +27,31 @@ test("種類は札で絞り、もう一度押すと戻る。見出しが「○�
 	await intro.click();
 	await expect(page).not.toHaveURL(/kind=/);
 	await expect(page.getByRole("heading", { name: /すべての曲/ })).toBeVisible();
+});
+
+test("打つと、アーティスト・cool で切り抜かれた曲・まだの曲の順に出て、まだの曲には「切り抜く」がある", async ({ page }) => {
+	await itunes(page);
+	await page.goto("/songs");
+	await page.getByRole("searchbox").fill("ヨルシカ");
+	const heads = page.locator(".ex-sec");
+	await expect(heads).toHaveText(["アーティスト", "曲・cool で切り抜かれた", "曲・まだ切り抜かれていない"]);
+	await expect(page.getByRole("link", { name: "春泥棒 を切り抜く" })).toHaveAttribute("href", "/songs/92");
+	await expect(page.getByText("曲の情報は Apple Music から")).toBeVisible();
+
+	await page.getByRole("group", { name: "探すもの" }).getByRole("button", { name: "アーティスト" }).click();
+	await expect(heads).toHaveText(["アーティスト"]);
+});
+
+test("アーティストを押すと、その人の曲の一覧（cool にある曲が先）が出て、戻れる", async ({ page }) => {
+	await itunes(page);
+	await page.goto("/songs");
+	await page.getByRole("searchbox").fill("ヨルシカ");
+	await page.getByRole("button", { name: /^ヨルシカ/ }).click();
+	const artist = page.getByRole("region", { name: "ヨルシカ の曲" });
+	await expect(artist.locator(".ex-sec")).toHaveText(["曲・cool で切り抜かれた", "曲・まだ切り抜かれていない"]);
+	await expect(artist.getByText("ただ君に晴れ")).toBeVisible();
+	await artist.getByRole("button", { name: "戻る" }).click();
+	await expect(artist).toHaveCount(0);
 });
 
 test("YouTube のリンクを貼ると、どの曲かをチェックで選び、その曲の始まりから切り抜ける", async ({ page }) => {

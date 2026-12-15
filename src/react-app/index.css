@@ -4845,6 +4845,19 @@ button.srow:hover,
 	padding: 0 14px;
 }
 
+.ex-avatar {
+	flex: none;
+	width: 52px;
+	height: 52px;
+	border-radius: 50%;
+	border: 2px solid var(--pale);
+	background: var(--paper);
+	color: var(--sub);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
 .ex-sec {
 	margin: 8px 4px 0;
 	font-size: 14px;
@@ -4868,6 +4881,34 @@ button.srow:hover,
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
+}
+
+.ex-tabs {
+	align-self: flex-start;
+	background: var(--white);
+}
+
+.ex-tabs button {
+	min-height: 34px;
+	padding: 0 16px;
+}
+
+.ex-artist-head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.ex-back {
+	flex: none;
+	width: 36px;
+	height: 36px;
+	background: var(--white);
+}
+
+.ex-artist-name {
+	margin: 0;
+	font-size: 20px;
 }
 
 /* YouTube のリンクを貼ったとき */
