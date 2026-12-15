@@ -3514,3 +3514,154 @@ button.srow:hover,
 		margin: 0;
 	}
 }
+
+/* 動画を選ぶ（開いたときのカードと、動画を変えるダイアログ） */
+.vp {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.vp-first {
+	padding: 18px;
+	border-radius: 28px;
+	background: var(--white);
+}
+
+.vp-title {
+	margin: 0;
+	font-size: 19px;
+}
+
+.vp-lead {
+	margin: -6px 0 0;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--sub);
+}
+
+.vp .video-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.vp .vp-box {
+	padding: 6px;
+}
+
+.vp .result[aria-pressed="true"] {
+	background: none;
+}
+
+.vp-thumb {
+	position: relative;
+	flex: none;
+	width: 96px;
+	aspect-ratio: 16 / 9;
+	border-radius: 10px;
+	overflow: hidden;
+	background: var(--ink);
+	color: var(--white);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.vp-thumb img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.vp-thumb svg {
+	position: relative;
+	filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+}
+
+.vp-big .vp-thumb {
+	width: 136px;
+	border-radius: 12px;
+}
+
+.vp-check {
+	flex: none;
+	margin-left: auto;
+	color: var(--sky);
+}
+
+.vp-more {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-height: 44px;
+	padding: 0 16px;
+	border: 0;
+	border-radius: 999px;
+	background: var(--gray);
+	color: var(--ink);
+	font-size: 14px;
+	font-weight: 700;
+}
+
+.vp-paste {
+	align-self: flex-start;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 0;
+	border: 0;
+	background: none;
+	color: var(--sky-deep);
+	font-size: 13px;
+	font-weight: 700;
+}
+
+.vp-allhead {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 36px;
+}
+
+.vp-allhead .vp-title {
+	font-size: 17px;
+}
+
+.vp-back {
+	position: absolute;
+	left: 0;
+	width: 36px;
+	height: 36px;
+	background: var(--white);
+}
+
+.vp-seg {
+	align-self: stretch;
+	background: var(--gray);
+}
+
+.vp-seg button {
+	min-height: 30px;
+	padding: 0 12px;
+	font-size: 13px;
+}
+
+.vp-box {
+	padding: 6px;
+	border-radius: 20px;
+	background: var(--white);
+}
+
+@media (min-width: 900px) {
+	.vp-first {
+		padding: 22px 18px 24px;
+	}
+
+	.vp-big .vp-thumb {
+		width: 160px;
+	}
+}
