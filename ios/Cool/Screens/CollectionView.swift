@@ -122,7 +122,7 @@ struct CollectionView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
         .navigationDestination(for: RankRoute.self) { r in
-            SongView(songId: r.songId, clip: r.start.flatMap { s in r.end.map { (s, $0) } }, video: r.youtubeId)
+            SongDetailView(songId: r.songId, clip: r.start.flatMap { s in r.end.map { (s, $0) } }, video: r.youtubeId)
         }
         .coolHaptic(.impact(weight: .light), trigger: lifted)
         .coolHaptic(.impact(weight: .medium), trigger: dropped)
