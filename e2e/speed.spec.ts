@@ -27,6 +27,7 @@ const moment = (n: number) => ({
 	reactions: { cool: 0, shimiru: 0, agaru: 0, toriha: 0 },
 });
 
+const feed = [1, 2, 3].map((n) => ({ ...moment(n), song: song(n) }));
 const summaries = [1, 2, 3].map((n) => ({ song: song(n), total: 1, score: 1, kinds: { intro: 1 }, top: moment(n), marks: [] }));
 
 // 2回目からの返事は、release() を呼ぶまで止めておく（手元の分だけで出ているかを確かめるため）
@@ -60,4 +61,20 @@ test("前に開いた一覧は、ほかのページから戻ると通信を待�
 	await expect(page.getByText("読み込み中…")).toHaveCount(0);
 	await expect.poll(songs.calls).toBe(2);
 	await songs.release();
+});
+
+test("フィードで見ていた切り抜きは、ほかのページから戻るとそこから続く", async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem("cool:autoNext", "off"));
+	await page.route("**/api/moments", (r) => r.fulfill({ json: { moments: feed } }));
+	await page.goto("/");
+	await expect(page.getByText("速さの切り抜き1", { exact: true })).toBeVisible();
+	await page.locator('.slide[data-index="0"]').getByRole("button", { name: "次の切り抜き" }).click();
+	await page.locator('.slide[data-index="1"]').getByRole("button", { name: "次の切り抜き" }).click();
+	await expect(page.locator('.slide[data-index="2"]')).toBeInViewport({ ratio: 0.6 });
+
+	await menu(page, "曲を探す").click();
+	await expect(page).toHaveURL(/\/songs$/);
+	await menu(page, "フィード").click();
+	await expect(page.locator('.slide[data-index="2"]')).toBeInViewport({ ratio: 0.6 });
+	await expect(page.locator('.slide[data-index="0"]')).not.toBeInViewport();
 });
