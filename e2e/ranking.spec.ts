@@ -106,3 +106,21 @@ test("4位からの一覧は、下までスクロールすると続きを読み�
 	expect(offsets).toEqual([0, 30, 60, 90]);
 	await expect(list.locator(".rk-more")).toHaveCount(0);
 });
+
+test("スマホのブラウザは、ランキングも下に引っぱって読み直せる", async ({ page, isMobile }) => {
+	test.skip(!isMobile, "スマホだけ");
+	let n = 0;
+	await page.route("**/api/ranking?**", (r) => {
+		n += 1;
+		return r.fulfill({ json: fakeRanking(0) });
+	});
+	await page.goto("/ranking?period=all");
+	await expect(page.getByText("曲10", { exact: true })).toBeVisible();
+	const before = n;
+	const cdp = await page.context().newCDPSession(page);
+	const pt = (y: number) => [{ x: 195, y, id: 1 }];
+	await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pt(300) });
+	for (let i = 1; i <= 12; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pt(300 + i * 22) });
+	await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+	await expect.poll(() => n).toBeGreaterThan(before);
+});
