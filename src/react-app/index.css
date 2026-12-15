@@ -2881,6 +2881,565 @@ button.srow:hover,
 	}
 }
 
+/* 曲のページ。スマホは動画と円盤を真ん中に、切り抜く操作を下のパネルに。PC は左に動画とこの曲の切り抜き、右に切り抜く操作 */
+.main.song {
+	padding-bottom: 0;
+}
+
+.sg {
+	display: flex;
+	flex-direction: column;
+	min-height: 100dvh;
+}
+
+.sg-main {
+	display: contents;
+}
+
+.sg-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 14px 0;
+}
+
+.sg-round {
+	width: 36px;
+	height: 36px;
+	flex: none;
+	background: rgba(255, 255, 255, 0.9);
+}
+
+.sg-title {
+	flex: 1;
+	min-width: 0;
+}
+
+.sg-title h1 {
+	margin: 0;
+	font-size: 16px;
+	line-height: 1.35;
+}
+
+.sg-title .sub {
+	font-size: 12px;
+}
+
+.sg-pill {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 36px;
+	padding: 0 12px;
+	border: 0;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.9);
+	color: var(--ink);
+	font-size: 12px;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+.sg-pill .num {
+	font-size: 13px;
+}
+
+.sg-pill.link {
+	color: var(--sky-deep);
+}
+
+.sg-middle {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: 14px;
+	padding: 12px 14px;
+}
+
+.sg-middle.picking {
+	justify-content: flex-start;
+}
+
+.sg-video {
+	width: 100%;
+	max-width: 560px;
+	margin: 0 auto;
+}
+
+.sg-video .video {
+	min-height: 0;
+	border-radius: 20px;
+}
+
+.sg-stage {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 22px;
+}
+
+.sg-side {
+	width: 152px;
+	display: flex;
+	flex-direction: column;
+}
+
+.sg-time {
+	font-size: 34px;
+	line-height: 1.1;
+	white-space: nowrap;
+}
+
+.sg-time.range {
+	font-size: 24px;
+}
+
+.sg-time-sub {
+	margin-top: 2px;
+	font-size: 14px;
+	font-weight: 500;
+	color: var(--sub);
+	white-space: nowrap;
+}
+
+.sg-btns {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-top: 12px;
+}
+
+.sg-skip {
+	flex: none;
+	width: 40px;
+	height: 40px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.8);
+	color: var(--ink);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+}
+
+.sg-skip .num {
+	font-size: 9px;
+	line-height: 1;
+}
+
+.sg-play {
+	flex: none;
+	width: 48px;
+	height: 48px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: var(--ink);
+	color: var(--white);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.sg-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 6px 18px calc(20px + env(safe-area-inset-bottom));
+	border-radius: 28px 28px 0 0;
+	background: var(--white);
+	box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
+}
+
+.sg-grip {
+	align-self: center;
+	width: 36px;
+	height: 5px;
+	border-radius: 3px;
+	background: var(--pale);
+}
+
+.sg-steps {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	justify-content: center;
+	gap: 6px;
+}
+
+.sg-steps li {
+	padding: 4px 9px;
+	border-radius: 999px;
+	background: var(--gray);
+	color: var(--sub);
+	font-size: 11px;
+	font-weight: 700;
+}
+
+.sg-steps li .num {
+	font-size: 11px;
+}
+
+.sg-steps li.now {
+	background: var(--yellow);
+	color: var(--ink);
+}
+
+.sg-steps li.done {
+	background: var(--ink);
+	color: var(--white);
+}
+
+.btn.sg-tap {
+	min-height: 52px;
+	font-size: 17px;
+	letter-spacing: 0.1em;
+}
+
+.sg-typed {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 40px;
+	padding: 0 5px 0 16px;
+	border-radius: 999px;
+	background: var(--gray);
+	color: var(--sub);
+}
+
+.sg-typed input {
+	flex: 1;
+	min-width: 0;
+	border: 0;
+	outline: 0;
+	background: none;
+	color: var(--ink);
+	font-size: 15px;
+}
+
+.sg-typed .btn.small {
+	min-height: 30px;
+	padding: 0 12px;
+}
+
+.sg-center {
+	align-self: center;
+}
+
+.sg-looping {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 5px 5px 5px 14px;
+	border-radius: 999px;
+	background: var(--gray);
+	font-size: 13px;
+}
+
+.sg-looping .btn.small {
+	min-height: 30px;
+}
+
+.sg-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--sub);
+}
+
+.sg-foot .sg-link {
+	color: var(--sky-deep);
+}
+
+.sg-space {
+	margin: 0;
+	text-align: center;
+	font-size: 11px;
+	font-weight: 500;
+	color: var(--sub);
+}
+
+.sg-panel .nudges {
+	flex-wrap: nowrap;
+	gap: 8px;
+}
+
+.sg-panel .nudge {
+	flex: 1;
+	min-width: 0;
+	height: 44px;
+	gap: 4px;
+	padding: 0 6px 0 12px;
+	background: var(--gray);
+}
+
+.sg-panel .nudge-label {
+	flex: 1;
+	padding: 0;
+	font-size: 11px;
+}
+
+.sg-panel .nudge .icon-btn {
+	width: 30px;
+	height: 30px;
+}
+
+.sg-panel .nudge-time {
+	min-width: 38px;
+	font-size: 16px;
+}
+
+.sg-panel .kinds,
+.sg-panel .kind-grid {
+	gap: 6px;
+}
+
+.sg-panel .kind-grid.cols-4 {
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.sg-panel .kind-grid.cols-3 {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.sg-panel .kind-btn {
+	min-height: 40px;
+	padding: 0 6px;
+	border-radius: 999px;
+	background: var(--gray);
+	font-size: 13px;
+}
+
+.sg-posted {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.sg-panel .posted-head {
+	gap: 10px;
+	padding: 0;
+	border: 0;
+}
+
+.sg-panel .posted-check {
+	width: 32px;
+	height: 32px;
+	background: var(--yellow);
+	color: var(--ink);
+}
+
+.sg-panel .posted-title {
+	font-size: 16px;
+}
+
+.sg-panel .posted-sub {
+	margin: 0;
+	font-size: 12px;
+}
+
+.sg-note {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.sg-note .input {
+	flex: 1;
+	min-width: 0;
+	height: 44px;
+	border: 0;
+	background: var(--gray);
+}
+
+.sg-note-done {
+	margin: 0;
+	font-weight: 700;
+}
+
+.sg-panel .posted-actions .btn {
+	min-height: 48px;
+}
+
+/* 投稿したあとの、ログインをすすめる行 */
+.login-nudge {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 8px 8px 8px 14px;
+	border-radius: 18px;
+	background: var(--gray);
+	line-height: 1.5;
+}
+
+.login-nudge .btn {
+	flex: none;
+	background: var(--white);
+}
+
+/* この曲の切り抜き（PC はカード、スマホはシート） */
+.sg-clips-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding-bottom: 6px;
+}
+
+.sg-clips-title {
+	margin: 0;
+	font-size: 15px;
+}
+
+.sg-filter {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 30px;
+	padding: 0 12px;
+	border-radius: 999px;
+	background: var(--gray);
+	font-size: 12px;
+	font-weight: 700;
+}
+
+.sg-filter select {
+	width: auto;
+	appearance: none;
+	border: 0;
+	outline: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.sg-clips {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.sg-clips li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 10px 0;
+	border-top: 1px solid var(--gray);
+}
+
+.sg-clip-play {
+	flex: none;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 1.6px solid var(--sky);
+	border-radius: 50%;
+	background: none;
+	color: var(--sky);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.sg-clip-main {
+	flex: 1;
+	min-width: 0;
+}
+
+.sg-clip-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+}
+
+.sg-clip-time {
+	font-size: 15px;
+}
+
+.sg-chip {
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: var(--gray);
+	font-size: 11px;
+	font-weight: 700;
+}
+
+.sg-clip-body {
+	font-size: 13px;
+	font-weight: 700;
+}
+
+.sg-clips-sheet .sg-clips li {
+	margin-top: 8px;
+	padding: 12px;
+	border: 0;
+	border-radius: 18px;
+	background: var(--white);
+}
+
+/* スマホの「…」 */
+.sg-more {
+	position: relative;
+	flex: none;
+}
+
+.sg-more-shade {
+	position: fixed;
+	inset: 0;
+	z-index: 30;
+	border: 0;
+	background: transparent;
+	cursor: default;
+}
+
+.sg-more-pop {
+	position: absolute;
+	top: 44px;
+	right: 0;
+	z-index: 31;
+	min-width: 210px;
+	padding: 6px;
+	border-radius: 18px;
+	background: var(--white);
+	box-shadow: 0 8px 28px rgba(42, 50, 61, 0.18);
+	display: flex;
+	flex-direction: column;
+}
+
+.sg-more-pop button,
+.sg-more-pop a {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 12px;
+	border: 0;
+	border-radius: 12px;
+	background: none;
+	color: var(--ink);
+	font-size: 14px;
+	font-weight: 700;
+	text-align: left;
+}
+
+.sg-more-pop button:hover,
+.sg-more-pop a:hover {
+	background: var(--gray);
+}
+
 /* シート（スマホは下から、PC は真ん中） */
 .sheet {
 	max-width: none;
@@ -2942,5 +3501,135 @@ button.srow:hover,
 		width: 36px;
 		height: 36px;
 		background: var(--white);
+	}
+
+	.sg {
+		flex-direction: row;
+		align-items: flex-start;
+		gap: 24px;
+		padding: 28px 32px;
+	}
+
+	.sg-main {
+		flex: 1;
+		min-width: 0;
+		min-height: calc(100dvh - 56px);
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+
+	.sg-head {
+		gap: 12px;
+		padding: 0;
+	}
+
+	.sg-title h1 {
+		font-size: 20px;
+	}
+
+	.sg-title .sub {
+		font-size: 13px;
+	}
+
+	.sg-pill {
+		height: 36px;
+		padding: 0 14px;
+		gap: 6px;
+		background: var(--white);
+		font-size: 13px;
+	}
+
+	.sg-video {
+		max-width: none;
+		margin: 0;
+	}
+
+	.sg-video .video {
+		border-radius: 22px;
+	}
+
+	.sg-clips-card {
+		flex: 1;
+		min-height: 180px;
+		padding: 16px 20px;
+		border-radius: 22px;
+		background: var(--white);
+	}
+
+	.sg-panel {
+		position: sticky;
+		top: 28px;
+		flex: none;
+		width: 440px;
+		height: calc(100dvh - 56px);
+		gap: 12px;
+		padding: 24px;
+		border-radius: 28px;
+		box-shadow: none;
+		overflow-y: auto;
+	}
+
+	.sg-stage-wrap {
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.sg-stage {
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.sg-dialrow {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+	}
+
+	.sg-dialrow .sg-skip {
+		width: 48px;
+		height: 48px;
+		background: var(--gray);
+	}
+
+	.sg-dialrow .sg-skip .num {
+		font-size: 10px;
+	}
+
+	.sg-timerow {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+	}
+
+	.sg-timerow .sg-play {
+		align-self: center;
+		width: 36px;
+		height: 36px;
+		margin-right: 4px;
+	}
+
+	.sg-timerow .sg-time {
+		font-size: 26px;
+	}
+
+	.sg-timerow .sg-time-sub {
+		margin: 0;
+		font-size: 13px;
+	}
+
+	.sg-waiting {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 18px;
+		font-weight: 700;
+	}
+
+	.sg-waiting p {
+		margin: 0;
 	}
 }
