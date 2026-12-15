@@ -57,6 +57,58 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
 
     var token: String? { Keychain.read() }
 
+    /// この端末でログインした方法（google・apple）。設定とアカウントの画面に出す
+    var provider: String {
+        get { Shared.defaults.string(forKey: "cool:loginProvider") ?? "google" }
+        set { Shared.defaults.set(newValue, forKey: "cool:loginProvider") }
+    }
+
+    var providerName: String { provider == "apple" ? "Apple" : "Google" }
+
+    /// Apple でサインインに渡す使い捨ての値。返ってきた ID トークンに入り、サーバーが同じかを確かめる
+    private var appleNonce: String?
+
+    func prepareApple(_ request: ASAuthorizationAppleIDRequest) {
+        let nonce = Self.randomURLSafe()
+        appleNonce = nonce
+        request.requestedScopes = [.fullName, .email]
+        request.nonce = nonce
+        error = nil
+    }
+
+    func finishApple(_ result: Result<ASAuthorization, Error>) async {
+        switch result {
+        case .failure(let err):
+            if (err as? ASAuthorizationError)?.code != .canceled { error = "ログインできませんでした" }
+        case .success(let a):
+            guard let cred = a.credential as? ASAuthorizationAppleIDCredential,
+                  let data = cred.identityToken, let idToken = String(data: data, encoding: .utf8),
+                  let nonce = appleNonce else {
+                error = "ログインできませんでした"
+                return
+            }
+            // 名前とメールは、初めてサインインしたときだけ Apple から届く
+            var user: [String: Any]? = nil
+            if let n = cred.fullName, n.givenName != nil || n.familyName != nil {
+                user = ["name": ["firstName": n.givenName ?? "", "lastName": n.familyName ?? ""]]
+            }
+            if let email = cred.email { user = (user ?? [:]).merging(["email": email]) { $1 } }
+            busy = true
+            defer { busy = false }
+            do {
+                let token = try await API.signInWithApple(idToken: idToken, nonce: nonce, user: user)
+                Keychain.write(token)
+                provider = "apple"
+                try? await API.claim()
+                await refresh()
+                PushStore.shared.sync()
+                WidgetCenter.shared.reloadAllTimelines()
+            } catch {
+                self.error = "ログインできませんでした"
+            }
+        }
+    }
+
     func refresh() async {
         guard token != nil else { user = nil; deletion = nil; return }
         guard let me = try? await API.me() else { return }
@@ -112,6 +164,7 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
         do {
             let token = try await API.exchange(code, verifier: verifier)
             Keychain.write(token)
+            provider = "google"
             try? await API.claim()
             await refresh()
             // プッシュの端末を、ログインしたアカウントに結び直す
