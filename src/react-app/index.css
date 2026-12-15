@@ -3670,3 +3670,119 @@ button.srow:hover,
 		width: 160px;
 	}
 }
+
+/* その他（送る・報告など）。スマホはシート、PC は … の近くの小窓 */
+.ma-head {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+}
+
+.ma-head img,
+.ma-art {
+	flex: none;
+	width: 44px;
+	height: 44px;
+	border-radius: 8px;
+	background: var(--pale);
+	object-fit: cover;
+}
+
+.ma-title {
+	font-size: 15px;
+	font-weight: 700;
+}
+
+.ma-share {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 8px;
+	margin: 14px 0;
+}
+
+.ma-brand {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--ink);
+	font-size: 12px;
+	font-weight: 700;
+}
+
+.ma-circle {
+	width: 52px;
+	height: 52px;
+	border-radius: 50%;
+	background: var(--white);
+	color: var(--ink);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.ma-brand.x .ma-circle {
+	background: #000000;
+	color: var(--white);
+}
+
+.ma-brand.line .ma-circle {
+	background: #06c755;
+	color: var(--white);
+}
+
+.ma-list {
+	display: flex;
+	flex-direction: column;
+	border-radius: 18px;
+	background: var(--white);
+	overflow: hidden;
+}
+
+.ma-item {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 14px 16px;
+	border: 0;
+	background: none;
+	color: var(--ink);
+	font-size: 15px;
+	font-weight: 700;
+	text-align: left;
+}
+
+.ma-item + .ma-item {
+	border-top: 1px solid var(--gray);
+}
+
+.ma-item small {
+	display: block;
+	font-size: 11px;
+	font-weight: 500;
+	color: var(--sub);
+}
+
+.ma-item.danger {
+	color: #d93025;
+}
+
+.ma-item.sub {
+	color: var(--sub);
+}
+
+.ma-pop {
+	position: absolute;
+	top: calc(100% + 8px);
+	right: 0;
+	z-index: 20;
+	width: 416px;
+	padding: 18px;
+	border-radius: 24px;
+	background: var(--paper);
+	box-shadow: 0 12px 36px rgba(42, 50, 61, 0.2);
+}

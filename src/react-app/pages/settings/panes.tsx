@@ -201,6 +201,7 @@ const LICENSES: { name: string; what: string; href?: string }[] = [
 	{ name: "Google プライバシーポリシー", what: "YouTube の埋め込みで使われます", href: "https://policies.google.com/privacy" },
 	{ name: "Apple", what: "曲の情報とジャケット画像は Apple から借りています" },
 	{ name: "Lucide（ISC）", what: "アイコン", href: "https://lucide.dev/license" },
+	{ name: "Simple Icons（CC0）", what: "X と LINE のロゴ", href: "https://github.com/simple-icons/simple-icons" },
 	{ name: "Zen Maru Gothic・Quicksand（SIL OFL）", what: "文字", href: "https://openfontlicense.org" },
 ];
 
