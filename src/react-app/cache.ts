@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { Song } from "./api";
 
 // 読んだ一覧を、ページを移っても持っておく。開き直したときは手元の分をすぐ出し、裏で読み直して差し替える。
 // 置き場はタブを閉じるまでのメモリだけ（古い一覧が次に開いたときまで残らないように）
@@ -66,3 +67,10 @@ export const useCached = <T>(key: string, load: () => Promise<T>) => {
 	};
 	return { data: current.data, error: current.error, update };
 };
+
+// 一覧で見た曲。曲のページを開いたとき、曲名・ジャケット・長さを先に出すのに使う
+const seen = new Map<string, Song>();
+export const rememberSongs = (list: Song[]) => {
+	for (const s of list) seen.set(s.id, s);
+};
+export const seenSong = (id: string) => seen.get(id);

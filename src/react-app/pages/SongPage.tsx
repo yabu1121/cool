@@ -16,6 +16,7 @@ import {
 	type SongDetail,
 	type Video,
 } from "../api";
+import { fetchCached, keep, peek, seenSong } from "../cache";
 import YouTubePlayer, { type PlayerHandle, type Range } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
 import { Back, Check, NavIcon, Pause, Play, Share } from "../ui/Icons";
@@ -52,6 +53,61 @@ const clampRange = (start: number, end: number, duration: number): Range => {
 
 type Posted = { moment: Moment; token: string };
 
+// フィードの届いた切り抜きも同じ置き場を使う
+const detailKey = (id: string) => `song:${id}`;
+const cachedDetail = (id: string) => {
+	const c = peek<SongDetail | { redirect: string }>(detailKey(id));
+	return c && !("redirect" in c) ? c : null;
+};
+
+// 曲の詳しい情報（動画と切り抜き）が届くまで、手元にある曲名・ジャケット・長さで先に組んでおく
+const SongPreview = ({ song }: { song: Song }) => (
+	<div className="wrap song-page" aria-busy="true">
+		<div className="page-head">
+			<Link to="/" className="icon-btn" aria-label="戻る">
+				<Back />
+			</Link>
+			{song.storeUrl && (
+				<a className="btn white small" href={song.storeUrl} target="_blank" rel="noopener noreferrer">
+					Apple Music で聴く
+				</a>
+			)}
+		</div>
+		<div className="song-grid">
+			<div className="stack">
+				<div className="card" style={{ padding: 8 }}>
+					<div className="video">
+						<div className="poster">
+							{song.artworkUrl && <img src={song.artworkUrl} alt="" />}
+							<span>動画を読み込み中…</span>
+						</div>
+					</div>
+				</div>
+				<section className="card trim">
+					<div className="trim-dial">
+						<Dial size={230} len={songLength(song)} start={-1} end={-1} art={song.artworkUrl} now={0} playing={false} />
+					</div>
+				</section>
+			</div>
+			<div className="stack">
+				<section className="card row" style={{ gap: 14 }}>
+					{song.artworkUrl && <img className="art" src={song.artworkUrl} alt={`${song.title} のジャケット`} width={68} height={68} />}
+					<div style={{ minWidth: 0 }}>
+						<h1 className="page-title" style={{ fontSize: 22, letterSpacing: "0.04em" }}>
+							{song.title}
+						</h1>
+						<div className="sub">{song.artistName}</div>
+					</div>
+				</section>
+				<section className="card">
+					<h2 className="section-title">この曲の切り抜き</h2>
+					<p className="muted">読み込み中…</p>
+				</section>
+			</div>
+		</div>
+	</div>
+);
+
 const SongPage = () => {
 	const { id = "" } = useParams();
 	const [params, setParams] = useSearchParams();
@@ -59,7 +115,7 @@ const SongPage = () => {
 	const sharedEnd = Number(params.get("e"));
 	const startAt = Number.isFinite(sharedStart) && sharedStart > 0 ? Math.floor(sharedStart) : undefined;
 
-	const [loaded, setLoaded] = useState<{ id: string; detail: SongDetail | null; error: string | null }>({ id: "", detail: null, error: null });
+	const [loaded, setLoaded] = useState<{ id: string; detail: SongDetail | null; error: string | null }>(() => ({ id, detail: cachedDetail(id), error: null }));
 	const player = useRef<PlayerHandle>(null);
 	const agreed = useAgreed("all");
 	const [now, setNow] = useState(startAt ?? 0);
@@ -86,13 +142,13 @@ const SongPage = () => {
 
 	const location = useLocation();
 	const navigate = useNavigate();
-	const known = (location.state as { song?: Song } | null)?.song;
+	const known = (location.state as { song?: Song } | null)?.song ?? seenSong(id);
 	const search = location.search;
 
+	// 前に開いた曲は手元の分をすぐ出し、裏で読み直して差し替える
 	useEffect(() => {
 		let on = true;
-		api
-			.song(id, known)
+		fetchCached(detailKey(id), () => api.song(id, known))
 			.then((detail) => {
 				if (!on) return;
 				if ("redirect" in detail) navigate(`/songs/${detail.redirect}${search}`, { replace: true });
@@ -121,12 +177,12 @@ const SongPage = () => {
 		return () => window.removeEventListener("keydown", onKey);
 	}, []);
 
-	const detail = loaded.id === id ? loaded.detail : null;
+	const detail = loaded.id === id ? (loaded.detail ?? (loaded.error ? null : cachedDetail(id))) : cachedDetail(id);
 	const error = loaded.id === id ? loaded.error : null;
 	const sorted = useMemo(() => visibleTo([...(detail?.moments ?? [])], blocked).sort((a, b) => a.seconds - b.seconds), [detail, blocked]);
 
 	if (error) return <p className="error wrap">{error}</p>;
-	if (!detail) return <p className="muted wrap">読み込み中…</p>;
+	if (!detail) return known?.id === id ? <SongPreview song={known} /> : <p className="muted wrap">読み込み中…</p>;
 
 	const { song } = detail;
 	const videos = detail.videos ?? [];
@@ -136,7 +192,10 @@ const SongPage = () => {
 	const duration = currentVideo?.seconds ?? songLength(song);
 	const forVideo = current ? sorted.filter((m) => (m.youtubeId ?? song.youtubeId) === current) : sorted;
 	const shown = filter === "all" ? forVideo : forVideo.filter((m) => m.kind === filter);
-	const update = (next: SongDetail) => setLoaded({ id, detail: next, error: null });
+	const update = (next: SongDetail) => {
+		keep(detailKey(id), next);
+		setLoaded({ id, detail: next, error: null });
+	};
 	const currentTime = () => player.current?.currentTime() ?? now;
 
 	const pickVideo = (video: Video) => {

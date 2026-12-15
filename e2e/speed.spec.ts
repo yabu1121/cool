@@ -78,3 +78,32 @@ test("フィードで見ていた切り抜きは、ほかのページから戻�
 	await expect(page.locator('.slide[data-index="2"]')).toBeInViewport({ ratio: 0.6 });
 	await expect(page.locator('.slide[data-index="0"]')).not.toBeInViewport();
 });
+
+test("一覧から曲を開くと、動画と切り抜きが届く前に曲名と長さのレコードが出る", async ({ page }) => {
+	await page.route(/\/api\/songs\?sort=/, (r) => r.fulfill({ json: { songs: summaries } }));
+	const detail: Route[] = [];
+	await page.route(`**/api/songs/${song(2).id}`, (r) => {
+		detail.push(r);
+	});
+	await page.goto("/songs");
+	await page.getByText("速さの曲2").click();
+
+	await expect(page.getByRole("heading", { name: "速さの曲2" })).toBeVisible();
+	await expect(page.getByText("動画を読み込み中…")).toBeVisible();
+	await expect.poll(() => detail.length).toBeGreaterThan(0);
+
+	await Promise.all(
+		detail.map((r) =>
+			r.fulfill({
+				json: {
+					song: song(2),
+					videos: [{ youtubeId: "vid2", title: "速さの曲2", channel: "テスト", seconds: 200, views: 1, kind: "official" }],
+					moments: [moment(2)],
+					ownIds: [],
+				},
+			}),
+		),
+	);
+	await expect(page.getByText("動画を読み込み中…")).toHaveCount(0);
+	await expect(page.getByText("速さの切り抜き2")).toBeVisible();
+});
