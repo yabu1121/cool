@@ -6052,6 +6052,20 @@ button.srow:hover,
 	}
 }
 
+/* コレクションの見せ方の切り替え（プレーヤー／棚） */
+
+.seg.col-view {
+	padding: 3px;
+}
+
+.seg.col-view button {
+	display: grid;
+	place-items: center;
+	width: 38px;
+	min-height: 30px;
+	padding: 0;
+}
+
 /* 棚に並べる */
 
 .wall {
@@ -6200,6 +6214,11 @@ button.srow:hover,
 }
 
 @media (min-width: 900px) {
+	.seg.col-view button {
+		width: 46px;
+		min-height: 36px;
+	}
+
 	.wall-head {
 		font-size: 18px;
 	}
