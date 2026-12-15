@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { api, clock, kindOf, timeAgo, type Contact, type ReportItem } from "../api";
 import { stopTracking } from "../track";
-import AdminNotices from "./AdminNotices";
 
 const TOKEN_KEY = "cool:admin";
 
@@ -161,7 +160,6 @@ const AdminPage = () => {
 					))}
 				</ul>
 			</section>
-			<AdminNotices token={token} />
 		</div>
 	);
 };
