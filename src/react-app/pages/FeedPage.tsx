@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, clock, kindOf, songLength, type FeedMoment, type Moment } from "../api";
+import { peek, useCached } from "../cache";
 import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
 import { Chevron, Play, Wave } from "../ui/Icons";
@@ -19,6 +20,23 @@ type Tab = "new" | "top";
 type Arrived = { id: string; m: FeedMoment | null; others: Moment[] };
 
 const INTRO_KEY = "cool:intro-seen";
+
+const keyOf = (tab: Tab) => (tab === "new" ? "feed:new" : "rank:moments:week:all");
+const loadFeed = (tab: Tab) => () => (tab === "new" ? api.feed() : api.rankMoments("week", "all"));
+
+// フィードで最後に見ていた1枚。ほかのページから戻ったとき、ここから続ける（タブを閉じるまで）
+let lastSpot: { tab: Tab; id: number; round: number } | null = null;
+
+const spotIndex = (list: { id: number }[], spot: { id: number; round: number }) => {
+	const i = list.findIndex((m) => m.id === spot.id);
+	return i < 0 ? 0 : spot.round * list.length + i;
+};
+
+// 読み直した一覧で、並びはそのまま中身（リアクションの数など）だけ新しくする。消えた切り抜きは残す
+const refreshed = (old: FeedMoment[], fresh: FeedMoment[]) => {
+	const byId = new Map(fresh.map((m) => [m.id, m]));
+	return old.map((m) => byId.get(m.id) ?? m);
+};
 const OTHERS_MAX = 3;
 
 // 初めての端末だけ、届いた切り抜きの上に cool の説明を一行出す
@@ -126,13 +144,16 @@ const FeedPage = () => {
 	const [arrivedState, setArrived] = useState<Arrived | null>(null);
 	const arrived = arrivedId && arrivedState?.id === arrivedId ? arrivedState : null;
 	const [intro, closeIntro] = useIntro();
-	const [tab, setTab] = useState<Tab>("new");
-	const [loaded, setLoaded] = useState<{ tab: Tab; list: FeedMoment[] | null; error: string | null }>({
-		tab: "new",
-		list: null,
-		error: null,
+	// 戻ってきたときは、前に見ていたタブと1枚から（届いた切り抜きから来たときは先頭から）
+	const [spot] = useState(() => {
+		if (arrivedId || !lastSpot) return null;
+		const cached = peek<{ moments: FeedMoment[] }>(keyOf(lastSpot.tab));
+		return cached ? { tab: lastSpot.tab, active: spotIndex(visibleTo(cached.moments, blockedAuthors.get()), lastSpot) } : null;
 	});
-	const [active, setActive] = useState(0);
+	const [tab, setTab] = useState<Tab>(spot?.tab ?? "new");
+	const feedKey = keyOf(tab);
+	const fetched = useCached<{ moments: FeedMoment[] }>(feedKey, loadFeed(tab));
+	const [active, setActive] = useState(spot?.active ?? 0);
 	const blocked = blockedAuthors.use();
 	const slides = useRef<(HTMLElement | null)[]>([]);
 	const box = useRef<HTMLDivElement>(null);
@@ -140,14 +161,13 @@ const FeedPage = () => {
 	const stage = useRef<HTMLDivElement>(null);
 	const [videoMuted, setVideoMuted] = useState(false);
 
-	useEffect(() => {
-		let on = true;
-		const req = tab === "new" ? api.feed().then((r) => r.moments) : api.rankMoments("week", "all").then((r) => r.moments);
-		req.then((list) => on && setLoaded({ tab, list, error: null })).catch((e: Error) => on && setLoaded({ tab, list: null, error: e.message }));
-		return () => {
-			on = false;
-		};
-	}, [tab]);
+	// 出す一覧。見ている途中に読み直した一覧が届いても並びは変えない（今の1枚が別の切り抜きに入れ替わらないように）。先頭にいるときはそのまま差し替える
+	const [held, setHeld] = useState<{ key: string; from: FeedMoment[]; list: FeedMoment[] } | null>(null);
+	const fresh = fetched.data?.moments;
+	if (fresh && (held?.key !== feedKey || held.from !== fresh)) {
+		const keep = held?.key === feedKey && active > 0;
+		setHeld({ key: feedKey, from: fresh, list: keep ? refreshed(held.list, fresh) : fresh });
+	}
 
 	useEffect(() => {
 		if (!arrivedId) return;
@@ -176,10 +196,11 @@ const FeedPage = () => {
 	// 届いた切り抜きは「新着」の先頭に置く。読み込むまではフィードを出さない（先頭が入れ替わらないように）
 	const waiting = !!arrivedId && !arrived;
 	const list = useMemo(() => {
-		if (waiting || loaded.tab !== tab || !loaded.list) return null;
-		const base = arrived?.m && tab === "new" ? [arrived.m, ...loaded.list.filter((x) => x.id !== arrived.m!.id)] : loaded.list;
+		const got = held?.key === feedKey ? held.list : null;
+		if (waiting || !got) return null;
+		const base = arrived?.m && tab === "new" ? [arrived.m, ...got.filter((x) => x.id !== arrived.m!.id)] : got;
 		return visibleTo(base, blocked);
-	}, [loaded, tab, blocked, arrived, waiting]);
+	}, [held, feedKey, tab, blocked, arrived, waiting]);
 	const arrivedMomentId = tab === "new" ? arrived?.m?.id : undefined;
 	const looped = (list?.length ?? 0) > 1;
 	// 最後に近づいたら、同じ並びをもう一周ぶん後ろに足す（最初へ巻き戻さず、下へ流れ続ける）
@@ -212,6 +233,16 @@ const FeedPage = () => {
 		return () => io.disconnect();
 	}, [shown]);
 
+	// 戻ってきたときは、前に見ていた1枚の位置までスクロールしておく（最初に並べたときに1回だけ）
+	const restored = useRef(false);
+	useLayoutEffect(() => {
+		if (restored.current || !shown) return;
+		restored.current = true;
+		const el = slides.current[active];
+		if (active > 0 && el && box.current) box.current.scrollTop = el.offsetTop;
+		// oxlint-disable-next-line react/exhaustive-deps -- 最初に並んだときだけ
+	}, [shown]);
+
 	// 次へ進むのはスクロールを待たずに決める（タブが裏だと、見えている1枚の判定が届かないため）。
 	// 裏ではなめらかに動かさない。戻ったときに途中の切り抜きを通って、次々に読み込まないように
 	const go = (i: number) => {
@@ -229,6 +260,10 @@ const FeedPage = () => {
 	const next = advance && looped ? () => go(active + 1) : undefined;
 	const current = shown?.[active]?.m ?? null;
 	const activeId = current?.id;
+	const activeRound = shown?.[active]?.round ?? 0;
+	useEffect(() => {
+		if (!arrivedId && activeId !== undefined) lastSpot = { tab, id: activeId, round: activeRound };
+	}, [arrivedId, tab, activeId, activeRound]);
 	const currentVideo = current ? videoOf(current) : null;
 
 	// プレーヤーに渡す切り抜き。動画のない1枚に来ても、プレーヤーは消さずに前の動画のまま止めておく
@@ -317,8 +352,8 @@ const FeedPage = () => {
 			</header>
 
 			<div className="feedbox" ref={box} role="feed" aria-label="切り抜き" aria-busy={!list}>
-				{loaded.error && loaded.tab === tab && <p className="error slide">{loaded.error}</p>}
-				{!list && !loaded.error && <p className="muted slide">読み込み中…</p>}
+				{fetched.error && <p className="error slide">{fetched.error}</p>}
+				{!list && !fetched.error && <p className="muted slide">読み込み中…</p>}
 				{stageClip && <Stage m={stageClip} stage={stage} player={player} muted={videoMuted} onMuted={setVideoMuted} onEnd={ended} onSkip={next} />}
 				{list && list.length === 0 && (
 					<div className="slide" style={{ justifyContent: "center", alignItems: "center", textAlign: "center" }}>
