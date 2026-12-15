@@ -93,3 +93,13 @@ test("シークバーのつまみと円盤の針は、位置が届くあいだ�
 	const still = await sample();
 	expect(new Set(still).size).toBe(1);
 });
+
+test("開いてすぐ一時停止しても、自動再生の流し直しでまた流れ出さない", async ({ page }) => {
+	await openSong(page);
+	await page.getByRole("button", { name: "一時停止" }).click();
+	await expect(page.getByRole("button", { name: "再生", exact: true })).toBeVisible();
+	// 自動再生が止められたかを見る 1.2 秒を過ぎても、止まったまま
+	await page.waitForTimeout(1800);
+	expect(await page.evaluate(() => (window as unknown as { __ytPlayer: { state: number } }).__ytPlayer.state)).toBe(2);
+	await expect(page.getByRole("button", { name: "再生", exact: true })).toBeVisible();
+});
