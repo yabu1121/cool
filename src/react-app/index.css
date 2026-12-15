@@ -5556,6 +5556,219 @@ button.srow:hover,
 	}
 }
 
+/* 乗せたあと：曲名・棚に戻す・動画・収録曲 */
+
+.col-now {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	opacity: 0;
+	transform: translateY(10px);
+	transition:
+		opacity 0.35s ease-out,
+		transform 0.35s ease-out;
+}
+
+.col-now.shown {
+	opacity: 1;
+	transform: none;
+}
+
+.col-now-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.col-now-head > div {
+	flex: 1;
+}
+
+.col-now-title {
+	margin: 0;
+	font-size: 26px;
+	line-height: 1.3;
+}
+
+.col-now-artist {
+	font-size: 14px;
+}
+
+.btn.col-back {
+	flex: none;
+	gap: 6px;
+	min-height: 32px;
+	padding: 0 12px;
+	background: rgba(255, 255, 255, 0.85);
+	font-size: 12px;
+}
+
+.col-video {
+	position: relative;
+	aspect-ratio: 16 / 9;
+	min-height: 200px;
+	border-radius: 18px;
+	overflow: hidden;
+	background: #1a2028;
+}
+
+.col-video .player,
+.col-video iframe {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	border: 0;
+}
+
+.btn.col-unmute {
+	position: absolute;
+	left: 10px;
+	bottom: 10px;
+	gap: 6px;
+	min-height: 34px;
+	padding: 0 14px;
+	font-size: 13px;
+}
+
+.col-video-none {
+	display: grid;
+	place-items: center;
+	height: 100%;
+	margin: 0;
+	padding: 16px;
+	color: rgba(255, 255, 255, 0.7);
+	font-size: 13px;
+	text-align: center;
+}
+
+.tracks {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border-radius: 18px;
+	overflow: hidden;
+	background: var(--white);
+}
+
+.tracks li + li {
+	border-top: 1px solid #eef4f8;
+}
+
+.track {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	height: 50px;
+	padding: 0 12px;
+	border: 0;
+	background: transparent;
+	color: var(--ink);
+	text-align: left;
+	cursor: pointer;
+	transition: background 0.2s;
+}
+
+.track:hover {
+	background: var(--gray);
+}
+
+.track.on {
+	background: rgba(255, 216, 77, 0.18);
+}
+
+.track-side {
+	width: 30px;
+	flex: none;
+	color: var(--sub);
+	font-size: 12px;
+}
+
+.track.on .track-side {
+	color: var(--ink);
+}
+
+.track-range {
+	flex: none;
+	font-size: 15px;
+}
+
+.track-kind {
+	min-width: 0;
+	overflow: hidden;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: #eef4f8;
+	font-size: 11px;
+	font-weight: 700;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.track-gap {
+	flex: 1;
+}
+
+.eq {
+	display: flex;
+	align-items: flex-end;
+	gap: 2px;
+	height: 14px;
+	flex: none;
+}
+
+.eq span {
+	width: 3px;
+	height: 14px;
+	background: #3f86b5;
+	transform-origin: bottom;
+	animation: eq 0.6s ease-in-out infinite;
+}
+
+.eq span:nth-child(2) {
+	animation-duration: 0.7s;
+}
+
+.eq span:nth-child(3) {
+	animation-duration: 0.8s;
+}
+
+.eq span:nth-child(4) {
+	animation-duration: 0.9s;
+}
+
+.eq.still span {
+	animation-play-state: paused;
+}
+
+@keyframes eq {
+	0%,
+	100% {
+		transform: scaleY(0.4);
+	}
+	50% {
+		transform: scaleY(1);
+	}
+}
+
+.track-rx {
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	flex: none;
+	border-radius: 50%;
+}
+
+.track-likes {
+	display: flex;
+	align-items: center;
+	gap: 3px;
+	color: var(--sub);
+	font-size: 13px;
+}
+
 /* まだないとき */
 
 .col-empty {
@@ -5690,6 +5903,15 @@ button.srow:hover,
 		min-height: 340px;
 	}
 
+	.col.placed .col-top {
+		align-items: flex-start;
+	}
+
+	.col.placed .col-side {
+		align-items: stretch;
+		justify-content: flex-start;
+	}
+
 	.col-caption {
 		max-width: 100%;
 	}
@@ -5755,6 +5977,46 @@ button.srow:hover,
 		font-size: 17px;
 	}
 
+	.col-now-title {
+		font-size: 31px;
+	}
+
+	.col-now-artist {
+		font-size: 17px;
+	}
+
+	.btn.col-back {
+		min-height: 38px;
+		font-size: 14px;
+	}
+
+	/* PC は動画を横長の画面にする（動画そのものは 16:9 のまま、高さ 200px より大きく出る） */
+	.col-video {
+		aspect-ratio: auto;
+		height: 220px;
+	}
+
+	.track {
+		height: 60px;
+	}
+
+	.track-side {
+		font-size: 14px;
+	}
+
+	.track-range {
+		font-size: 18px;
+	}
+
+	.track-kind {
+		font-size: 13px;
+	}
+
+	.track-rx {
+		width: 31px;
+		height: 31px;
+	}
+
 	.col-empty-boxes span {
 		width: 116px;
 		height: 116px;
@@ -5778,11 +6040,13 @@ button.srow:hover,
 
 @media (prefers-reduced-motion: reduce) {
 	.deck-logo,
+	.eq span,
 	.col-caption {
 		animation: none;
 	}
 
 	.arm-swing,
+	.col-now,
 	.crate {
 		transition: none;
 	}

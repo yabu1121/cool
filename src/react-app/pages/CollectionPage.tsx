@@ -1,15 +1,21 @@
-import { Pointer, Radio, Scissors } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { Pointer, Radio, Scissors, Undo2, VolumeX } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, type Me } from "../api";
 import { useCached } from "../cache";
+import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import LoginButtons from "../ui/LoginButtons";
 import SettingsButton from "../ui/SettingsButton";
 import { useWide } from "../ui/useWide";
 import Crate from "./collection/Crate";
 import Deck from "./collection/Deck";
-import { useReduced } from "./collection/motion";
-import { monthSummary, toRecords, type Tab } from "./collection/records";
+import { fly, useReduced } from "./collection/motion";
+import { monthSummary, toRecords, type Rec, type Tab } from "./collection/records";
+import Tracks from "./collection/Tracks";
+
+// 乗せる動きの間（iOS の試作と同じ）：盤が飛ぶ → 0.45秒でアームが降りる → 0.5秒で収録曲が出る
+const ARM_AT = 450;
+const ARM_UP = 300;
 
 const Empty = ({ tab }: { tab: Tab }) => (
 	<div className="col-empty">
@@ -64,8 +70,24 @@ const CollectionPage = () => {
 	const [focus, setFocus] = useState(0);
 	const focused = recs[Math.min(focus, recs.length - 1)] ?? null;
 
-	// プレーヤーの盤（乗せる動きはまだない）
+	// プレーヤーに乗っている盤と、その動き
+	const [placed, setPlaced] = useState<Rec | null>(null);
+	const [armDown, setArmDown] = useState(false);
+	const [showTracks, setShowTracks] = useState(false);
+	const [hideDisc, setHideDisc] = useState(false);
+	const [hiddenKey, setHiddenKey] = useState<string | null>(null);
 	const deckDisc = useRef<HTMLSpanElement>(null);
+	const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+	const later = (fn: () => void, ms: number) => timers.current.push(setTimeout(fn, ms));
+	useEffect(() => () => timers.current.forEach(clearTimeout), []);
+
+	// 流れている切り抜き
+	const player = useRef<PlayerHandle>(null);
+	const [current, setCurrent] = useState(0);
+	const [playing, setPlaying] = useState(false);
+	const [muted, setMuted] = useState(false);
+	const track = placed?.tracks[current] ?? null;
+	const videoId = track ? (track.youtubeId ?? placed?.song.youtubeId ?? null) : null;
 
 	const setTab = (t: Tab) => {
 		const next = new URLSearchParams(params);
@@ -75,6 +97,69 @@ const CollectionPage = () => {
 		setFocus(0);
 	};
 
+	const put = (rec: Rec, disc: HTMLElement) => {
+		timers.current.forEach(clearTimeout);
+		timers.current = [];
+		const from = { rect: disc.getBoundingClientRect(), node: disc };
+		setCurrent(0);
+		setPlaying(false);
+		setPlaced(rec);
+		setHiddenKey(rec.key);
+		if (reduced) {
+			setArmDown(true);
+			setShowTracks(true);
+			return;
+		}
+		setHideDisc(true);
+		// 乗せる先（プレーヤーの盤）が描かれてから飛ばす
+		requestAnimationFrame(() => {
+			const to = deckDisc.current;
+			if (!to) return setHideDisc(false);
+			fly(from, to).then(() => setHideDisc(false));
+		});
+		later(() => setArmDown(true), ARM_AT);
+		later(() => setShowTracks(true), ARM_AT + 50);
+	};
+
+	const back = () => {
+		const rec = placed;
+		if (!rec) return;
+		timers.current.forEach(clearTimeout);
+		timers.current = [];
+		setArmDown(false);
+		setShowTracks(false);
+		player.current?.pause();
+		const index = recs.findIndex((r) => r.key === rec.key);
+		if (index >= 0) setFocus(index);
+		const done = () => {
+			const src = deckDisc.current?.parentElement?.querySelector<HTMLElement>(".vinyl");
+			const from = src ? { rect: src.getBoundingClientRect(), node: src } : null;
+			setPlaced(null);
+			if (reduced || !from) return setHiddenKey(null);
+			// 棚が描かれてから、その1枚のジャケットへ戻す
+			requestAnimationFrame(() => {
+				const to = document.querySelector(`.sleeve.on .sleeve-disc`);
+				if (!to) return setHiddenKey(null);
+				fly(from, to, 480).then(() => setHiddenKey(null));
+			});
+		};
+		if (reduced) done();
+		else later(done, ARM_UP);
+	};
+
+	// 次の切り抜きへ。同じ動画なら、その場で区間の頭へ
+	const pick = useCallback(
+		(i: number) => {
+			if (!placed) return;
+			const next = placed.tracks[i];
+			const sameVideo = (next.youtubeId ?? placed.song.youtubeId) === videoId;
+			setCurrent(i);
+			if (sameVideo) player.current?.playFrom(next.seconds);
+		},
+		[placed, videoId],
+	);
+
+	const spinning = !!placed && armDown && playing && !reduced;
 	const tabs = (
 		<div className="seg col-tabs" role="tablist" aria-label="棚の中身">
 			<button type="button" role="tab" aria-selected={tab === "reacted"} onClick={() => setTab("reacted")}>
@@ -98,23 +183,65 @@ const CollectionPage = () => {
 		</div>
 	);
 
+	const nowPlaying = placed && (
+		<div className={`col-now ${showTracks ? "shown" : ""}`}>
+			<div className="col-now-head">
+				<div style={{ minWidth: 0 }}>
+					<h2 className="col-now-title ellipsis">{placed.song.title}</h2>
+					<div className="sub col-now-artist ellipsis">{placed.song.artistName}</div>
+				</div>
+				<button type="button" className="btn white col-back" onClick={back}>
+					<Undo2 size={16} aria-hidden="true" />
+					棚に戻す
+				</button>
+			</div>
+			{/* YouTube の決まりで、音だけを流すことはできない。埋め込みは 200×200 より大きく見えるところに出す */}
+			<div className="col-video">
+				{videoId ? (
+					<YouTubePlayer
+						ref={player}
+						videoId={videoId}
+						startAt={track?.seconds}
+						loop={track ? { start: track.seconds, end: track.endSeconds } : null}
+						onTick={(_, p) => setPlaying(p)}
+						onMuted={setMuted}
+						onUnplayable={() => setPlaying(false)}
+						onLoopEnd={() => {
+							if (placed.tracks.length > 1) pick((current + 1) % placed.tracks.length);
+						}}
+					/>
+				) : (
+					<p className="col-video-none">この曲は、まだ動画が決まっていません</p>
+				)}
+				{videoId && muted && (
+					<button type="button" className="btn white col-unmute" onClick={() => player.current?.unmute()}>
+						<VolumeX size={16} aria-hidden="true" />
+						音を出す
+					</button>
+				)}
+			</div>
+			<Tracks rec={placed} current={current} playing={playing} onPick={pick} />
+		</div>
+	);
+
 	const crate = recs.length > 0 && (
 		<Crate
 			recs={recs}
 			wide={wide}
 			focus={Math.min(focus, recs.length - 1)}
 			onFocus={setFocus}
-			onPut={() => undefined}
-			hiddenKey={null}
+			onPut={put}
+			hiddenKey={hiddenKey}
 			reduced={reduced}
-			keys
+			keys={!placed}
+			dim={!!placed}
 		/>
 	);
 	const empty = me && recs.length === 0;
 	const nothingAtAll = me && me.reacted.length === 0 && me.mine.length === 0;
 
 	return (
-		<div className="col">
+		<div className={`col ${placed ? "placed" : ""}`}>
 			<div className="col-head">
 				<h1 className="page-title">コレクション</h1>
 				<span className="sp-only">
@@ -130,19 +257,21 @@ const CollectionPage = () => {
 				<>
 					<div className="col-top">
 						<Deck
-							rec={null}
+							rec={placed}
 							discRef={deckDisc}
-							armDown={false}
-							spinning={false}
-							hideDisc={false}
-							playing={false}
-							onToggle={() => undefined}
+							armDown={armDown}
+							spinning={spinning}
+							hideDisc={hideDisc}
+							playing={playing}
+							onToggle={() => player.current?.toggle()}
 							summary={summary}
 							big={wide}
 						/>
 						{wide && (
 							<div className="col-side">
-								{empty ? (
+								{placed ? (
+									nowPlaying
+								) : empty ? (
 									<>
 										{!nothingAtAll && tabs}
 										<Empty tab={tab} />
@@ -159,6 +288,8 @@ const CollectionPage = () => {
 
 					{wide ? (
 						crate
+					) : placed ? (
+						nowPlaying
 					) : (
 						<>
 							{!nothingAtAll && (
