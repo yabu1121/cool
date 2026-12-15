@@ -1,10 +1,13 @@
+import { Circle, CircleCheck, Play, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Search } from "./ui/Icons";
-import { api, clock, momentPath, type Resolved, type Song } from "./api";
+import Dial from "./ui/Dial";
+import { api, clock, momentPath, songLength, type Resolved, type Song, type SongSummary } from "./api";
 import { oneEach, useSongSearch } from "./searchSongs";
 
-const LinkResolver = ({ url }: { url: string }) => {
+// YouTube のリンクを貼ったとき：動画と始まり、どの曲かの候補（チェックで選ぶ）、その曲で切り抜くボタン
+export const LinkResolver = ({ url, known }: { url: string; known?: Map<string, SongSummary> }) => {
 	const navigate = useNavigate();
 	const [found, setFound] = useState<{ url: string; data: Resolved | null; error: string | null }>({
 		url: "",
@@ -12,6 +15,7 @@ const LinkResolver = ({ url }: { url: string }) => {
 		error: null,
 	});
 	const [busy, setBusy] = useState(false);
+	const [picked, setPicked] = useState<string | null>(null);
 
 	useEffect(() => {
 		let active = true;
@@ -27,6 +31,7 @@ const LinkResolver = ({ url }: { url: string }) => {
 	if (found.url !== url) return <p className="muted">動画を調べています…</p>;
 	if (found.error || !found.data) return <p className="error">{found.error}</p>;
 	const data = found.data;
+	const chosen = data.candidates.find((s) => s.id === picked) ?? data.candidates[0] ?? null;
 
 	const choose = async (song: Song) => {
 		setBusy(true);
@@ -41,24 +46,53 @@ const LinkResolver = ({ url }: { url: string }) => {
 	};
 
 	return (
-		<div className="resolved card" style={{ marginTop: 8, padding: 16 }}>
-			<p className="section-title" style={{ margin: "0 0 4px 4px" }}>
-				どの曲ですか？{data.start !== null && <span className="num sub small"> {clock(data.start)} から</span>}
-			</p>
-			{data.candidates.length === 0 && <p className="muted">曲が見つかりませんでした。曲名で探してみてください。</p>}
-			<ul className="results" style={{ margin: 0, padding: 0 }}>
-				{data.candidates.map((s) => (
-					<li key={s.id}>
-						<button type="button" className="result" disabled={busy} onClick={() => choose(s)}>
-							{s.artworkUrl && <img className="art" src={s.artworkUrl} alt="" width={48} height={48} />}
-							<span>
-								<span className="title">{s.title}</span>
-								<span className="sub small">{s.artistName}</span>
-							</span>
-						</button>
-					</li>
-				))}
-			</ul>
+		<div className="lr">
+			<div className="lr-video">
+				<span className="lr-thumb">
+					<img src={`https://i.ytimg.com/vi/${data.youtubeId}/mqdefault.jpg`} alt="" />
+					<Play size={18} aria-hidden="true" />
+				</span>
+				<span className="lr-meta">
+					<span className="lr-title">{data.video.title}</span>
+					{data.start !== null && <span className="num lr-start">{clock(data.start)} から</span>}
+				</span>
+			</div>
+			<h2 className="lr-ask">どの曲ですか？</h2>
+			{data.candidates.length === 0 ? (
+				<p className="muted">曲が見つかりませんでした。曲名で探してみてください。</p>
+			) : (
+				<div className="lr-list" role="radiogroup" aria-label="どの曲ですか？">
+					{data.candidates.map((s) => {
+						const sum = known?.get(s.id);
+						const on = chosen?.id === s.id;
+						return (
+							<button key={s.id} type="button" role="radio" aria-checked={on} className="lr-item" onClick={() => setPicked(s.id)}>
+								<Dial size={52} len={songLength(s)} start={sum?.top.seconds ?? -1} end={sum?.top.endSeconds ?? -1} art={s.artworkUrl} playing={false} />
+								<span className="lr-item-main">
+									<span className="lr-item-title ellipsis">{s.title}</span>
+									<span className="sub small ellipsis">
+										{s.artistName}・{sum ? `切り抜き ${sum.total}` : clock(songLength(s))}
+									</span>
+								</span>
+								{on ? <CircleCheck className="lr-check on" size={24} aria-hidden="true" /> : <Circle className="lr-check" size={24} aria-hidden="true" />}
+							</button>
+						);
+					})}
+				</div>
+			)}
+			{chosen && (
+				<button type="button" className="btn yellow block lr-go" disabled={busy} onClick={() => choose(chosen)}>
+					<Scissors size={18} aria-hidden="true" />
+					{data.start !== null ? (
+						<>
+							この曲の <span className="num">{clock(data.start)}</span> から切り抜く
+						</>
+					) : (
+						"この曲で切り抜く"
+					)}
+				</button>
+			)}
+			<p className="sub small lr-note">違うときは、曲名で探してください</p>
 		</div>
 	);
 };
