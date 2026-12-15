@@ -41,6 +41,8 @@ struct SongSearch: View {
     @Binding var query: String
     var placeholder = "曲名・アーティスト名、または YouTube のリンクを貼る"
     @State private var found: (term: String, songs: [Song], error: String?)?
+    /// cool で切り抜かれた曲（id ごと）。リンクの候補に切り抜きの数を出す
+    @State private var clipped: [String: SongSummary] = [:]
 
     private var term: String { query.trimmingCharacters(in: .whitespaces) }
     private var isLink: Bool { term.firstMatch(of: youtubeLink) != nil }
@@ -63,7 +65,7 @@ struct SongSearch: View {
             .background(.white, in: Capsule())
 
             if isLink {
-                LinkResolver(url: term)
+                LinkResolver(url: term, clipped: clipped)
             } else if !term.isEmpty {
                 if let f = found, f.term == term {
                     if let e = f.error {
@@ -102,37 +104,25 @@ struct SongSearch: View {
                 found = (q, [], error.localizedDescription)
             }
         }
+        .task {
+            if let list = try? await API.clippedSongs(popular: true) { clipped = Dictionary(list.map { ($0.song.id, $0) }) { a, _ in a } }
+        }
     }
 }
 
-/// 貼られた YouTube のリンクから曲の候補を出し、選ぶとその動画で曲の画面を開く
+/// 貼られた YouTube のリンクから曲の候補を出し、選んだ曲のその動画で曲の画面を開く
 private struct LinkResolver: View {
     let url: String
+    var clipped: [String: SongSummary] = [:]
     @State private var found: (url: String, data: Resolved?, error: String?)?
     @State private var busy = false
+    @State private var picked: String?
     @State private var route: SongRoute?
 
     var body: some View {
         Group {
             if let f = found, f.url == url {
-                if let data = f.data {
-                    Card(padding: 14) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(spacing: 6) {
-                                Text("どの曲ですか？").font(AppFont.jp(15))
-                                if let s = data.start { Text("\(clock(s)) から").font(AppFont.num(12)).foregroundStyle(Color.sub) }
-                            }
-                            if data.candidates.isEmpty {
-                                Text("曲が見つかりませんでした。曲名で探してみてください。").font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub)
-                            }
-                            ForEach(data.candidates) { s in
-                                Button { choose(s, data) } label: { SongRow(song: s) }
-                                    .buttonStyle(.plain)
-                                    .disabled(busy)
-                            }
-                        }
-                    }
-                } else {
+                if let data = f.data { resolved(data) } else {
                     Text(f.error ?? "動画を調べられませんでした").font(AppFont.jp(13)).foregroundStyle(.red).padding(.horizontal, 8)
                 }
             } else {
@@ -143,6 +133,7 @@ private struct LinkResolver: View {
             do {
                 let data = try await API.resolve(url)
                 found = (url, data, nil)
+                picked = data.candidates.first?.id
             } catch {
                 found = (url, nil, error.localizedDescription)
             }
@@ -150,6 +141,65 @@ private struct LinkResolver: View {
         .navigationDestination(item: $route) { r in
             SongView(songId: r.songId, video: r.video, startAt: r.start)
         }
+    }
+
+    @ViewBuilder private func resolved(_ data: Resolved) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // 動画と、リンクの t= の位置
+            HStack(spacing: 12) {
+                AsyncImage(url: URL(string: "https://i.ytimg.com/vi/\(data.youtubeId)/mqdefault.jpg")) { $0.resizable().scaledToFill() } placeholder: { Color.ink }
+                    .frame(width: 112, height: 63).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(data.video.title).font(AppFont.jp(13)).lineLimit(2)
+                    if let s = data.start { Text("\(clock(s)) から").font(AppFont.num(12)).foregroundStyle(Color.skyInk) }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .accessibilityElement(children: .combine)
+            if data.candidates.isEmpty {
+                Text("曲が見つかりませんでした。曲名で探してみてください。").font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub).padding(.horizontal, 4)
+            } else {
+                Text("どの曲ですか？").font(AppFont.jp(16)).padding(.leading, 4).padding(.top, 6).accessibilityAddTraits(.isHeader)
+                VStack(spacing: 0) {
+                    ForEach(Array(data.candidates.enumerated()), id: \.element.id) { i, s in
+                        if i > 0 { Divider().padding(.leading, 72) }
+                        Button { picked = s.id } label: { candidate(s, on: picked == s.id) }.buttonStyle(.plain)
+                    }
+                }
+                .background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                Button { if let s = data.candidates.first(where: { $0.id == picked }) { choose(s, data) } } label: {
+                    Label(data.start.map { "この曲の \(clock($0)) から切り抜く" } ?? "この曲で切り抜く", systemImage: "scissors").font(AppFont.jp(16))
+                        .frame(maxWidth: .infinity).frame(height: 52).background(Color.sun, in: Capsule())
+                        .opacity(busy || picked == nil ? 0.5 : 1)
+                }
+                .buttonStyle(.plain)
+                .disabled(busy || picked == nil)
+                .padding(.top, 6)
+                Text("違うときは、曲名で探してください").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub).frame(maxWidth: .infinity)
+            }
+        }
+        .foregroundStyle(Color.ink)
+    }
+
+    private func candidate(_ s: Song, on: Bool) -> some View {
+        let c = clipped[s.id]
+        return HStack(spacing: 12) {
+            Dial(size: 48, length: s.length, start: c?.top?.seconds ?? -1, end: c?.top?.endSeconds ?? -1, art: s.artwork(100))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(s.title).font(AppFont.jp(15)).lineLimit(1)
+                Text(c.map { "\(s.artistName)・切り抜き \($0.total)" } ?? "\(s.artistName)・\(clock(s.length))").font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
+            }
+            Spacer()
+            Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 22))
+                .foregroundStyle(on ? Color.skyInk : Color.sub.opacity(0.5))
+        }
+        .padding(.horizontal, 12).frame(height: 68)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
     private func choose(_ song: Song, _ data: Resolved) {
