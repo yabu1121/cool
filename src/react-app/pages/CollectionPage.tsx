@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { api, clock, KINDS, kindOf, REACTIONS, songLength, type Me, type MeMoment, type Reaction } from "../api";
 import { useCached } from "../cache";
 import Dial from "../ui/Dial";
@@ -20,7 +20,8 @@ const monthKey = (iso: string) => {
 };
 
 const CollectionPage = () => {
-	const [tab, setTab] = useState<Tab>("reacted");
+	const [params] = useSearchParams();
+	const [tab, setTab] = useState<Tab>(params.get("tab") === "mine" ? "mine" : "reacted");
 	const fetched = useCached<Me>("me", api.me);
 	const me = fetched.data ?? null;
 	const error = fetched.error;

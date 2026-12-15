@@ -79,7 +79,7 @@ const DeleteAccountPage = () => {
 					<p className="muted" style={{ margin: 0 }}>
 						削除するには、消したいアカウントでログインしてください。
 					</p>
-					<Link to="/settings#account" className="btn dark" style={{ alignSelf: "flex-start" }}>
+					<Link to="/settings/account" className="btn dark" style={{ alignSelf: "flex-start" }}>
 						ログインする
 					</Link>
 				</section>
@@ -129,7 +129,7 @@ const DeleteAccountPage = () => {
 							<span>上の内容を確認しました</span>
 						</label>
 						<div className="row" style={{ justifyContent: "space-between" }}>
-							<Link to="/settings#account" className="text-btn">
+							<Link to="/settings/account" className="text-btn">
 								やめる
 							</Link>
 							<button type="submit" className="btn dark" disabled={!checked}>
