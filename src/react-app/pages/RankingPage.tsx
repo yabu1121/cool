@@ -1,4 +1,4 @@
-import { Scissors, Zap } from "lucide-react";
+import { Crown, Scissors, Zap } from "lucide-react";
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, clock, KINDS, kindOf, songLength, type Kind, type MomentRanking, type Period, type Song, type SongRanking } from "../api";
@@ -6,7 +6,7 @@ import { rememberSongs, useCached } from "../cache";
 import Dial from "../ui/Dial";
 import SettingsButton from "../ui/SettingsButton";
 import { blockedAuthors, visibleTo } from "../ui/store";
-import EmptyArt from "../ui/EmptyArt";
+import { useWide } from "../ui/useWide";
 
 const PERIODS: { id: Period; label: string }[] = [
 	{ id: "week", label: "今週" },
@@ -21,6 +21,10 @@ const isKind = (v: string | null): v is Kind => KINDS.some((k) => k.id === v);
 
 type Row = { key: string; to: string; song: Song; start: number; end: number; sub: string; score: number };
 
+// 表彰台の並び（左から 2位・1位・3位）と大きさ
+const PODIUM = [1, 0, 2];
+const dialSize = (rank: number, wide: boolean) => (rank === 0 ? (wide ? 250 : 118) : wide ? 180 : 84);
+
 const Score = ({ type, n, big = false }: { type: "moments" | "songs"; n: number; big?: boolean }) => (
 	<span className={`rk-score num ${big ? "big" : ""}`} aria-label={type === "moments" ? `リアクション ${n}` : `切り抜き ${n}本`}>
 		{type === "moments" ? <Zap size={big ? 15 : 13} aria-hidden="true" /> : <Scissors size={big ? 15 : 13} aria-hidden="true" />}
@@ -30,6 +34,7 @@ const Score = ({ type, n, big = false }: { type: "moments" | "songs"; n: number;
 
 const RankingPage = () => {
 	const [params, setParams] = useSearchParams();
+	const wide = useWide();
 	const periodParam = params.get("period");
 	const period: Period = periodParam === "month" || periodParam === "all" ? periodParam : "week";
 	const kindParam = params.get("kind");
@@ -77,35 +82,51 @@ const RankingPage = () => {
 	};
 
 	const podium = rows?.slice(0, 3) ?? [];
-	const rest = rows?.slice(3) ?? [];
+	const rest = rows?.slice(3, wide ? 10 : 8) ?? [];
+	const empty = rows !== null && rows.length === 0;
+	const kindLabel = kind === "all" ? null : kindOf(kind).label;
+
+	const emptyNote = (
+		<div className="rk-empty">
+			<p className="rk-empty-title">
+				{periodLabel}の{kindLabel ? `「${kindLabel}」の` : ""}切り抜きは
+				<br />
+				まだありません
+			</p>
+			<p className="sub">最初の1つになりませんか</p>
+			<Link to="/post" className="btn yellow rk-empty-btn">
+				<Scissors size={18} aria-hidden="true" />
+				{kindLabel ? `${kindLabel}で切り抜く` : "切り抜く"}
+			</Link>
+		</div>
+	);
 
 	return (
-		<div className="wrap stack">
-			<div className="page-head" style={{ flexWrap: "wrap" }}>
-				<div>
-					<h1 className="page-title">{periodLabel}のランキング</h1>
+		<div className="rk">
+			<div className="rk-head">
+				<div className="rk-title">
+					<h1 className="page-title">ランキング</h1>
 					<div className="sub small">{type === "moments" ? "リアクションが多い切り抜き" : "切り抜きが多い曲"}</div>
 				</div>
 				<span className="sp-only">
 					<SettingsButton />
 				</span>
-			</div>
-
-			<div className="row" style={{ flexWrap: "wrap" }}>
-				<div className="seg">
-					{PERIODS.map((p) => (
-						<button key={p.id} type="button" aria-pressed={period === p.id} onClick={() => setParam("period", p.id === "week" ? null : p.id)}>
-							{p.label}
+				<div className="rk-switches">
+					<div className="seg" role="group" aria-label="期間">
+						{PERIODS.map((p) => (
+							<button key={p.id} type="button" aria-pressed={period === p.id} onClick={() => setParam("period", p.id === "week" ? null : p.id)}>
+								{p.label}
+							</button>
+						))}
+					</div>
+					<div className="seg" role="group" aria-label="切り抜きか曲か">
+						<button type="button" aria-pressed={type === "moments"} onClick={() => setParam("type", null)}>
+							切り抜き
 						</button>
-					))}
-				</div>
-				<div className="seg">
-					<button type="button" aria-pressed={type === "moments"} onClick={() => setParam("type", null)}>
-						切り抜き
-					</button>
-					<button type="button" aria-pressed={type === "songs"} onClick={() => setParam("type", "songs")}>
-						曲
-					</button>
+						<button type="button" aria-pressed={type === "songs"} onClick={() => setParam("type", "songs")}>
+							曲
+						</button>
+					</div>
 				</div>
 			</div>
 
@@ -122,54 +143,92 @@ const RankingPage = () => {
 
 			{fetched.error && <p className="error">{fetched.error}</p>}
 			{!rows && !fetched.error && <p className="muted">読み込み中…</p>}
-			{rows && rows.length === 0 && (
-				<div className="empty">
-					<EmptyArt size={110} />
-					<p className="muted">{periodLabel}はまだありません。</p>
+
+			{rows && (
+				<div className="rk-body">
+					<section className="rk-podium" aria-label="上位3つ">
+						<div className="rk-stands">
+							{PODIUM.map((rank) => {
+								const r = podium[rank];
+								const n = rank + 1;
+								const content = (
+									<>
+										<span className={`rk-badge r${n}`}>
+											<Crown size={wide ? 15 : 12} aria-hidden="true" />
+											<span className="num">{n}</span>位
+										</span>
+										{r ? (
+											<Dial size={dialSize(rank, wide)} len={songLength(r.song)} start={r.start} end={r.end} art={r.song.artworkUrl} playing={rank === 0} />
+										) : (
+											<Dial size={dialSize(rank, wide)} len={1} start={-1} end={-1} art="#4E5662" playing={false} />
+										)}
+										{r ? (
+											<>
+												<span className="rk-name ellipsis">{r.song.title}</span>
+												<span className="sub small ellipsis rk-sub">{r.sub}</span>
+												<Score type={type} n={r.score} big={rank === 0} />
+											</>
+										) : (
+											<span className="sub rk-none">まだありません</span>
+										)}
+									</>
+								);
+								return r ? (
+									<Link key={n} to={r.to} className={`rk-stand r${n}`} aria-label={`${n}位 ${r.song.title}`}>
+										{content}
+									</Link>
+								) : (
+									<div key={n} className={`rk-stand r${n} blank`}>
+										{content}
+									</div>
+								);
+							})}
+						</div>
+						{wide && (
+							<div className="rk-steps" aria-hidden="true">
+								{PODIUM.map((rank) => (
+									<span key={rank} className={`rk-step r${rank + 1}`}>
+										<span className="num">{rank + 1}</span>
+									</span>
+								))}
+							</div>
+						)}
+					</section>
+
+					{empty ? (
+						<section className="rk-list rk-list-empty">{emptyNote}</section>
+					) : rest.length === 0 ? (
+						// PC は右の一覧の場所を残す（表彰台が横いっぱいに広がらないように）
+						wide && (
+							<section className="rk-list rk-list-empty">
+								<p className="muted" style={{ textAlign: "center" }}>
+									4位からはまだありません
+								</p>
+							</section>
+						)
+					) : (
+						rest.length > 0 && (
+							<section className="rk-list">
+								<ol>
+									{rest.map((r, i) => (
+										<li key={r.key}>
+											<Link to={r.to} className="rk-row">
+												<span className="num rk-no">{i + 4}</span>
+												<Dial size={48} len={songLength(r.song)} start={r.start} end={r.end} art={r.song.artworkUrl} playing={false} />
+												<span className="rk-row-main">
+													<span className="rk-row-title ellipsis">{r.song.title}</span>
+													<span className="sub small ellipsis">{type === "moments" ? `${r.song.artistName}・${r.sub}` : r.sub}</span>
+												</span>
+												<Score type={type} n={r.score} />
+											</Link>
+										</li>
+									))}
+								</ol>
+							</section>
+						)
+					)}
 				</div>
 			)}
-
-			<div className="rank-grid">
-				{podium.length > 0 && (
-					<section className="podium" aria-label="上位3つ">
-						{podium.map((r, i) => (
-							<Link key={r.key} to={r.to} className={`podium-item p${i + 1} boom`} style={{ animationDelay: `${[0.1, 0, 0.2][i]}s` }}>
-								<span className="podium-rank num">{i + 1}位</span>
-								<Dial size={[200, 130, 116][i]} len={songLength(r.song)} start={r.start} end={r.end} art={r.song.artworkUrl} playing={i === 0} />
-								<span className="title ellipsis" style={{ maxWidth: 200 }}>
-									{r.song.title}
-								</span>
-								<span className="sub small">{r.sub}</span>
-								<Score type={type} n={r.score} big={i === 0} />
-							</Link>
-						))}
-					</section>
-				)}
-
-				{rest.length > 0 && (
-					<section className="card" style={{ padding: "6px 20px" }}>
-						<ol className="list boom-list">
-							{rest.map((r, i) => (
-								<li key={r.key}>
-									<Link to={r.to} className="moment-row" style={{ color: "var(--ink)" }}>
-										<span className="num sub" style={{ width: 26, textAlign: "center", fontSize: 18 }}>
-											{i + 4}
-										</span>
-										<Dial size={48} len={songLength(r.song)} start={r.start} end={r.end} art={r.song.artworkUrl} playing={false} />
-										<span style={{ flex: 1, minWidth: 0 }}>
-											<span className="title ellipsis">{r.song.title}</span>
-											<span className="sub small ellipsis" style={{ display: "block" }}>
-												{type === "moments" ? `${r.song.artistName}・${r.sub}` : r.sub}
-											</span>
-										</span>
-										<Score type={type} n={r.score} />
-									</Link>
-								</li>
-							))}
-						</ol>
-					</section>
-				)}
-			</div>
 		</div>
 	);
 };
