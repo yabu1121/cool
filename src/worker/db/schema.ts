@@ -168,4 +168,54 @@ export const events = sqliteTable(
 	(t) => [index("events_created_idx").on(t.createdAt), index("events_name_created_idx").on(t.name, t.createdAt)],
 );
 
+// お知らせ。recipient が null のものは全員に（運営から）。それ以外は1人あて（"user:<id>" か、端末から作った切り抜きの author_key）
+export const NOTICE_KINDS = ["reaction", "ranking", "admin"] as const;
+export type NoticeKind = (typeof NOTICE_KINDS)[number];
+
+export const notices = sqliteTable(
+	"notices",
+	{
+		id: integer("id").primaryKey({ autoIncrement: true }),
+		recipient: text("recipient"),
+		kind: text("kind", { enum: NOTICE_KINDS }).notNull(),
+		momentId: integer("moment_id"),
+		title: text("title").notNull(),
+		body: text("body").notNull().default(""),
+		// 画面で組み立て直すための中身（リアクションの数・順位など）。JSON
+		data: text("data").notNull().default("{}"),
+		createdAt: integer("created_at", { mode: "timestamp" })
+			.notNull()
+			.default(sql`(unixepoch())`),
+	},
+	(t) => [index("notices_recipient_created_idx").on(t.recipient, t.createdAt), index("notices_kind_moment_idx").on(t.kind, t.momentId, t.createdAt)],
+);
+
+// 読んだ・消したの記録。読んだ人の鍵ごと（全員あてのお知らせも、人ごとに既読を持つため）
+export const noticeReads = sqliteTable(
+	"notice_reads",
+	{
+		noticeId: integer("notice_id")
+			.notNull()
+			.references(() => notices.id, { onDelete: "cascade" }),
+		readerKey: text("reader_key").notNull(),
+		hidden: integer("hidden", { mode: "boolean" }).notNull().default(false),
+		createdAt: integer("created_at", { mode: "timestamp" })
+			.notNull()
+			.default(sql`(unixepoch())`),
+	},
+	(t) => [primaryKey({ columns: [t.noticeId, t.readerKey] }), index("notice_reads_reader_idx").on(t.readerKey)],
+);
+
+// 新しくなったこと（リリースノート）。版ごとに1行
+export const releases = sqliteTable("releases", {
+	id: integer("id").primaryKey({ autoIncrement: true }),
+	version: text("version").notNull().unique(),
+	title: text("title").notNull(),
+	// 変わったことの箇条書き。JSON の文字列の配列
+	items: text("items").notNull().default("[]"),
+	publishedAt: integer("published_at", { mode: "timestamp" })
+		.notNull()
+		.default(sql`(unixepoch())`),
+});
+
 export * from "./auth-schema";
