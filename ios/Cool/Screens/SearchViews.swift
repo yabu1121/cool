@@ -40,8 +40,11 @@ private let typingPause: Duration = .milliseconds(500)
 struct SongSearch: View {
     @Binding var query: String
     var placeholder = "曲名・アーティスト名、または YouTube のリンクを貼る"
-    @State private var found: (term: String, songs: [Song], error: String?)?
-    /// cool で切り抜かれた曲（id ごと）。リンクの候補に切り抜きの数を出す
+    /// 曲を探すの形：すべて・曲・アーティストの切り替え、アーティスト、cool にある曲を先に、まだの曲には「切り抜く」
+    var rich = false
+    @State private var found: (term: String, songs: [Song], artists: [Artist], error: String?)?
+    @State private var scope = 0
+    /// cool で切り抜かれた曲（id ごと）。打った結果を、切り抜かれた曲とまだの曲に分ける
     @State private var clipped: [String: SongSummary] = [:]
 
     private var term: String { query.trimmingCharacters(in: .whitespaces) }
@@ -67,8 +70,11 @@ struct SongSearch: View {
             if isLink {
                 LinkResolver(url: term, clipped: clipped)
             } else if !term.isEmpty {
+                if rich { CoolSeg(items: ["すべて", "曲", "アーティスト"], on: $scope) }
                 if let f = found, f.term == term {
-                    if let e = f.error {
+                    if rich, f.error == nil {
+                        SearchResults(songs: oneEach(f.songs), artists: f.artists, clipped: clipped, scope: scope)
+                    } else if let e = f.error {
                         Text(e).font(AppFont.jp(13)).foregroundStyle(.red).padding(.horizontal, 8)
                     } else if f.songs.isEmpty {
                         Text("見つかりませんでした").font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub).padding(.horizontal, 8)
@@ -95,13 +101,18 @@ struct SongSearch: View {
             try? await Task.sleep(for: typingPause)
             guard !Task.isCancelled else { return }
             do {
-                let songs = try await API.search(q)
+                async let songs = API.search(q)
+                // アーティストは探せなくても曲は出す
+                async let artists = rich ? ((try? await ITunes.artists(q)) ?? []) : []
+                let (s, a) = try await (songs, artists)
                 guard !Task.isCancelled else { return }
-                found = (q, songs, nil)
+                // Apple のアーティスト名はローマ字で返ることがあるので、曲に付いている名前があればそちらを出す
+                let named = a.map { x in Artist(id: x.id, name: s.first { $0.artistId == x.id }?.artistName ?? x.name) }
+                found = (q, s, named, nil)
             } catch is CancellationError {
             } catch {
                 guard !Task.isCancelled else { return }
-                found = (q, [], error.localizedDescription)
+                found = (q, [], [], error.localizedDescription)
             }
         }
         .task {
@@ -214,6 +225,58 @@ private struct LinkResolver: View {
     }
 }
 
+/// 打ったときの結果：アーティスト → 曲・cool で切り抜かれた → 曲・まだ切り抜かれていない
+private struct SearchResults: View {
+    let songs: [Song]
+    let artists: [Artist]
+    let clipped: [String: SongSummary]
+    /// 0 すべて 1 曲 2 アーティスト
+    let scope: Int
+
+    var body: some View {
+        let inCool = songs.compactMap { clipped[$0.id] }
+        let notYet = songs.filter { clipped[$0.id] == nil }
+        VStack(alignment: .leading, spacing: 10) {
+            if scope != 1, !artists.isEmpty {
+                heading("アーティスト")
+                VStack(spacing: 0) {
+                    ForEach(Array(artists.enumerated()), id: \.element.id) { i, a in
+                        if i > 0 { Divider().padding(.leading, 72) }
+                        NavigationLink(value: a) { ArtistRow(artist: a, art: songs.first { $0.artistId == a.id }?.artwork(100), inCool: clipped.values.filter { $0.song.artistId == a.id }.count) }
+                            .buttonStyle(.plain)
+                    }
+                }
+                .background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            }
+            if scope != 2 {
+                if !inCool.isEmpty {
+                    heading("曲・cool で切り抜かれた")
+                    VStack(spacing: 0) {
+                        ForEach(Array(inCool.enumerated()), id: \.element.id) { i, s in
+                            if i > 0 { Divider().padding(.leading, 72) }
+                            NavigationLink(value: s.song) { ClippedSongRow(summary: s) }.buttonStyle(.plain)
+                        }
+                    }
+                    .background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                }
+                if !notYet.isEmpty {
+                    heading("曲・まだ切り抜かれていない").padding(.top, 4)
+                    NotYetList(songs: notYet)
+                }
+            }
+            if (scope == 2 && artists.isEmpty) || (scope == 1 && songs.isEmpty) || (scope == 0 && songs.isEmpty && artists.isEmpty) {
+                Text("見つかりませんでした").font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub).padding(.horizontal, 8)
+            }
+            AppleCredit()
+        }
+        .foregroundStyle(Color.ink)
+    }
+
+    private func heading(_ t: String) -> some View {
+        Text(t).font(AppFont.jp(14)).padding(.leading, 4).accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// まだ切り抜かれていない曲：Apple のジャケットの円盤（区間の弧なし）と「切り抜く」
 struct NotYetList: View {
     let songs: [Song]
@@ -243,6 +306,33 @@ struct NotYetList: View {
             }
         }
         .background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+}
+
+private struct ArtistRow: View {
+    let artist: Artist
+    let art: URL?
+    let inCool: Int
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AsyncImage(url: art) { $0.resizable().scaledToFill() } placeholder: {
+                Image(systemName: "person.fill").font(.system(size: 20)).foregroundStyle(Color.sub)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.pale)
+            }
+            .frame(width: 46, height: 46).clipShape(Circle())
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(artist.name).font(AppFont.jp(15)).lineLimit(1)
+                Text(inCool > 0 ? "cool に \(inCool)曲" : "cool にはまだありません").font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub)
+            }
+            Spacer()
+            Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.sub)
+        }
+        .foregroundStyle(Color.ink)
+        .padding(.horizontal, 12).frame(height: 66)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -367,7 +457,7 @@ struct ExploreView: View {
                     }
                     .padding(.top, 4)
                     // YouTube のリンクを貼っても探せる
-                    SongSearch(query: $query, placeholder: "曲名・アーティスト名で探す")
+                    SongSearch(query: $query, placeholder: "曲名・アーティスト名で探す", rich: true)
                     if query.isEmpty {
                         chips
                         list
