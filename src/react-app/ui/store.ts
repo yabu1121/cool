@@ -81,6 +81,17 @@ export const autoNext = {
 		),
 };
 
+// 開発中（vite の開発サーバーと E2E）は、裏で音が鳴らないように音を消して始める。
+// 音つきで確かめたいときは localStorage に cool:dev-sound=1 を入れる
+export const startsMuted = () => {
+	if (!import.meta.env.DEV) return false;
+	try {
+		return localStorage.getItem("cool:dev-sound") !== "1";
+	} catch {
+		return true;
+	}
+};
+
 export const canSetVolume = () =>
 	typeof navigator !== "undefined" && !/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 

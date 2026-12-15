@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { startsMuted } from "./ui/store";
 
 type YTPlayer = {
 	seekTo: (seconds: number, allowSeekAhead: boolean) => void;
@@ -196,11 +197,13 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 		loadApi().then((YT) => {
 			if (cancelled) return;
 			const first = videoRef.current;
+			const quiet = startsMuted();
 			const p = new YT.Player(mount, {
 				videoId: first,
 				playerVars: {
 					start: Math.floor(startRef.current ?? 0),
 					autoplay: 1,
+					mute: quiet ? 1 : 0,
 					rel: 0,
 					playsinline: 1,
 					controls: 0,
@@ -221,6 +224,10 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 						loaded.current = first;
 						loadedAt.current = Date.now();
 						if (volumeRef.current !== undefined) p.setVolume?.(volumeRef.current);
+						if (quiet) {
+							p.mute();
+							mutedRef.current(true);
+						}
 						// 読み込み中に動画が変わっていたら、今の動画を読み込む
 						if (videoRef.current !== first) {
 							loaded.current = videoRef.current;
