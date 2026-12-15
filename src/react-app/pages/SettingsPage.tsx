@@ -1,9 +1,10 @@
-import { ChevronLeft, ChevronRight, Copyright, EyeOff, FileText, Mail, Shield, Sparkles, SquarePlay } from "lucide-react";
+import { Bell, ChevronLeft, ChevronRight, Copyright, EyeOff, FileText, Mail, Megaphone, Shield, Sparkles, SquarePlay } from "lucide-react";
 import { Link, Outlet, useMatch } from "react-router";
 import { authClient } from "../auth";
 import { Face, Group, RowLink, RowPlain } from "./settings/parts";
 import { useProvider } from "./settings/provider";
 import { autoNext, blockedAuthors } from "../ui/store";
+import { useUnread } from "../ui/unread";
 
 // 設定。PC は左に一覧、右に中身の2列。スマホは一覧から奥へ進む（中身のときは一覧を隠す）
 const SettingsPage = () => {
@@ -11,6 +12,7 @@ const SettingsPage = () => {
 	const { data: session } = authClient.useSession();
 	const user = session?.user;
 	const provider = useProvider(user?.id);
+	const unread = useUnread();
 	const blocked = blockedAuthors.use();
 	const advance = autoNext.use();
 
@@ -51,6 +53,10 @@ const SettingsPage = () => {
 						<ChevronRight className="srow-chevron" size={16} aria-hidden="true" />
 					</Link>
 
+					<Group>
+						<RowLink to="/settings/notices" icon={Bell} label="お知らせ" badge={unread} />
+						<RowLink to="/settings/notify" icon={Megaphone} label="通知" value="アプリだけ" />
+					</Group>
 					<Group>
 						<RowLink to="/settings/play" icon={SquarePlay} label="再生" value={advance ? "自動送り" : "くり返す"} />
 						<RowLink to="/settings/hidden" icon={EyeOff} label="見えなくした人" value={`${blocked.length}人`} />

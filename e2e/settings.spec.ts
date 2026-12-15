@@ -38,8 +38,10 @@ test("再生の設定：くり返しを2回にすると、区間を2回流して
 	await expect(page.locator('.slide[data-index="1"]')).toBeInViewport({ ratio: 0.6, timeout: 6000 });
 });
 
-test("ログインしていないと、アカウントにログインの案内が出る", async ({ page }) => {
+test("ログインしていないと、アカウントにログインの案内が出る。通知はアプリで届くと書いてある", async ({ page }) => {
 	await page.goto("/settings/account");
 	await expect(page.getByRole("heading", { name: "アカウント" })).toBeVisible();
 	await expect(page.getByText("ログインしなくても使えます")).toBeVisible();
+	await page.goto("/settings/notify");
+	await expect(page.getByText("通知はアプリで届きます")).toBeVisible();
 });
