@@ -4044,6 +4044,56 @@ button.srow:hover,
 		background: var(--ink);
 	}
 
+	.fd-next-head {
+		margin: 4px 0 0;
+		font-size: 15px;
+	}
+
+	.fd-next {
+		flex: 1;
+		min-height: 0;
+		margin: -8px 0 0;
+		padding: 0;
+		list-style: none;
+		overflow: hidden;
+	}
+
+	.fd-next li {
+		border-top: 1px solid var(--gray);
+	}
+
+	.fd-next button {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		width: 100%;
+		padding: 10px 0;
+		border: 0;
+		background: none;
+		color: var(--ink);
+		text-align: left;
+	}
+
+	.fd-next-main {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+	}
+
+	.fd-next-line {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-width: 0;
+		font-size: 13px;
+		font-weight: 700;
+	}
+
+	.fd-next-title {
+		font-size: 15px;
+	}
+
 	.slide-nav {
 		display: flex;
 		align-items: center;

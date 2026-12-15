@@ -43,6 +43,8 @@ const refreshed = (old: FeedMoment[], fresh: FeedMoment[]) => {
 	return old.map((m) => byId.get(m.id) ?? m);
 };
 const OTHERS_MAX = 3;
+// PC の「このあと」に並べる数
+const UPCOMING = 8;
 
 const videoOf = (m: FeedMoment) => m.youtubeId ?? m.song.youtubeId ?? null;
 
@@ -190,6 +192,45 @@ const Stage = ({ m, stage, player, muted, onMuted, onEnd, onSkip }: StageProps) 
 	);
 };
 
+// PC の「このあと」。パネルに収まるぶんだけ並べる（はみ出した行が前後のボタンに重ならないように）
+const ROW = 70;
+const Upcoming = ({ items, onGo }: { items: { at: number; m: FeedMoment }[]; onGo: (i: number) => void }) => {
+	const box = useRef<HTMLUListElement>(null);
+	const [fit, setFit] = useState(UPCOMING);
+	useLayoutEffect(() => {
+		const el = box.current;
+		if (!el) return;
+		const measure = () => setFit(Math.max(1, Math.floor(el.clientHeight / ROW)));
+		measure();
+		const ro = new ResizeObserver(measure);
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, []);
+	return (
+		<ul className="fd-next" ref={box}>
+			{items.slice(0, fit).map(({ at, m: u }) => (
+				<li key={`${at}-${u.id}`}>
+					<button type="button" onClick={() => onGo(at)}>
+						<Dial size={46} len={songLength(u.song)} start={u.seconds} end={u.endSeconds} art={u.song.artworkUrl} playing={false} />
+						<span className="fd-next-main">
+							<span className="fd-next-line">
+								<span className="fd-next-title ellipsis">{u.song.title}</span>
+								<span className="sub small ellipsis">{u.song.artistName}</span>
+							</span>
+							<span className="fd-next-line">
+								<span className="num">
+									{clock(u.seconds)} – {clock(u.endSeconds)}
+								</span>
+								<span className="fd-chip">{kindOf(u.kind).label}</span>
+							</span>
+						</span>
+					</button>
+				</li>
+			))}
+		</ul>
+	);
+};
+
 const FeedPage = () => {
 	const { id: arrivedId } = useParams();
 	const [arrivedState, setArrived] = useState<Arrived | null>(null);
@@ -257,7 +298,9 @@ const FeedPage = () => {
 	const arrivedMomentId = tab === "new" ? arrived?.m?.id : undefined;
 	const looped = (list?.length ?? 0) > 1;
 	// 最後に近づいたら、同じ並びをもう一周ぶん後ろに足す（最初へ巻き戻さず、下へ流れ続ける）
-	const rounds = list && looped ? Math.floor((active + 2) / list.length) + 1 : 1;
+	// 「このあと」から先の1枚を選んだときは、そこまで足してから進む（reach）
+	const [reach, setReach] = useState(0);
+	const rounds = list && looped ? Math.floor((Math.max(active, reach) + 2) / list.length) + 1 : 1;
 	const shown = useMemo(() => {
 		if (!list) return null;
 		if (!looped) return list.map((m) => ({ m, round: 0 }));
@@ -298,8 +341,16 @@ const FeedPage = () => {
 
 	// 次へ進むのはスクロールを待たずに決める（タブが裏だと、見えている1枚の判定が届かないため）。
 	// 裏ではなめらかに動かさない。戻ったときに途中の切り抜きを通って、次々に読み込まないように
+	const pendingGo = useRef<number | null>(null);
 	const go = (i: number) => {
-		if (!slides.current[i]) return;
+		if (!slides.current[i]) {
+			// まだ並べていない先の1枚なら、並べてから進む（下の useLayoutEffect）
+			if (looped && i > active) {
+				pendingGo.current = i;
+				setReach(i);
+			}
+			return;
+		}
 		try {
 			if (localStorage.getItem("cool:debug-player") === "1") console.log("[cool-feed]", document.visibilityState, "go", i);
 		} catch {
@@ -308,6 +359,12 @@ const FeedPage = () => {
 		setActive(i);
 		slides.current[i]?.scrollIntoView({ behavior: document.visibilityState === "visible" ? "smooth" : "auto", block: "start" });
 	};
+	useLayoutEffect(() => {
+		const i = pendingGo.current;
+		if (i === null || !slides.current[i]) return;
+		pendingGo.current = null;
+		go(i);
+	});
 	// 区間を流し終えたら次の切り抜きへ（最後のあとは下に足した一周目が続く）。設定で切っているときと、1件しかないときはその区間をくり返す
 	const advance = autoNext.use();
 	const next = advance && looped ? () => go(active + 1) : undefined;
@@ -473,6 +530,13 @@ const FeedPage = () => {
 							<MomentActions moment={m} song={m.song} open={menuAt === i} onClose={() => setMenuAt(null)} wide={wide} />
 						</div>
 					);
+					const upcoming =
+						wide && list && Math.abs(i - active) <= 1
+							? Array.from({ length: Math.min(UPCOMING, looped ? UPCOMING : list.length - 1 - i) }, (_, n) => {
+									const at = i + n + 1;
+									return { at, m: looped ? list[at % list.length] : list[at] };
+								}).filter((x) => x.m)
+							: [];
 					return (
 						<article
 							key={`${tab}-${round}-${m.id}`}
@@ -552,6 +616,8 @@ const FeedPage = () => {
 								<aside className="fd-panel" aria-label="この切り抜きへの反応">
 									{reactions}
 									{actions}
+									<h2 className="fd-next-head">このあと</h2>
+									<Upcoming items={upcoming} onGo={go} />
 									<nav className="slide-nav" aria-label="切り抜きの移動">
 										<button type="button" className="fd-round fd-prev" aria-label="前の切り抜き" disabled={i === 0} onClick={() => go(i - 1)}>
 											<Chevron up />
