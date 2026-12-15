@@ -1246,50 +1246,6 @@ select {
 	}
 }
 
-/* explore */
-
-.bubbles {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	align-items: center;
-	gap: 8px 12px;
-	padding: 6px 0;
-}
-
-.bubble {
-	border: 0;
-	border-radius: 50%;
-	background: rgba(255, 255, 255, 0.88);
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 2px;
-	font-weight: 700;
-	flex-shrink: 0;
-}
-
-.bubble[aria-pressed="true"] {
-	background: var(--yellow);
-}
-
-.bubble:nth-child(even) {
-	margin-top: 22px;
-}
-
-@media (min-width: 900px) {
-	.song-list {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		column-gap: 28px;
-	}
-
-	.song-list > li:nth-child(2) {
-		border-top: 0;
-	}
-}
-
 /* collection */
 
 .collection-grid {
@@ -4703,6 +4659,179 @@ button.srow:hover,
 	}
 }
 
+/* 曲を探す。PC は幅 1180 のかたまりを画面の真ん中に、左に種類（2列の札）、右にすべての曲（2列で12曲） */
+.ex {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 14px 14px 0;
+}
+
+.ex-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.ex-head .page-title {
+	margin: 0;
+	font-size: 26px;
+}
+
+.ex-kinds {
+	display: flex;
+	gap: 6px;
+	margin: 0 -14px;
+	padding: 0 14px;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.ex-kinds::-webkit-scrollbar {
+	display: none;
+}
+
+.ex-kinds button {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 34px;
+	padding: 0 14px;
+	border: 0;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.85);
+	color: var(--ink);
+	font-size: 14px;
+	font-weight: 700;
+}
+
+.ex-kinds button .num {
+	font-size: 12px;
+	color: var(--sub);
+}
+
+.ex-kinds button.zero {
+	color: var(--blocked);
+}
+
+.ex-kinds button[aria-pressed="true"] {
+	background: #3f86b5;
+	color: var(--white);
+}
+
+.ex-kinds button[aria-pressed="true"] .num {
+	color: var(--white);
+}
+
+.ex-all {
+	padding: 12px 14px 4px;
+	border-radius: 24px;
+	background: var(--white);
+}
+
+.ex-all-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding-bottom: 4px;
+}
+
+.ex-all-title {
+	margin: 0;
+	font-size: 15px;
+	white-space: nowrap;
+}
+
+.ex-all-title .num {
+	margin-left: 4px;
+	color: var(--sub);
+}
+
+.ex-sort {
+	flex: none;
+	background: var(--gray);
+}
+
+.ex-sort button {
+	min-height: 32px;
+	padding: 0 14px;
+	font-size: 13px;
+}
+
+.ex-list,
+.ex-card {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.ex-list li + li,
+.ex-card li + li {
+	border-top: 1px solid var(--gray);
+}
+
+.ex-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-height: 66px;
+	padding: 6px 0;
+	border: 0;
+	background: none;
+	color: var(--ink);
+	text-align: left;
+}
+
+.ex-row-main {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+
+.ex-row-title {
+	font-size: 15px;
+	font-weight: 700;
+}
+
+.ex-tags {
+	display: flex;
+	gap: 4px;
+	margin-top: 2px;
+}
+
+.ex-tag {
+	padding: 1px 8px;
+	border-radius: 999px;
+	background: #e3eff7;
+	color: #3f86b5;
+	font-size: 11px;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+.ex-tag.on {
+	background: #3f86b5;
+	color: var(--white);
+}
+
+.ex-chev {
+	flex: none;
+	color: var(--sub);
+}
+
+.ex-sec {
+	margin: 8px 4px 0;
+	font-size: 14px;
+	color: var(--ink);
+}
+
 /* YouTube のリンクを貼ったとき */
 .lr {
 	display: flex;
@@ -4823,4 +4952,113 @@ button.srow:hover,
 .lr-note {
 	margin: 0;
 	text-align: center;
+}
+
+@media (min-width: 900px) {
+	.ex {
+		width: min(1180px, 100% - 64px);
+		min-height: calc(100dvh - 56px);
+		margin: 0 auto;
+		justify-content: center;
+		gap: 18px;
+		padding: 32px 0 0;
+	}
+
+	.ex-head {
+		flex-wrap: nowrap;
+		gap: 24px;
+	}
+
+	.ex-head .page-title {
+		flex: none;
+		font-size: 34px;
+	}
+
+	.ex-browse {
+		display: flex;
+		align-items: flex-start;
+		gap: 24px;
+	}
+
+	.ex-side {
+		flex: none;
+		width: 380px;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+
+	.ex-side .ex-sec {
+		margin-top: 0;
+	}
+
+	.ex-side .ex-kinds {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 8px;
+		margin: 0;
+		padding: 0;
+		overflow: visible;
+	}
+
+	.ex-side .ex-kinds button {
+		justify-content: space-between;
+		height: 48px;
+		padding: 0 16px;
+		border-radius: 14px;
+		background: var(--white);
+		font-size: 15px;
+	}
+
+	.ex-side .ex-kinds button .num {
+		font-size: 14px;
+		color: var(--ink);
+	}
+
+	.ex-side .ex-kinds button.zero,
+	.ex-side .ex-kinds button.zero .num {
+		color: var(--blocked);
+	}
+
+	.ex-side .ex-kinds button[aria-pressed="true"],
+	.ex-side .ex-kinds button[aria-pressed="true"] .num {
+		background: #3f86b5;
+		color: var(--white);
+	}
+
+	.ex-all {
+		flex: 1;
+		min-width: 0;
+		padding: 16px 16px 8px;
+		border-radius: 28px;
+	}
+
+	.ex-all-title {
+		font-size: 17px;
+	}
+
+	.ex-sort button {
+		min-height: 38px;
+		padding: 0 18px;
+		font-size: 15px;
+	}
+
+	.ex-list {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		column-gap: 16px;
+	}
+
+	.ex-list li + li {
+		border-top: 0;
+	}
+
+	.ex-list li:nth-child(n + 3) {
+		border-top: 1px solid var(--gray);
+	}
+
+	.ex-row {
+		min-height: 80px;
+		padding: 6px 8px;
+	}
 }
