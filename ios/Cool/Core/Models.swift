@@ -147,6 +147,12 @@ struct SongSummary: Codable, Identifiable {
     var id: String { song.id }
 }
 
+/// Apple のアーティスト
+struct Artist: Codable, Hashable, Identifiable {
+    let id: String
+    let name: String
+}
+
 /// YouTube のリンクから調べた動画と、曲の候補
 struct Resolved: Decodable {
     struct VideoInfo: Decodable { let title: String; let channel: String }
