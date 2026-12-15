@@ -18,7 +18,7 @@ const Layout = () => {
 	useEffect(() => {
 		if (lastUser.current === userId) return;
 		lastUser.current = userId;
-		forget("me", "song:");
+		forget("me", "song:", "notices:");
 	}, [userId]);
 
 	useEffect(() => {

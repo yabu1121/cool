@@ -1,4 +1,4 @@
-import { EyeOff, Repeat, SkipForward, Volume2 } from "lucide-react";
+import { EyeOff, Megaphone, Repeat, SkipForward, Volume2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { api } from "../../api";
 import { useCached } from "../../cache";
@@ -6,6 +6,31 @@ import Consent from "../../ui/Consent";
 import { useAgreed } from "../../ui/agreements";
 import { autoNext, blockedAuthors, repeatCount, soundOnStart } from "../../ui/store";
 import { Group, PaneTitle, RowStatic } from "./parts";
+
+// iPhone アプリを出したら、App Store のリンクをここに入れる
+const APP_STORE_URL: string | null = null;
+
+export const NotifyPane = () => (
+	<div className="stack">
+		<PaneTitle>通知</PaneTitle>
+		<section className="card row" style={{ alignItems: "flex-start", gap: 14 }}>
+			<span className="srow-icon">
+				<Megaphone size={16} aria-hidden="true" />
+			</span>
+			<div className="stack" style={{ gap: 4 }}>
+				<p style={{ margin: 0, fontWeight: 700 }}>通知はアプリで届きます</p>
+				<p className="sub small" style={{ margin: 0 }}>
+					web では送らず、同じ内容を「お知らせ」に並べます。アイコンに赤い点が付きます。
+				</p>
+				{APP_STORE_URL && (
+					<a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 700, textDecoration: "underline" }}>
+						iPhone アプリを入れる
+					</a>
+				)}
+			</div>
+		</section>
+	</div>
+);
 
 const Switch = ({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) => (
 	<button type="button" className="switch" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />

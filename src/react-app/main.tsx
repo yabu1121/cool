@@ -14,7 +14,8 @@ import RankingPage from "./pages/RankingPage";
 import DeleteAccountPage from "./pages/DeleteAccountPage";
 import SettingsPage from "./pages/SettingsPage";
 import AccountPane from "./pages/settings/AccountPane";
-import { ContactPane, HiddenPane, LicensesPane, PlayPane, ReleasesPane } from "./pages/settings/panes";
+import NoticesPane from "./pages/settings/NoticesPane";
+import { ContactPane, HiddenPane, LicensesPane, NotifyPane, PlayPane, ReleasesPane } from "./pages/settings/panes";
 import SongPage from "./pages/SongPage";
 import TermsPage from "./pages/TermsPage";
 import { entryOf, track } from "./track";
@@ -38,6 +39,8 @@ const router = createBrowserRouter([
 					// PC では一覧の右にアカウントを出す（スマホは一覧だけ）
 					{ index: true, element: <AccountPane /> },
 					{ path: "account", element: <AccountPane /> },
+					{ path: "notices", element: <NoticesPane /> },
+					{ path: "notify", element: <NotifyPane /> },
 					{ path: "play", element: <PlayPane /> },
 					{ path: "hidden", element: <HiddenPane /> },
 					{ path: "contact", element: <ContactPane /> },
