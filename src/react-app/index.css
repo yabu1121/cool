@@ -5170,6 +5170,252 @@ button.srow:hover,
 	display: none;
 }
 
+/* プレーヤー */
+
+.deck {
+	position: relative;
+	z-index: 2;
+	flex: none;
+	height: 236px;
+	border-radius: 30px;
+	background: linear-gradient(180deg, #323b47, #232a33);
+	box-shadow: 0 8px 14px rgba(0, 0, 0, 0.25);
+}
+
+.platter {
+	position: absolute;
+	left: 16px;
+	top: 15px;
+	width: 206px;
+	height: 206px;
+	border-radius: 50%;
+	background: #1a2028;
+	display: grid;
+	place-items: center;
+}
+
+.deck-logo {
+	display: block;
+	width: 177px;
+	height: 177px;
+	animation: spin 9s linear infinite;
+}
+
+.deck-logo svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+.platter-btn {
+	position: relative;
+	display: grid;
+	place-items: center;
+	width: 100%;
+	height: 100%;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	cursor: pointer;
+}
+
+.deck-spin {
+	display: grid;
+	border-radius: 50%;
+}
+
+.deck-disc-anchor {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	transform: translate(-50%, -50%);
+	border-radius: 50%;
+	pointer-events: none;
+}
+
+.platter-state {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	display: grid;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	margin: -20px 0 0 -20px;
+	border-radius: 50%;
+	background: rgba(26, 32, 40, 0.72);
+	color: var(--white);
+	opacity: 0;
+	transition: opacity 0.2s;
+}
+
+.platter-btn:hover .platter-state,
+.platter-btn:focus-visible .platter-state,
+.platter-btn[aria-label="流す"] .platter-state {
+	opacity: 1;
+}
+
+/* トーンアーム。PC の大きさで組み、スマホは 0.8 倍にする */
+.arm {
+	position: absolute;
+	left: 236px;
+	top: 10px;
+	width: 62px;
+	height: 288px;
+	transform: scale(0.806);
+	transform-origin: 0 0;
+	pointer-events: none;
+}
+
+.arm span {
+	position: absolute;
+}
+
+.arm-base {
+	left: 0;
+	top: 10px;
+	width: 62px;
+	height: 62px;
+	border-radius: 50%;
+	background: radial-gradient(#56606d, #2e3640);
+	border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.arm-rest {
+	left: 42px;
+	top: 188px;
+	width: 12px;
+	height: 32px;
+	border-radius: 5px;
+	background: #4a5462;
+}
+
+.arm-swing {
+	left: 6px;
+	top: 2px;
+	width: 50px;
+	height: 238px;
+	transform-origin: 50% 17%;
+	transform: rotate(2deg);
+	transition: transform 0.3s ease-in-out;
+}
+
+.arm-swing.down {
+	transform: rotate(26deg);
+	transition-duration: 0.5s;
+}
+
+.arm-weight {
+	left: 11px;
+	top: 0;
+	width: 28px;
+	height: 25px;
+	border-radius: 4px;
+	background: linear-gradient(90deg, #5a6472, #3a434f, #5a6472);
+}
+
+.arm-pipe,
+.arm .arm-neck,
+.arm .arm-shell {
+	background: linear-gradient(90deg, #e4e9ed, #9aa5af, #d4dae0);
+	border-radius: 3px;
+}
+
+.arm-pipe {
+	left: 21px;
+	top: 38px;
+	width: 8px;
+	height: 170px;
+	box-shadow: 2px 2px 2px rgba(0, 0, 0, 0.35);
+}
+
+.arm-pivot {
+	left: 14px;
+	top: 26px;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	background: #2a323d;
+	border: 3px solid #c9d1d8;
+}
+
+.arm-head {
+	left: 14px;
+	top: 202px;
+	width: 22px;
+	transform-origin: 50% 0;
+	transform: rotate(-22deg);
+}
+
+.arm .arm-neck {
+	position: static;
+	display: block;
+	width: 8px;
+	height: 28px;
+	margin: 0 auto;
+}
+
+.arm .arm-shell {
+	position: relative;
+	display: block;
+	width: 22px;
+	height: 32px;
+}
+
+.arm-cart {
+	left: 4px;
+	bottom: -5px;
+	width: 15px;
+	height: 15px;
+	border-radius: 2px;
+	background: #1a2028;
+}
+
+.arm-needle {
+	left: 10px;
+	bottom: -12px;
+	width: 2px;
+	height: 8px;
+	background: var(--yellow);
+}
+
+.deck-stats {
+	position: absolute;
+	right: 16px;
+	bottom: 16px;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 6px;
+}
+
+.deck-total {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	margin-bottom: 4px;
+	color: var(--white);
+}
+
+.deck-small {
+	font-size: 10px;
+	font-weight: 700;
+	opacity: 0.6;
+}
+
+.deck-big {
+	font-size: 24px;
+	line-height: 1.1;
+}
+
+.deck-rx {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	font-size: 12px;
+}
+
 /* レコード盤 */
 
 .vinyl {
@@ -5216,4 +5462,56 @@ button.srow:hover,
 	inset: 0;
 	border-radius: 50%;
 	background: conic-gradient(transparent, rgba(255, 255, 255, 0.1), transparent 25%, transparent 50%, rgba(255, 255, 255, 0.07), transparent 75%);
+}
+
+@media (min-width: 900px) {
+	.deck {
+		width: 520px;
+		height: 340px;
+	}
+
+	.platter {
+		left: 20px;
+		top: 20px;
+		width: 300px;
+		height: 300px;
+	}
+
+	.deck-logo {
+		width: 258px;
+		height: 258px;
+	}
+
+	.arm {
+		left: 338px;
+		top: 12px;
+		transform: none;
+	}
+
+	.deck-stats {
+		right: 20px;
+		bottom: 20px;
+	}
+
+	.deck-small {
+		font-size: 12px;
+	}
+
+	.deck-big {
+		font-size: 30px;
+	}
+
+	.deck-rx {
+		font-size: 15px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.deck-logo {
+		animation: none;
+	}
+
+	.arm-swing {
+		transition: none;
+	}
 }
