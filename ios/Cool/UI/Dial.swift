@@ -19,7 +19,9 @@ struct Dial: View {
     /// 真ん中（ジャケット）を押したとき
     var onTapCenter: (() -> Void)? = nil
 
-    @State private var angle = 0.0
+    /// 回り方は時刻から決める（8秒で1周）。止めるとその角度で止まり、流すとそこから回り出す
+    @State private var spinBase = 0.0
+    @State private var spinStart: Date?
     @State private var drag: Part?
     @State private var lastSeek: Double?
 
@@ -88,7 +90,7 @@ struct Dial: View {
             .clipShape(Circle())
         }
         .frame(width: 70 * unit, height: 70 * unit)
-        .rotationEffect(.degrees(angle))
+        .modifier(Spin(base: spinBase, start: spinStart))
         .contentShape(Circle())
         .onTapGesture { onTapCenter?() }
         .allowsHitTesting(onTapCenter != nil)
@@ -166,9 +168,27 @@ struct Dial: View {
 
     private func spin() {
         if playing {
-            withAnimation(.linear(duration: 8).repeatForever(autoreverses: false)) { angle += 360 }
-        } else {
-            withAnimation(.easeOut(duration: 0.4)) { angle = angle.truncatingRemainder(dividingBy: 360) }
+            if spinStart == nil { spinStart = Date() }
+        } else if let s = spinStart {
+            spinBase = Spin.angle(base: spinBase, start: s, at: Date())
+            spinStart = nil
+        }
+    }
+}
+
+/// 円盤を時刻で回す。毎フレーム描き直すので、位置の印と同じく滑らかに回り、止めた角度で止まる
+private struct Spin: ViewModifier {
+    let base: Double
+    let start: Date?
+    static let degreesPerSecond = 45.0
+
+    static func angle(base: Double, start: Date, at date: Date) -> Double {
+        (base + date.timeIntervalSince(start) * degreesPerSecond).truncatingRemainder(dividingBy: 360)
+    }
+
+    func body(content: Content) -> some View {
+        TimelineView(.animation(paused: start == nil)) { ctx in
+            content.rotationEffect(.degrees(start.map { Spin.angle(base: base, start: $0, at: ctx.date) } ?? base))
         }
     }
 }
