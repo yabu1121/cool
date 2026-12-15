@@ -255,8 +255,8 @@ struct SongView: View {
             if detail != nil {
                 switch step {
                 case 2: markingPanel
-                case 3: if let d = draft, let s = detail?.song, let v = detail.flatMap(current) { adjust(d, song: s, length: length, video: v) }
-                case 4: if let m = posted, let s = song { postedView(m, song: s) }
+                case 3: if let d = draft { draftingPanel(d) }
+                case 4: if let m = posted { postedPanel(m) }
                 default: listeningPanel
                 }
                 if let formError { Text(formError).font(AppFont.jp(12)).foregroundStyle(.red) }
@@ -342,82 +342,94 @@ struct SongView: View {
         }
     }
 
-    @ViewBuilder private func adjust(_ d: (Double, Double), song: Song, length: Double, video: String) -> some View {
+    private func draftingPanel(_ d: (Double, Double)) -> some View {
         let len = d.1 - d.0
-        VStack(spacing: 14) {
-            HStack(spacing: 10) {
+        let agreed = agreements.contains(Stores.terms) && agreements.contains(Stores.privacy)
+        return VStack(spacing: 10) {
+            steps(3)
+            scrubber(editable: true)
+            HStack(spacing: 8) {
                 // それ以上動かせない向きのボタンは押せなくする
-                NudgeGroup(name: "始まり", value: d.0, canDown: d.0 > 0 && len < maxRange, canUp: len > 1) { nudge(start: true, $0, length) }
-                NudgeGroup(name: "終わり", value: d.1, canDown: len > 1, canUp: d.1 < length && len < maxRange) { nudge(start: false, $0, length) }
+                NudgePill(name: "始まり", value: d.0, canDown: d.0 > 0 && len < maxRange, canUp: len > 1) { nudge(start: true, $0, length) }
+                NudgePill(name: "終わり", value: d.1, canDown: len > 1, canUp: d.1 < length && len < maxRange) { nudge(start: false, $0, length) }
             }
-            Text("種類を選ぶと投稿されます").font(AppFont.jp(15))
-            ConsentToggle()
-            let agreed = agreements.contains(Stores.terms) && agreements.contains(Stores.privacy)
-            FlowKinds(disabled: posting || !agreed) { post(song, $0, video: video) }
-            Button("やめる") { cancelMark() }
-                .font(AppFont.jp(13)).foregroundStyle(Color.sub)
+            VStack(alignment: .leading, spacing: 6) {
+                kindGrid([.guitar, .bass, .drums, .riff], cols: 4, disabled: posting || !agreed)
+                kindGrid([.vocal, .lyrics, .intro], cols: 3, disabled: posting || !agreed)
+            }
+            // 規約に同意するまでは種類を押せない。同意したあとは出さない
+            if !agreed { ConsentToggle().frame(maxWidth: .infinity, alignment: .leading) }
+            HStack {
+                Text("種類を押すと投稿").font(AppFont.jp(12)).foregroundStyle(Color.sub)
+                Spacer()
+                Button("やめる") { cancelMark() }.font(AppFont.jp(13)).foregroundStyle(Color.sub)
+            }
         }
     }
 
-    @ViewBuilder private func postedView(_ m: Moment, song: Song) -> some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 12) {
-                Image(systemName: "checkmark").font(.system(size: 16, weight: .heavy)).foregroundStyle(Color.ink)
-                    .frame(width: 36, height: 36).background(Color.sun, in: Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("投稿しました").font(AppFont.jp(17))
-                    Text("\(m.kind.label)・\(clock(m.seconds))–\(clock(m.endSeconds)) がフィードに出ます")
-                        .font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+    private func kindGrid(_ kinds: [Kind], cols: Int, disabled: Bool) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: cols), spacing: 6) {
+            ForEach(kinds) { k in
+                Button { if let s = detail?.song, let v = detail.flatMap(current) { post(s, k, video: v) } } label: {
+                    Text(k.label).font(AppFont.jp(13)).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, minHeight: 40)
                 }
-                Spacer(minLength: 0)
+                .buttonStyle(BigButton(fill: .pale, text: .ink))
+                .disabled(disabled)
+                .opacity(disabled ? 0.45 : 1)
+            }
+        }
+    }
+
+    private func postedPanel(_ m: Moment) -> some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: "checkmark").font(.system(size: 14, weight: .heavy))
+                    .frame(width: 32, height: 32).background(Color.sun, in: Circle())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("投稿しました").font(AppFont.jp(17))
+                    Text("\(m.kind.label)・\(clock(m.seconds))–\(clock(m.endSeconds)) がフィードに出ます").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+                }
+                Spacer()
             }
             .accessibilityElement(children: .combine)
             if m.body.isEmpty {
                 HStack(spacing: 8) {
-                    TextField("一言（なくてもいい）", text: $note)
-                        .font(AppFont.jp(15, bold: false))
-                        .padding(.horizontal, 14).padding(.vertical, 10)
-                        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.ring, lineWidth: 1.5))
+                    TextField("一言（なくてもいい）", text: $note).font(AppFont.jp(15, bold: false))
+                        .padding(.horizontal, 16).frame(height: 42).background(Color.pale, in: Capsule())
                         .onChange(of: note) { _, v in if v.count > 200 { note = String(v.prefix(200)) } }
-                    Button("足す") { saveNote(m) }
-                        .buttonStyle(PillButtonStyle())
-                        .font(AppFont.jp(13))
+                    Button("足す") { saveNote(m) }.font(AppFont.jp(14)).foregroundStyle(Color.skyInk).padding(.horizontal, 6)
                         .disabled(note.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             } else {
-                Text(m.body).font(AppFont.jp(15)).frame(maxWidth: .infinity, alignment: .leading)
+                Text(m.body).font(AppFont.jp(15)).frame(maxWidth: .infinity, alignment: .leading).lineLimit(2)
             }
             HStack(spacing: 8) {
-                ShareLink(item: API.base.appending(path: "c/\(m.id)"), message: Text(shareText(title: song.title, artist: song.artistName, start: m.seconds, end: m.endSeconds, kind: m.kind))) {
-                    Label("共有する", systemImage: "square.and.arrow.up").lineLimit(1).frame(maxWidth: .infinity)
+                if let s = song {
+                    ShareLink(item: API.base.appending(path: "c/\(m.id)"), message: Text(shareText(title: s.title, artist: s.artistName, start: m.seconds, end: m.endSeconds, kind: m.kind))) {
+                        Label("共有する", systemImage: "square.and.arrow.up").font(AppFont.jp(15)).frame(maxWidth: .infinity, minHeight: 46)
+                    }
+                    .simultaneousGesture(TapGesture().onEnded { Track.send(.share, momentId: m.id, detail: "native") })
+                    .buttonStyle(BigButton(fill: .ink, text: .white))
                 }
-                .simultaneousGesture(TapGesture().onEnded { Track.send(.share, momentId: m.id, detail: "native") })
-                .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
-                Button { navigate(.feed) } label: {
-                    Label("フィードで見る", systemImage: "dot.radiowaves.left.and.right").lineLimit(1).minimumScaleFactor(0.85).frame(maxWidth: .infinity)
-                }
-                .buttonStyle(PillButtonStyle())
+                Button { navigate(.feed) } label: { Text("フィードで見る").font(AppFont.jp(15)).frame(maxWidth: .infinity, minHeight: 46) }
+                    .buttonStyle(BigButton(fill: .pale, text: .ink))
             }
-            Button("取り消して直す") { undoPost(m) }
-                .font(AppFont.jp(13)).foregroundStyle(Color.sub)
             if auth.user == nil {
                 HStack(spacing: 8) {
-                    Text("ログインすると、別の端末でも自分の切り抜きが見られます")
-                        .font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+                    Text("ログインすると、別の端末でも自分の切り抜きが見られます").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
                     Spacer(minLength: 0)
-                    Button("ログインする") { navigate(.account) }
-                        .buttonStyle(PillButtonStyle(fill: .white))
-                        .font(AppFont.jp(12))
+                    Button { navigate(.account) } label: { Text("ログイン").font(AppFont.jp(13)).padding(.horizontal, 14).frame(height: 34) }
+                        .buttonStyle(BigButton(fill: .white, text: .ink))
                 }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(Color.paper, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(Color.paper, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             HStack {
-                Button("この曲でもう1つ切り抜く") { posted = nil; draft = nil; setLoop(nil) }
+                Button("取り消して直す") { undoPost(m) }.foregroundStyle(Color.sub)
                 Spacer()
-                Button("ほかの曲を切り抜く") { navigate(.post) }
+                Button("この曲でもう1つ") { posted = nil; draft = nil; setLoop(nil) }.foregroundStyle(Color.skyInk)
             }
-            .font(AppFont.jp(13)).foregroundStyle(Color.skyInk)
+            .font(AppFont.jp(13))
         }
     }
 
@@ -687,6 +699,40 @@ struct SongView: View {
     }
 }
 
+/// 始まり・終わりを1秒ずつ動かす（横長の丸）
+struct NudgePill: View {
+    let name: String
+    let value: Double
+    let canDown: Bool
+    let canUp: Bool
+    let onStep: (Double) -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(name).font(AppFont.jp(11)).foregroundStyle(Color.sub)
+            Spacer(minLength: 0)
+            step("minus", -1, canDown)
+            Text(clock(value)).font(AppFont.num(16)).foregroundStyle(Color.ink).frame(minWidth: 38)
+            step("plus", 1, canUp)
+        }
+        .padding(.leading, 12).padding(.trailing, 6).frame(height: 42)
+        .background(Color.pale, in: Capsule())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(name)
+    }
+
+    private func step(_ icon: String, _ delta: Double, _ enabled: Bool) -> some View {
+        Button { onStep(delta) } label: {
+            Image(systemName: icon).font(.system(size: 11, weight: .bold)).foregroundStyle(Color.ink)
+                .frame(width: 30, height: 30).background(.white, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.35)
+        .accessibilityLabel("\(name) \(delta < 0 ? "−" : "+")1秒")
+    }
+}
+
 /// 大きなボタン（独自）。押すと少し縮む
 struct BigButton: ButtonStyle {
     var fill: Color
@@ -697,70 +743,5 @@ struct BigButton: ButtonStyle {
             .background(fill, in: Capsule())
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-    }
-}
-
-struct FlowKinds: View {
-    var disabled: Bool
-    var onPick: (Kind) -> Void
-
-    // 種類は「楽器」と「歌と曲」の2行に分けて、行ごとに同じ幅で並べる
-    private let rows: [(String, [Kind], Int)] = [("楽器", [.guitar, .bass, .drums, .riff], 2), ("歌と曲", [.vocal, .lyrics, .intro], 3)]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ForEach(rows, id: \.0) { label, kinds, cols in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(label).font(AppFont.jp(11)).foregroundStyle(Color.sub)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: cols), spacing: 8) {
-                        ForEach(kinds) { k in
-                            Button { onPick(k) } label: {
-                                Text(k.label).font(AppFont.jp(13)).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
-                            }
-                            .buttonStyle(PillButtonStyle())
-                            .disabled(disabled)
-                            .opacity(disabled ? 0.45 : 1)
-                        }
-                    }
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel(label)
-                }
-            }
-        }
-    }
-}
-
-struct NudgeGroup: View {
-    let name: String
-    let value: Double
-    let canDown: Bool
-    let canUp: Bool
-    let onStep: (Double) -> Void
-
-    var body: some View {
-        VStack(spacing: 6) {
-            Text(name).font(AppFont.jp(11)).foregroundStyle(Color.sub)
-            HStack(spacing: 6) {
-                step("minus", -1, canDown)
-                Text(clock(value)).font(AppFont.num(17)).foregroundStyle(Color.ink).frame(minWidth: 44)
-                step("plus", 1, canUp)
-            }
-        }
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity)
-        .background(Color.pale, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(name)
-    }
-
-    private func step(_ icon: String, _ delta: Double, _ enabled: Bool) -> some View {
-        Button { onStep(delta) } label: {
-            Image(systemName: icon).font(.system(size: 13, weight: .bold)).foregroundStyle(Color.ink)
-                .frame(width: 32, height: 32).background(.white, in: Circle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.35)
-        .accessibilityLabel("\(name) \(delta < 0 ? "−" : "+")1秒")
     }
 }
