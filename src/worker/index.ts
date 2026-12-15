@@ -21,7 +21,7 @@ import {
 } from "./db/schema";
 import { appleClientSecret, appleWebEnabled, createAuth, currentUser, googleEnabled } from "./auth";
 import { lookupSong, searchSongs } from "./itunes";
-import { mountNotices } from "./notices";
+import { makeRankingNotices, mountNotices, noteReaction } from "./notices";
 import { mountShare } from "./share";
 import {
 	checkPastedVideo,
@@ -726,6 +726,8 @@ app.post("/api/moments/:id/reactions", async (c) => {
 			.update(moments)
 			.set({ likes: sql`${moments.likes} + 1` })
 			.where(eq(moments.id, r.momentId));
+		// 切り抜きを作った人へのお知らせは、返事を待たせずに裏で書く
+		c.executionCtx.waitUntil(noteReaction(c.env, r.momentId, r.kind, r.deviceId, { authorKeyOf }).catch((e) => console.error("reaction notice", e)));
 	}
 	const map = await countsFor(c.env, [r.momentId]);
 	return c.json({ reactions: map.get(r.momentId) ?? emptyCounts() });
@@ -1370,6 +1372,8 @@ mountShare(app as unknown as Parameters<typeof mountShare>[0]);
 export default {
 	fetch: app.fetch,
 	scheduled: async (_event: ScheduledController, env: Bindings, ctx: ExecutionContext) => {
+		// 毎時0分：今週のランキング入りを知らせる（リアクションは付いたその場で届けている）
+		ctx.waitUntil(makeRankingNotices(env, { weekStart: () => periodStart("week") as Date }).catch((e) => console.error("ranking notices", e)));
 		const due = await env.DB.prepare("SELECT user_id FROM pending_deletions WHERE purge_at <= ?1")
 			.bind(Math.floor(Date.now() / 1000))
 			.all<{ user_id: string }>();
