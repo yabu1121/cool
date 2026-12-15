@@ -235,3 +235,156 @@ struct AccountButton: View {
         .accessibilityLabel(auth.user.map { "\($0.name)（アカウント）" } ?? label)
     }
 }
+
+// MARK: 再生
+
+struct PlaySettingsView: View {
+    @ObservedObject private var prefs = Prefs.shared
+
+    var body: some View {
+        CoolList(title: "再生") {
+            Section {
+                Toggle(isOn: $prefs.autoNext) {
+                    IconLabel(title: "自動送り", symbol: "forward.end.fill", color: .ink, sub: prefs.autoNext ? "流し終えたら次の切り抜きへ" : "同じ切り抜きをくり返します")
+                }
+                HStack {
+                    IconLabel(title: "くり返し", symbol: "repeat", color: .skyDeep, sub: "次へ進むまで")
+                    Spacer()
+                    CoolSeg(items: ["1回", "2回", "3回"], on: Binding(get: { prefs.repeatCount - 1 }, set: { prefs.repeatCount = $0 + 1 }))
+                }
+                .disabled(!prefs.autoNext)
+                .opacity(prefs.autoNext ? 1 : 0.45)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("くり返し")
+            } header: { SectionTitle("フィード") }
+            Section {
+                Toggle(isOn: $prefs.soundOnStart) {
+                    IconLabel(title: "音を出して始める", symbol: "speaker.wave.2.fill", color: .skyInk)
+                }
+                Toggle(isOn: $prefs.haptics) {
+                    IconLabel(title: "触ったときの振動", symbol: "iphone.radiowaves.left.and.right", color: Color(hex: 0x8A94A3))
+                }
+            } header: { SectionTitle("音と手ざわり") } footer: { Foot("音を切ると、消した状態で始めます。動画を押すと音が出ます。") }
+        }
+        .coolHaptic(trigger: prefs.repeatCount)
+    }
+}
+
+// MARK: 見えなくした人
+
+struct BlockedView: View {
+    @ObservedObject private var blocked = Stores.blocked
+    @State private var ask = false
+
+    var body: some View {
+        CoolList(title: "見えなくした人") {
+            Section {
+                HStack { Text("見えなくしている人"); Spacer(); ValueText("\(blocked.items.count)人") }
+                Button { ask = true } label: { Text("全部戻す").foregroundStyle(blocked.items.isEmpty ? Color.sub : Color.skyInk) }
+                    .disabled(blocked.items.isEmpty)
+            } footer: { Foot("切り抜きの「…」から見えなくした人です。戻すと、その人の切り抜きがまたフィードに出ます。") }
+        }
+        .confirmationDialog("全部戻しますか？", isPresented: $ask, titleVisibility: .visible) {
+            Button("全部戻す") { blocked.clear() }
+            Button("やめる", role: .cancel) {}
+        }
+    }
+}
+
+// MARK: 問い合わせ
+
+struct ContactView: View {
+    @ObservedObject private var agreements = Stores.agreements
+    @State private var text = ""
+    @State private var replyTo = ""
+    @State private var sending = false
+    @State private var sent = false
+    @State private var error: String?
+
+    var body: some View {
+        CoolList(title: "問い合わせ") {
+            if sent {
+                Section { Text("送りました。ありがとうございます").font(AppFont.jp(15)) }
+            } else {
+                Section {
+                    TextEditor(text: $text)
+                        .font(AppFont.jp(14, bold: false))
+                        .frame(minHeight: 130)
+                        .onChange(of: text) { _, v in if v.count > 1000 { text = String(v.prefix(1000)) } }
+                        .accessibilityLabel("内容")
+                } header: { SectionTitle("内容") } footer: { Foot("不具合や投稿についての連絡はこちら。") }
+                Section {
+                    TextField("メールアドレスや X の ID", text: $replyTo)
+                        .font(AppFont.jp(14, bold: false))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .onChange(of: replyTo) { _, v in if v.count > 100 { replyTo = String(v.prefix(100)) } }
+                } header: { SectionTitle("返事がほしいときの連絡先（なくてもいい）") }
+                Section {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ConsentToggle(privacyOnly: true)
+                        if let error { Text(error).font(AppFont.jp(12)).foregroundStyle(.red) }
+                        let ok = agreements.contains(Stores.privacy) && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !sending
+                        Button { send() } label: { Text(sending ? "送っています…" : "送る").frame(maxWidth: .infinity) }
+                            .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
+                            .disabled(!ok)
+                            .opacity(ok ? 1 : 0.5)
+                    }
+                    .padding(.vertical, 6)
+                }
+            }
+        }
+    }
+
+    private func send() {
+        sending = true
+        error = nil
+        Task {
+            do {
+                try await API.contact(body: text, replyTo: replyTo)
+                sent = true
+            } catch {
+                self.error = error.localizedDescription
+            }
+            sending = false
+        }
+    }
+}
+
+// MARK: ライセンスとほかの規約
+
+struct LicensesView: View {
+    var body: some View {
+        CoolList(title: "ライセンスとほかの規約") {
+            Section {
+                ForEach(["再生は YouTube の埋め込み", "曲の情報とジャケット画像は Apple から", "歌詞は載せていません", "ログインなしでも使えます"], id: \.self) {
+                    Text($0).font(AppFont.jp(14, bold: false))
+                }
+            } header: { SectionTitle("cool について") }
+            Section {
+                Link("YouTube 利用規約", destination: URL(string: "https://www.youtube.com/t/terms")!)
+                Link("Google プライバシーポリシー", destination: URL(string: "https://policies.google.com/privacy")!)
+            } header: { SectionTitle("ほかの規約") }
+            .foregroundStyle(Color.skyInk)
+            Section {
+                font("Zen Maru Gothic", file: "OFL-ZenMaruGothic")
+                font("Quicksand", file: "OFL-Quicksand")
+            } header: { SectionTitle("文字（SIL Open Font License 1.1）") }
+        }
+    }
+
+    @ViewBuilder private func font(_ name: String, file: String) -> some View {
+        if let url = Bundle.main.url(forResource: file, withExtension: "txt"), let text = try? String(contentsOf: url, encoding: .utf8) {
+            NavigationLink(name) {
+                ScrollView {
+                    Text(text).font(.system(size: 12, design: .monospaced)).padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .background(Color.paper)
+                .navigationTitle(name)
+                .navigationBarTitleDisplayMode(.inline)
+            }
+        } else {
+            Text(name)
+        }
+    }
+}
