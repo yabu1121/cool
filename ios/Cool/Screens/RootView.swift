@@ -5,6 +5,8 @@ enum Tab: Hashable { case feed, explore, ranking, collection }
 struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab: Tab = .feed
+    /// 一度開いたタブ。作ったまま残し、見えているものだけ出す（戻るたびに作り直して読み直さないように）
+    @State private var visited: Set<Tab> = [.feed]
     @State private var posting = false
     @State private var opened: OpenedClip?
     @State private var openedSong: OpenedSong?
@@ -15,13 +17,14 @@ struct RootView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            Group {
-                switch tab {
-                case .feed: FeedView().id(feedVersion)
-                case .explore: NavigationStack { ExploreView() }
-                case .ranking: NavigationStack { RankingView() }
-                case .collection: NavigationStack(path: $collectionPath) { CollectionView() }
+            ZStack {
+                page(.feed) {
+                    // 上に別の画面を出している間は、フィードの音を止める
+                    FeedView(onScreen: tab == .feed && !posting && opened == nil && openedSong == nil).id(feedVersion)
                 }
+                page(.explore) { NavigationStack { ExploreView() } }
+                page(.ranking) { NavigationStack { RankingView() } }
+                page(.collection) { NavigationStack(path: $collectionPath) { CollectionView() } }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -66,6 +69,18 @@ struct RootView: View {
         .task { await AuthStore.shared.refresh() }
         .task { Track.send(.visit, detail: "app") }
         .onChange(of: scenePhase) { _, phase in if phase != .active { Track.flush() } }
+        .onChange(of: tab) { _, t in visited.insert(t) }
+    }
+
+    @ViewBuilder private func page<V: View>(_ t: Tab, @ViewBuilder _ content: () -> V) -> some View {
+        if visited.contains(t) || tab == t {
+            let on = tab == t
+            content()
+                .opacity(on ? 1 : 0)
+                .allowsHitTesting(on)
+                .accessibilityHidden(!on)
+                .environment(\.tabActive, on)
+        }
     }
 
     /// 画面の奥からほかのタブや切り抜く画面へ移る
@@ -92,10 +107,20 @@ private struct NavigateKey: EnvironmentKey {
     static let defaultValue: (AppRoute) -> Void = { _ in }
 }
 
+private struct TabActiveKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
 extension EnvironmentValues {
     var navigate: (AppRoute) -> Void {
         get { self[NavigateKey.self] }
         set { self[NavigateKey.self] = newValue }
+    }
+
+    /// そのタブが見えているか。見えるようになったら、前に読んだ一覧を出したまま裏で読み直す
+    var tabActive: Bool {
+        get { self[TabActiveKey.self] }
+        set { self[TabActiveKey.self] = newValue }
     }
 }
 
