@@ -6348,6 +6348,91 @@ button.srow:hover,
 	}
 }
 
+/* 自分の棚（棚に並べるの、いちばん上） */
+
+.wall-mine {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.wall-title {
+	margin: 0;
+	font-size: 17px;
+}
+
+/* 棚の名前は、仕切り札と同じ黄色い札に */
+.wall-tag {
+	display: inline-flex;
+	align-items: center;
+	height: 26px;
+	padding: 0 10px;
+	border-radius: 6px;
+	background: var(--yellow);
+	font-size: 14px;
+}
+
+.wall-shelf {
+	border-radius: 14px;
+	transition: background 0.2s;
+}
+
+.wall-empty-shelf {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.wall-empty-shelf p {
+	display: grid;
+	place-items: center;
+	height: 72px;
+	margin: 0;
+	border: 1.5px dashed rgba(42, 50, 61, 0.25);
+	border-radius: 8px;
+}
+
+.btn.wall-add {
+	align-self: flex-start;
+	gap: 6px;
+	min-height: 38px;
+	padding: 0 16px;
+	font-size: 14px;
+}
+
+.wall-form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.wall-input {
+	flex: 1;
+	min-width: 180px;
+}
+
+.wall-login {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 16px;
+	border-radius: 20px;
+	background: var(--white);
+}
+
+.wall-login p {
+	margin: 0;
+}
+
+.wall-login-title {
+	font-weight: 700;
+}
+
+.wall-login .consent {
+	justify-content: flex-start;
+}
+
 /* プレーヤーの棚：自分の棚の区切りは、棚の名前を縦書きで */
 .crate-shelf-name {
 	max-height: 132px;
@@ -6360,7 +6445,17 @@ button.srow:hover,
 }
 
 @media (min-width: 900px) {
+	.wall-title {
+		font-size: 20px;
+	}
+
 	.crate-shelf-name {
 		max-height: 180px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.wall-shelf {
+		transition: none;
 	}
 }

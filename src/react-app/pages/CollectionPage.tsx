@@ -77,7 +77,13 @@ const CollectionPage = () => {
 		signedIn ? api.shelves() : Promise.resolve({ shelves: [] }),
 	);
 	const shelves = useMemo(() => (signedIn ? (shelfFetch.data?.shelves ?? []) : null), [signedIn, shelfFetch.data]);
+	const [shelfError, setShelfError] = useState<string | null>(null);
 	const myShelfRecs = useMemo(() => (me && shelves ? shelfRecords(shelves, me) : []), [me, shelves]);
+	const shelfRecs = useMemo(() => {
+		const m = new Map<string, Rec[]>();
+		for (const r of myShelfRecs) if (r.shelf) m.set(r.shelf.id, [...(m.get(r.shelf.id) ?? []), r]);
+		return m;
+	}, [myShelfRecs]);
 	// プレーヤーの見せ方の棚は、自分の棚（棚の名前の札で区切る）のあとに月の棚
 	const crateRecs = useMemo(() => [...myShelfRecs, ...recs], [myShelfRecs, recs]);
 	const [focus, setFocus] = useState(0);
@@ -274,6 +280,16 @@ const CollectionPage = () => {
 		/>
 	);
 	const empty = me && crateRecs.length === 0;
+
+	const createShelf = async (name: string) => {
+		setShelfError(null);
+		try {
+			const { shelf } = await api.createShelf(name);
+			shelfFetch.update({ shelves: [...(shelves ?? []), shelf] });
+		} catch (e) {
+			setShelfError((e as Error).message);
+		}
+	};
 	const nothingAtAll = me && me.reacted.length === 0 && me.mine.length === 0;
 
 	return (
@@ -297,7 +313,13 @@ const CollectionPage = () => {
 			{fetched.error && <p className="error">{fetched.error}</p>}
 			{!me && !fetched.error && <p className="muted">読み込み中…</p>}
 
-			{me && view === "shelf" && (empty ? <Empty tab={tab} /> : <Wall key={tab} recs={recs} wide={wide} onPick={pickFromWall} />)}
+			{me &&
+				view === "shelf" &&
+				(empty && !signedIn ? (
+					<Empty tab={tab} />
+				) : (
+					<Wall key={tab} recs={recs} wide={wide} onPick={pickFromWall} shelves={shelves} shelfRecs={shelfRecs} onCreate={createShelf} error={shelfError} />
+				))}
 
 			{me && view === "player" && (
 				<>
