@@ -4433,6 +4433,21 @@ button.srow:hover,
 	color: var(--white);
 }
 
+.rk-score {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 3px 10px;
+	border-radius: 999px;
+	background: var(--gray);
+	font-size: 13px;
+}
+
+.rk-score.big {
+	background: var(--yellow);
+	font-size: 16px;
+}
+
 @media (min-width: 900px) {
 	.rk-kinds {
 		flex-wrap: wrap;
@@ -4445,5 +4460,13 @@ button.srow:hover,
 		height: 38px;
 		padding: 0 15px;
 		font-size: 15px;
+	}
+
+	.rk-score {
+		font-size: 15px;
+	}
+
+	.rk-score.big {
+		font-size: 19px;
 	}
 }
