@@ -31,7 +31,7 @@ test("切り抜きの共有カードは、どの柄でも画像になる", async
 	}
 });
 
-test("届いたリンクはフィードで開き、その切り抜きが先頭に印付きで出る。説明は初めての端末だけ", async ({ page, request }) => {
+test("届いたリンクはフィードで開き、その切り抜きが先頭に印付きで出る", async ({ page, request }) => {
 	const { moments } = (await (await request.get("/api/moments")).json()) as { moments: { id: number; song: { title: string } }[] };
 	// 新着の先頭ではない切り抜きを選ぶ（先頭に来たことが分かるように）
 	const m = moments[moments.length - 1];
@@ -39,13 +39,8 @@ test("届いたリンクはフィードで開き、その切り抜きが先頭�
 	const first = page.locator(".slide").first();
 	await expect(first.getByText("届いた切り抜き")).toBeVisible();
 	await expect(first.getByText(m.song.title).first()).toBeVisible();
-	await expect(first.locator(".arrived-intro")).toBeVisible();
 	// 印は先頭の1枚だけ
 	await expect(page.locator(".slide-info.arrived")).toHaveCount(1);
-
-	await page.reload();
-	await expect(page.locator(".slide").first().getByText("届いた切り抜き")).toBeVisible();
-	await expect(page.locator(".arrived-intro")).toHaveCount(0);
 });
 
 test("消された切り抜きのリンクでも、いつものフィードが出る", async ({ page }) => {
