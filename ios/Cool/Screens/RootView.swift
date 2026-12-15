@@ -14,6 +14,9 @@ struct RootView: View {
     @State private var feedVersion = 0
     @State private var postPath = NavigationPath()
     @State private var collectionPath = NavigationPath()
+    @ObservedObject private var prefs = Prefs.shared
+    /// 更新して初めて開いたとき、一度だけ出す
+    @State private var release: Release?
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -32,6 +35,8 @@ struct RootView: View {
                 .padding(.horizontal, 12)
                 .padding(.bottom, 4)
         }
+        .sheet(item: $release) { ReleaseSheet(release: $0) }
+        .onAppear(perform: showRelease)
         .fullScreenCover(isPresented: $posting) {
             NavigationStack(path: $postPath) { PostView() }
                 .environment(\.navigate, go)
@@ -81,6 +86,13 @@ struct RootView: View {
                 .accessibilityHidden(!on)
                 .environment(\.tabActive, on)
         }
+    }
+
+    /// 前から使っている人が更新して初めて開いたとき
+    private func showRelease() {
+        guard prefs.onboarded, prefs.releaseSeen != Release.current, let r = Release.latest else { return }
+        prefs.releaseSeen = Release.current
+        release = r
     }
 
     /// 画面の奥からほかのタブや切り抜く画面へ移る
