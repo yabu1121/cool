@@ -1,5 +1,7 @@
-import type { CSSProperties } from "react";
-import { songLength } from "../../api";
+import { Plus } from "lucide-react";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { songLength, type Shelf } from "../../api";
+import LoginButtons from "../../ui/LoginButtons";
 import { bigArt, type Rec } from "./records";
 import Vinyl from "./Vinyl";
 
@@ -8,71 +10,199 @@ type Props = {
 	wide: boolean;
 	/** 押した盤と、その盤の要素（プレーヤーへ飛ばす元） */
 	onPick: (rec: Rec, disc: HTMLElement) => void;
+	/** 自分の棚。null はログインしていない */
+	shelves: Shelf[] | null;
+	/** 自分の棚の盤（棚の id ごと） */
+	shelfRecs: Map<string, Rec[]>;
+	onCreate: (name: string) => Promise<unknown>;
+	error: string | null;
 };
 
-// 棚に並べる：月ごとに木の棚板。スマホは1段4枚、PC は1段8枚。
-// ジャケットのうしろから黒い盤の頭がのぞき、少しずつ傾ける。出るときは下から順にばねで立つ
-const Wall = ({ recs, wide, onPick }: Props) => {
+const tiltOf = (i: number, salt: number) => `${((i * 7 + salt * 3) % 5) - 2}deg`;
+
+// 木の棚板に並べる。スマホは1段4枚、PC は1段8枚
+const Rows = ({ items, per }: { items: ReactNode[]; per: number }) => {
+	const all = items;
+	const rows: ReactNode[][] = [];
+	for (let i = 0; i < all.length; i += per) rows.push(all.slice(i, i + per));
+	if (rows.length === 0) rows.push([]);
+	return (
+		<>
+			{rows.map((row, ri) => (
+				<div key={ri} className="wall-row">
+					<ul className="wall-items">{row}</ul>
+					<span className="wall-board" aria-hidden="true" />
+				</div>
+			))}
+		</>
+	);
+};
+
+const NameForm = ({
+	initial,
+	label,
+	submit,
+	onDone,
+}: {
+	initial: string;
+	label: string;
+	submit: string;
+	onDone: (name: string | null) => Promise<unknown> | void;
+}) => {
+	const [name, setName] = useState(initial);
+	const [busy, setBusy] = useState(false);
+	const ok = [...name.trim()].length >= 1 && [...name.trim()].length <= 20;
+	return (
+		<form
+			className="wall-form"
+			onSubmit={async (e) => {
+				e.preventDefault();
+				if (!ok || busy) return;
+				setBusy(true);
+				await onDone(name.trim());
+				setBusy(false);
+			}}
+		>
+			<input
+				className="input wall-input"
+				aria-label={label}
+				placeholder="棚の名前（20文字まで）"
+				value={name}
+				maxLength={40}
+				autoFocus
+				onChange={(e) => setName(e.target.value)}
+				onKeyDown={(e) => e.key === "Escape" && onDone(null)}
+			/>
+			<button type="submit" className="btn dark small" disabled={!ok || busy}>
+				{submit}
+			</button>
+			<button type="button" className="btn white small" onClick={() => onDone(null)}>
+				やめる
+			</button>
+		</form>
+	);
+};
+
+// 棚に並べる：いちばん上に自分の棚（名前を付けて作る）、その下に月ごとの棚。
+const Wall = ({ recs, wide, onPick, shelves, shelfRecs, onCreate, error }: Props) => {
 	const per = wide ? 8 : 4;
+	const [creating, setCreating] = useState(false);
 	const months: { key: string; label: string; recs: Rec[] }[] = [];
 	for (const r of recs) {
 		const last = months[months.length - 1];
 		if (last?.key === r.month) last.recs.push(r);
 		else months.push({ key: r.month, label: r.monthLabel, recs: [r] });
 	}
-	let order = 0;
+
+	const item = (r: Rec, i: number, salt: number, order: number) => {
+		const n = r.tracks.length;
+		const style = { "--tilt": tiltOf(i, salt), "--delay": `${Math.min(order, 24) * 45}ms` } as CSSProperties;
+		return (
+			<li key={r.key} className="wall-item" style={style}>
+				<button
+					type="button"
+					className="wall-rec"
+					aria-label={`${r.song.title} ${r.song.artistName} をプレーヤーに乗せる`}
+					onClick={(e) => {
+						const disc = e.currentTarget.querySelector<HTMLElement>(".wall-disc");
+						if (disc) onPick(r, disc);
+					}}
+				>
+					<Vinyl
+						className="wall-disc"
+						size={wide ? 112 : 72}
+						art={bigArt(r.song.artworkUrl)}
+						arc={{ start: r.top.seconds, end: r.top.endSeconds, len: songLength(r.song) }}
+					/>
+					<span className="wall-jacket">
+						{r.song.artworkUrl ? <img src={r.song.artworkUrl} alt="" draggable={false} /> : <span className="wall-blank">{r.song.title}</span>}
+					</span>
+					{r.mine && <span className="num my-cut small">MY CUT</span>}
+				</button>
+				{/* 数はジャケットの外（下）に。ジャケットの絵には何も重ねない */}
+				{n > 1 && <span className={`num wall-n ${n >= 3 ? "hot" : ""}`}>×{n}</span>}
+			</li>
+		);
+	};
+
+	// ばねで立つ順番（上の棚から順に）。棚ごとの始まりの番号
+	const shelfStart: number[] = [];
+	let n0 = 0;
+	for (const sh of shelves ?? []) {
+		shelfStart.push(n0);
+		n0 += shelfRecs.get(sh.id)?.length ?? 0;
+	}
+	const monthStart: number[] = [];
+	for (const m of months) {
+		monthStart.push(n0);
+		n0 += m.recs.length;
+	}
+
 	return (
 		<div className="wall">
-			{months.map((m, mi) => {
-				const rows: Rec[][] = [];
-				for (let i = 0; i < m.recs.length; i += per) rows.push(m.recs.slice(i, i + per));
-				return (
-					<section key={m.key} className="wall-month" aria-label={`${m.label}月`}>
-						<h2 className="wall-head">
-							<span>{m.label}月</span>
-							<span className="sub wall-count">{m.recs.length}枚</span>
-						</h2>
-						{rows.map((row, ri) => (
-							<div key={ri} className="wall-row">
-								<ul className="wall-items">
-									{row.map((r, j) => {
-										const i = ri * per + j;
-										const n = r.tracks.length;
-										const style = { "--tilt": `${((i * 7 + mi * 3) % 5) - 2}deg`, "--delay": `${Math.min(order++, 24) * 45}ms` } as CSSProperties;
-										return (
-											<li key={r.key} className="wall-item" style={style}>
-												<button
-													type="button"
-													className="wall-rec"
-													aria-label={`${r.song.title} ${r.song.artistName} をプレーヤーに乗せる`}
-													onClick={(e) => {
-														const disc = e.currentTarget.querySelector<HTMLElement>(".wall-disc");
-														if (disc) onPick(r, disc);
-													}}
-												>
-													<Vinyl
-														className="wall-disc"
-														size={wide ? 112 : 72}
-														art={bigArt(r.song.artworkUrl)}
-														arc={{ start: r.top.seconds, end: r.top.endSeconds, len: songLength(r.song) }}
-													/>
-													<span className="wall-jacket">
-														{r.song.artworkUrl ? <img src={r.song.artworkUrl} alt="" draggable={false} /> : <span className="wall-blank">{r.song.title}</span>}
-													</span>
-													{r.mine && <span className="num my-cut small">MY CUT</span>}
-												</button>
-												{/* 数はジャケットの外（下）に。ジャケットの絵には何も重ねない */}
-												{n > 1 && <span className={`num wall-n ${n >= 3 ? "hot" : ""}`}>×{n}</span>}
-											</li>
-										);
-									})}
-								</ul>
-								<span className="wall-board" aria-hidden="true" />
-							</div>
-						))}
-					</section>
-				);
-			})}
+			<section className="wall-mine" aria-label="自分の棚">
+				<h2 className="wall-title">自分の棚</h2>
+				{shelves === null ? (
+					<div className="wall-login">
+						<p className="wall-login-title">ログインすると、自分の棚を作れます</p>
+						<p className="sub small">名前を付けた棚に、好きなレコードを並べられます</p>
+						<LoginButtons />
+					</div>
+				) : (
+					<>
+						{error && (
+							<p className="error" role="alert">
+								{error}
+							</p>
+						)}
+						{shelves.map((sh, si) => {
+							const list = shelfRecs.get(sh.id) ?? [];
+							return (
+								<section key={sh.id} className="wall-month wall-shelf" aria-label={sh.name}>
+									<h3 className="wall-head">
+										<span className="wall-tag">{sh.name}</span>
+										<span className="sub wall-count">{list.length}枚</span>
+									</h3>
+									{list.length === 0 ? (
+										<div className="wall-empty-shelf">
+											<p className="sub small">{wide ? "ジャケットをここへ引いて置く" : "ジャケットを長押しして、ここへ置く"}</p>
+											<span className="wall-board" aria-hidden="true" />
+										</div>
+									) : (
+										<Rows items={list.map((r, i) => item(r, i, si + 7, shelfStart[si] + i))} per={per} />
+									)}
+								</section>
+							);
+						})}
+						{creating ? (
+							<NameForm
+								initial=""
+								label="新しい棚の名前"
+								submit="作る"
+								onDone={async (name) => {
+									if (name !== null) await onCreate(name);
+									setCreating(false);
+								}}
+							/>
+						) : (
+							<button type="button" className="btn white wall-add" onClick={() => setCreating(true)}>
+								<Plus size={16} aria-hidden="true" />
+								棚を作る
+							</button>
+						)}
+					</>
+				)}
+			</section>
+
+			{months.map((m, mi) => (
+				<section key={m.key} className="wall-month" aria-label={`${m.label}月`}>
+					<h2 className="wall-head">
+						<span>{m.label}月</span>
+						<span className="sub wall-count">{m.recs.length}枚</span>
+					</h2>
+					<Rows items={m.recs.map((r, j) => item(r, j, mi, monthStart[mi] + j))} per={per} />
+				</section>
+			))}
 		</div>
 	);
 };
