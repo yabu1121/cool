@@ -13,6 +13,9 @@ const PERIODS: { id: Period; label: string }[] = [
 	{ id: "all", label: "全期間" },
 ];
 
+// 種類の札の並び（声と歌詞を先に）
+const KIND_ORDER: Kind[] = ["vocal", "lyrics", "intro", "guitar", "bass", "drums", "riff"];
+
 const isKind = (v: string | null): v is Kind => KINDS.some((k) => k.id === v);
 
 type Row = { key: string; to: string; song: Song; start: number; end: number; sub: string; score: number; scoreLabel: string };
@@ -97,14 +100,17 @@ const RankingPage = () => {
 						曲
 					</button>
 				</div>
-				<select className="select" aria-label="種類" value={kind} onChange={(e) => setParam("kind", e.target.value === "all" ? null : e.target.value)}>
-					<option value="all">すべての種類</option>
-					{KINDS.map((k) => (
-						<option key={k.id} value={k.id}>
-							{k.label}
-						</option>
-					))}
-				</select>
+			</div>
+
+			<div className="rk-kinds" role="group" aria-label="種類">
+				<button type="button" aria-pressed={kind === "all"} onClick={() => setParam("kind", null)}>
+					すべて
+				</button>
+				{KIND_ORDER.map((id) => (
+					<button key={id} type="button" aria-pressed={kind === id} onClick={() => setParam("kind", id)}>
+						{kindOf(id).label}
+					</button>
+				))}
 			</div>
 
 			{fetched.error && <p className="error">{fetched.error}</p>}

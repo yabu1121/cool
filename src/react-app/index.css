@@ -4401,3 +4401,49 @@ button.srow:hover,
 		animation: none;
 	}
 }
+
+.rk-kinds {
+	display: flex;
+	gap: 6px;
+	margin: 0 -14px;
+	padding: 0 14px;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.rk-kinds::-webkit-scrollbar {
+	display: none;
+}
+
+.rk-kinds button {
+	flex: none;
+	height: 34px;
+	padding: 0 14px;
+	border: 0;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.85);
+	color: var(--ink);
+	font-size: 14px;
+	font-weight: 700;
+}
+
+/* 選んでいる種類は青の地に白い字（期間の切り替えの黒と分ける） */
+.rk-kinds button[aria-pressed="true"] {
+	background: #3f86b5;
+	color: var(--white);
+}
+
+@media (min-width: 900px) {
+	.rk-kinds {
+		flex-wrap: wrap;
+		margin: 0;
+		padding: 0;
+		overflow: visible;
+	}
+
+	.rk-kinds button {
+		height: 38px;
+		padding: 0 15px;
+		font-size: 15px;
+	}
+}
