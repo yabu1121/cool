@@ -35,6 +35,9 @@ struct RootView: View {
                 .padding(.horizontal, 12)
                 .padding(.bottom, 4)
         }
+        .fullScreenCover(isPresented: Binding(get: { !prefs.onboarded }, set: { if !$0 { finishOnboarding() } })) {
+            Onboarding { finishOnboarding() }
+        }
         .sheet(item: $release) { ReleaseSheet(release: $0) }
         .onAppear(perform: showRelease)
         .fullScreenCover(isPresented: $posting) {
@@ -86,6 +89,12 @@ struct RootView: View {
                 .accessibilityHidden(!on)
                 .environment(\.tabActive, on)
         }
+    }
+
+    private func finishOnboarding() {
+        prefs.onboarded = true
+        // 初めての人には、同じ版の「新しくなりました」は出さない
+        prefs.releaseSeen = Release.current
     }
 
     /// 前から使っている人が更新して初めて開いたとき
