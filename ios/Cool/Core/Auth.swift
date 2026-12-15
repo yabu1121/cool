@@ -114,6 +114,8 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
             Keychain.write(token)
             try? await API.claim()
             await refresh()
+            // プッシュの端末を、ログインしたアカウントに結び直す
+            PushStore.shared.sync()
             WidgetCenter.shared.reloadAllTimelines()
         } catch {
             self.error = "ログインできませんでした"
@@ -125,6 +127,8 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
         Keychain.write(nil)
         user = nil
         deletion = nil
+        // ログインなしで登録し直し、消すアカウントとプッシュの端末を切り離す
+        PushStore.shared.sync()
         WidgetCenter.shared.reloadAllTimelines()
         return purgeAt
     }
@@ -139,6 +143,8 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
         Keychain.write(nil)
         user = nil
         deletion = nil
+        // ログインなしで登録し直し、ログアウトしたアカウントの通知がこの端末に届かないようにする
+        PushStore.shared.sync()
         WidgetCenter.shared.reloadAllTimelines()
     }
 

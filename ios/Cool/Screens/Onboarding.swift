@@ -269,7 +269,7 @@ private struct NotifyPage: View {
     private func ask() {
         asking = true
         Task {
-            _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+            await PushStore.shared.request()
             done()
         }
     }
