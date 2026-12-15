@@ -120,3 +120,28 @@ struct MyCutTab: View {
             .accessibilityHidden(true)
     }
 }
+
+/// 自分の棚の仕切り札。月の札と同じ黄色で、棚の名前を縦に1字ずつ（長い名前は7字で「…」）
+struct NameDivider: View {
+    let name: String
+    var height: CGFloat = 150
+
+    var body: some View {
+        let chars = Array(name)
+        let shown = chars.count > 7 ? Array(chars.prefix(6)) + ["…"] : chars
+        RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .fill(Color.sun)
+            .frame(width: 28, height: height)
+            .overlay(
+                VStack(spacing: 0) {
+                    ForEach(Array(shown.enumerated()), id: \.offset) { _, c in
+                        Text(String(c)).font(AppFont.jp(12)).lineLimit(1).minimumScaleFactor(0.6)
+                    }
+                }
+                .frame(width: 24)
+                .foregroundStyle(Color.ink)
+            )
+            .accessibilityElement()
+            .accessibilityLabel("自分の棚 \(name)")
+    }
+}
