@@ -10,7 +10,7 @@ const AccountButton = ({ label = "ログイン" }: { label?: string }) => {
 
 	if (session?.user) {
 		return (
-			<Link to="/settings" className="account-btn" aria-label={`${session.user.name}（アカウント）`}>
+			<Link to="/settings/account" className="account-btn" aria-label={`${session.user.name}（アカウント）`}>
 				{session.user.image ? <img src={session.user.image} alt="" width={36} height={36} /> : <span className="num">{session.user.name.slice(0, 1)}</span>}
 			</Link>
 		);
@@ -19,7 +19,7 @@ const AccountButton = ({ label = "ログイン" }: { label?: string }) => {
 	if (!config?.google && !config?.apple) return null;
 
 	return (
-		<Link to="/settings#account" className="btn white small login-btn">
+		<Link to="/settings/account" className="btn white small login-btn">
 			{label}
 		</Link>
 	);
