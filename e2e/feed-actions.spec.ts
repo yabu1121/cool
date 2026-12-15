@@ -73,6 +73,19 @@ test("今週の人気は、進みの行の左に順位が出る", async ({ page 
 	await expect(first(page).getByText(/今週\s*1\s*位/)).toBeVisible();
 });
 
+test("PC は ↓キーで次へ、↑キーで前へ。このあとの一覧から選んでも進む", async ({ page }, info) => {
+	test.skip(info.project.name !== "desktop", "PC だけ");
+	await page.route("**/api/moments", (r) => r.fulfill({ json: { moments: three } }));
+	await page.goto("/");
+	await expect(first(page)).toBeVisible();
+	await page.keyboard.press("ArrowDown");
+	await expect(page.locator('.slide[data-index="1"]')).toBeInViewport({ ratio: 0.6 });
+	await page.keyboard.press("ArrowUp");
+	await expect(first(page)).toBeInViewport({ ratio: 0.6 });
+	await first(page).locator(".fd-next button").nth(1).click();
+	await expect(page.locator('.slide[data-index="2"]')).toBeInViewport({ ratio: 0.6 });
+});
+
 test("進みの行のつまみは、位置が届くあいだも毎フレームなめらかに動き、押すとすぐその位置へ合う", async ({ page }) => {
 	await page.route("**/api/moments", (r) => r.fulfill({ json: { moments: three } }));
 	await page.goto("/");
