@@ -16,6 +16,7 @@ struct RootView: View {
     @State private var collectionPath = NavigationPath()
     @ObservedObject private var prefs = Prefs.shared
     @ObservedObject private var chrome = NavChrome.shared
+    @State private var keyboard = false
     /// 更新して初めて開いたとき、一度だけ出す
     @State private var release: Release?
 
@@ -32,7 +33,8 @@ struct RootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            if !chrome.hidden {
+            // 文字を打つ間はキーボードの上に持ち上げず、隠す
+            if !chrome.hidden && !keyboard {
                 BottomNav(tab: $tab) { go(.post) }
                     .padding(.horizontal, 12)
                     .padding(.bottom, 4)
@@ -82,6 +84,8 @@ struct RootView: View {
         .task { Track.send(.visit, detail: "app") }
         .onChange(of: scenePhase) { _, phase in if phase != .active { Track.flush() } }
         .onChange(of: tab) { _, t in visited.insert(t) }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }
     }
 
     @ViewBuilder private func page<V: View>(_ t: Tab, @ViewBuilder _ content: () -> V) -> some View {
