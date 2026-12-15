@@ -1,3 +1,4 @@
+import { Scissors, Zap } from "lucide-react";
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, clock, KINDS, kindOf, songLength, type Kind, type MomentRanking, type Period, type Song, type SongRanking } from "../api";
@@ -18,7 +19,14 @@ const KIND_ORDER: Kind[] = ["vocal", "lyrics", "intro", "guitar", "bass", "drums
 
 const isKind = (v: string | null): v is Kind => KINDS.some((k) => k.id === v);
 
-type Row = { key: string; to: string; song: Song; start: number; end: number; sub: string; score: number; scoreLabel: string };
+type Row = { key: string; to: string; song: Song; start: number; end: number; sub: string; score: number };
+
+const Score = ({ type, n, big = false }: { type: "moments" | "songs"; n: number; big?: boolean }) => (
+	<span className={`rk-score num ${big ? "big" : ""}`} aria-label={type === "moments" ? `リアクション ${n}` : `切り抜き ${n}本`}>
+		{type === "moments" ? <Zap size={big ? 15 : 13} aria-hidden="true" /> : <Scissors size={big ? 15 : 13} aria-hidden="true" />}
+		{n}
+	</span>
+);
 
 const RankingPage = () => {
 	const [params, setParams] = useSearchParams();
@@ -45,19 +53,18 @@ const RankingPage = () => {
 				song: m.song,
 				start: m.seconds,
 				end: m.endSeconds,
-				sub: `${kindOf(m.kind).label} ${clock(m.seconds)}`,
+				sub: `${kindOf(m.kind).label}・${clock(m.seconds)}`,
 				score: period === "all" ? m.likes : m.periodLikes,
-				scoreLabel: "リアクション",
 			}));
+		// 曲のランキングは、円盤に区間を出さず、数は切り抜きの本数
 		return r.songs.map((s) => ({
 			key: s.song.id,
 			to: `/songs/${s.song.id}`,
 			song: s.song,
-			start: s.sample?.seconds ?? -1,
-			end: s.sample?.endSeconds ?? -1,
-			sub: `切り抜き ${s.posts}`,
-			score: s.score,
-			scoreLabel: "切り抜き＋リアクション",
+			start: -1,
+			end: -1,
+			sub: s.song.artistName,
+			score: s.posts,
 		}));
 	}, [fetched.data, blocked, period]);
 	const periodLabel = PERIODS.find((p) => p.id === period)?.label ?? "";
@@ -133,9 +140,7 @@ const RankingPage = () => {
 									{r.song.title}
 								</span>
 								<span className="sub small">{r.sub}</span>
-								<span className="score num" title={r.scoreLabel}>
-									+{r.score}
-								</span>
+								<Score type={type} n={r.score} big={i === 0} />
 							</Link>
 						))}
 					</section>
@@ -154,10 +159,10 @@ const RankingPage = () => {
 										<span style={{ flex: 1, minWidth: 0 }}>
 											<span className="title ellipsis">{r.song.title}</span>
 											<span className="sub small ellipsis" style={{ display: "block" }}>
-												{r.song.artistName}・{r.sub}
+												{type === "moments" ? `${r.song.artistName}・${r.sub}` : r.sub}
 											</span>
 										</span>
-										<span className="num">+{r.score}</span>
+										<Score type={type} n={r.score} />
 									</Link>
 								</li>
 							))}
