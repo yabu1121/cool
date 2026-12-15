@@ -1,4 +1,34 @@
 import SwiftUI
+import UserNotifications
+
+/// 初めて開いたときの案内（3枚）。ページ送りは標準の TabView、見た目と動きは独自。
+/// 「動きを減らす」設定のときは動かさず、最後の形だけ出す
+struct Onboarding: View {
+    var done: () -> Void
+    @State private var page = 0
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Spacer()
+                Button("スキップ") { done() }.font(AppFont.jp(14)).foregroundStyle(Color.ink.opacity(0.7))
+                    .frame(minHeight: 44)
+            }
+            .padding(.horizontal, 20).padding(.top, 8)
+            TabView(selection: $page) {
+                OnbPage(title: "曲のカッケーところを\n切り抜いて、送り合う", text: "ギターソロ、声、イントロ。\n1〜60秒の区間を、くり返し聴けます。", next: { go(1) }) { RecordIntro() }.tag(0)
+                OnbPage(title: "聴きながら、2回タップ", text: "いいところで「ここから」\n終わったら「ここまで」\n種類を選ぶと投稿されます", next: { go(2) }) { TapDemo() }.tag(1)
+                NotifyPage(done: done).tag(2)
+            }
+            .tabViewStyle(.page(indexDisplayMode: .always))
+            .indexViewStyle(.page(backgroundDisplayMode: .always))
+        }
+        .background(ZStack { SkyBackground(); Clouds() })
+        .foregroundStyle(Color.ink)
+    }
+
+    private func go(_ p: Int) { withAnimation { page = p } }
+}
 
 /// 雲がゆっくり流れる
 private struct Clouds: View {
@@ -182,5 +212,85 @@ private struct TapDemo: View {
                     .scaleEffect(1 + ripple * 0.35)
                     .opacity(since < 0.5 ? 1 - ripple : 0)
             )
+    }
+}
+
+/// 3枚目：ベルが揺れ、通知が上から2つ降りてくる。「知らせてもらう」を押したときだけ iPhone の許可の画面を出す
+private struct NotifyPage: View {
+    var done: () -> Void
+    @State private var shown = 0
+    @State private var asking = false
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    var body: some View {
+        VStack(spacing: 22) {
+            VStack(spacing: 8) {
+                banner("「向日葵」0:32–1:24 に シミル〜 が付きました", visible: shown >= 1)
+                banner("「向日葵」0:32–1:24 が今週の 2位 に入りました", visible: shown >= 2)
+            }
+            .padding(.horizontal, 20)
+            .frame(height: 140, alignment: .top)
+            .accessibilityHidden(true)
+            Spacer(minLength: 0)
+            bell
+            VStack(spacing: 10) {
+                Text("反応が付いたら、知らせる？").font(AppFont.jp(24)).accessibilityAddTraits(.isHeader)
+                Text("リアクションが付いたとき\nランキングに入ったとき\n運営からのお知らせを届けます").font(AppFont.jp(15, bold: false))
+                    .foregroundStyle(Color.sub).multilineTextAlignment(.center).lineSpacing(4)
+            }
+            Spacer(minLength: 0)
+            VStack(spacing: 10) {
+                Button { ask() } label: { Text("知らせてもらう").frame(maxWidth: .infinity) }
+                    .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
+                    .disabled(asking)
+                Button("今はいい") { done() }.font(AppFont.jp(14)).foregroundStyle(Color.sub).frame(minHeight: 44)
+                Text("あとから設定で変えられます").font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub)
+            }
+            .padding(.horizontal, 24).padding(.bottom, 64)
+        }
+        .task {
+            if still { shown = 2; return }
+            try? await Task.sleep(for: .seconds(0.3))
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.75).delay(0.5)) { shown = 1 }
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.75).delay(1.3)) { shown = 2 }
+        }
+    }
+
+    @ViewBuilder private var bell: some View {
+        let icon = Image(systemName: "bell.badge.fill").font(.system(size: 52, weight: .bold)).foregroundStyle(.white)
+        Group {
+            if still { icon } else { icon.symbolEffect(.wiggle, options: .repeat(.periodic(delay: 1.2))) }
+        }
+        .frame(width: 116, height: 116)
+        .background(Color(hex: 0xF59E3D), in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .accessibilityHidden(true)
+    }
+
+    private func ask() {
+        asking = true
+        Task {
+            _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+            done()
+        }
+    }
+
+    private func banner(_ text: String, visible: Bool) -> some View {
+        HStack(spacing: 10) {
+            LogoDisc(size: 30, arc: true)
+                .padding(3).background(Color.sky, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                HStack {
+                    Text("cool").font(AppFont.num(13))
+                    Spacer()
+                    Text("いま").font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub)
+                }
+                Text(text).font(AppFont.jp(13, bold: false)).lineLimit(2)
+            }
+        }
+        .padding(12)
+        .background(.white.opacity(0.92), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .shadow(color: .black.opacity(0.08), radius: 10, y: 4)
+        .offset(y: visible ? 0 : -160)
+        .opacity(visible ? 1 : 0)
     }
 }
