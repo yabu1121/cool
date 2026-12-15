@@ -70,6 +70,6 @@ npm run lint         # oxlint
 npm run format       # oxfmt で整形
 ```
 
-`.dev.vars` に `YOUTUBE_API_KEY`、`ADMIN_TOKEN`、`BETTER_AUTH_SECRET`、`BETTER_AUTH_URL`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET` を置く。なくても動くが、動画の自動検索・管理ページ・ログインが使えない。
+`.dev.vars` に `YOUTUBE_API_KEY`、`ADMIN_TOKEN`、`BETTER_AUTH_SECRET`、`BETTER_AUTH_URL`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET` を置く。なくても動くが、動画の自動検索・管理ページ・ログインが使えない。web で Apple でサインインを出すには、さらに `APPLE_SERVICE_ID`・`APPLE_TEAM_ID`・`APPLE_KEY_ID`・`APPLE_PRIVATE_KEY`（.p8 の中身。改行は `\n` でもいい）を置く。アプリからの Apple でサインインは、これがなくても受けられる（確かめる相手はバンドル ID `net.y4bu.cool`）。
 
 スキーマを変えたら `npm run db:generate` でマイグレーションを作り、`npm run db:migrate` で当てる。本番は `npm run build && npx wrangler deploy`。
