@@ -95,6 +95,48 @@ enum API {
         var mine: [MeMoment]
     }
 
+    // MARK: 自分の棚（ログインしている人だけ。していなければ 401）
+
+    /// 名前を付けた棚。曲は並べた順
+    struct Shelf: Decodable, Identifiable, Equatable {
+        let id: String
+        var name: String
+        var songs: [Song]
+        static func == (a: Shelf, b: Shelf) -> Bool { a.id == b.id && a.name == b.name && a.songs.map(\.id) == b.songs.map(\.id) }
+    }
+    private struct ShelvesResponse: Decodable { let shelves: [Shelf] }
+    private struct ShelfResponse: Decodable { let shelf: Shelf }
+
+    /// 1人で作れる棚の数と、1つの棚に置ける曲の数、名前の長さ
+    static let shelvesMax = 20
+    static let shelfSongsMax = 100
+    static let shelfNameMax = 20
+
+    static func shelves() async throws -> [Shelf] {
+        let r: ShelvesResponse = try await send("/api/shelves")
+        return r.shelves
+    }
+
+    static func createShelf(_ name: String) async throws -> Shelf {
+        let r: ShelfResponse = try await send("/api/shelves", method: "POST", body: ["name": name])
+        return r.shelf
+    }
+
+    static func renameShelf(_ id: String, _ name: String) async throws -> Shelf {
+        let r: ShelfResponse = try await send("/api/shelves/\(id)", method: "PATCH", body: ["name": name])
+        return r.shelf
+    }
+
+    static func deleteShelf(_ id: String) async throws {
+        let _: OK = try await send("/api/shelves/\(id)", method: "DELETE")
+    }
+
+    /// 棚の中身と並びを丸ごと置き換える（足す・並べ替える・外すを1つで）
+    static func setShelfSongs(_ id: String, _ songIds: [String]) async throws -> Shelf {
+        let r: ShelfResponse = try await send("/api/shelves/\(id)/songs", method: "PUT", body: ["songIds": songIds])
+        return r.shelf
+    }
+
     static func me() async throws -> MeResponse {
         var c = URLComponents()
         c.path = "/api/me"
