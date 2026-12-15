@@ -2776,3 +2776,130 @@ button.srow:hover,
 	flex-wrap: wrap;
 	gap: 10px;
 }
+
+/* 初めて来たときの案内。PC は真ん中、スマホは下から */
+.welcome {
+	width: min(516px, calc(100% - 32px));
+	padding: 28px;
+	border: 0;
+	border-radius: 24px;
+	background: var(--white);
+	color: var(--ink);
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+}
+
+.welcome:not([open]) {
+	display: none;
+}
+
+.welcome::backdrop {
+	background: rgba(42, 50, 61, 0.45);
+}
+
+.welcome-close {
+	position: absolute;
+	top: 16px;
+	right: 16px;
+	background: var(--gray);
+	width: 36px;
+	height: 36px;
+}
+
+.welcome-head {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+}
+
+.welcome-disc {
+	width: 60px;
+	height: 60px;
+	flex: none;
+	border-radius: 50%;
+	background: var(--ink);
+	color: var(--yellow);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-shadow: 0 0 0 5px #e3f1fa;
+	animation: spin 9s linear infinite;
+}
+
+.welcome-title {
+	margin: 0;
+	font-size: 22px;
+	letter-spacing: 0.06em;
+}
+
+.welcome-steps {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.welcome-steps li {
+	display: flex;
+	gap: 12px;
+	align-items: flex-start;
+}
+
+.welcome-steps li > span:last-child {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.welcome-app {
+	align-self: center;
+	font-size: 13px;
+	font-weight: 700;
+}
+
+.welcome-grip {
+	width: 36px;
+	height: 5px;
+	margin: -14px auto 0;
+	border-radius: 999px;
+	background: var(--line-strong);
+}
+
+.rise {
+	animation: rise 0.5s var(--ease-pop) both;
+}
+
+@keyframes rise {
+	from {
+		opacity: 0;
+		transform: translateY(10px);
+	}
+}
+
+@media (max-width: 899px) {
+	.welcome {
+		width: 100%;
+		max-width: 100%;
+		margin: auto 0 0;
+		padding: 24px 20px calc(24px + env(safe-area-inset-bottom));
+		border-radius: 24px 24px 0 0;
+		animation: sheet-up 0.4s var(--ease-pop);
+	}
+}
+
+@keyframes sheet-up {
+	from {
+		transform: translateY(100%);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.rise,
+	.welcome,
+	.welcome-disc {
+		animation: none;
+	}
+}

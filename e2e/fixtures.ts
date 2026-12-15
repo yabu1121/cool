@@ -27,6 +27,8 @@ const FAKE_YT = `
 export const test = base.extend({
 	page: async ({ page }, provide) => {
 		await page.route("https://www.youtube.com/iframe_api", (r) => r.fulfill({ contentType: "text/javascript", body: FAKE_YT }));
+		// 初めて来たときの案内は、ほかのテストの操作をふさぐので見たことにしておく（案内は settings.spec.ts で確かめる）
+		await page.addInitScript(() => localStorage.setItem("cool:welcome-seen", "1"));
 		await provide(page);
 	},
 });
