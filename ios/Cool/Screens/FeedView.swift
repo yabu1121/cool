@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct FeedView: View {
+    /// フィードのタブが見えているか。見えていないときはプレーヤーを止める
+    var onScreen = true
     @State private var top = false
     @State private var loaded: [FeedMoment]?
     /// フィードのプレーヤーは1つだけ。切り抜きが変わっても作り直さず、次の動画を読み込む
@@ -10,6 +12,8 @@ struct FeedView: View {
     @Environment(\.navigate) private var navigate
     @State private var error: String?
     @State private var active: String?
+    /// 曲のページへ進んでいる間は、フィードの音を止める
+    @State private var path = NavigationPath()
 
     private var list: [FeedMoment]? { loaded.map { visible($0) { $0.authorKey } } }
 
@@ -39,7 +43,7 @@ struct FeedView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ZStack(alignment: .top) {
                 SkyBackground()
                 if let list {
@@ -87,6 +91,9 @@ struct FeedView: View {
             .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
         }
         .task(id: top) { await load() }
+        .onAppear { player.setHidden(!onScreen || !path.isEmpty) }
+        .onChange(of: onScreen) { _, v in player.setHidden(!v || !path.isEmpty) }
+        .onChange(of: path.isEmpty) { _, atRoot in player.setHidden(!onScreen || !atRoot) }
         // 区間を流し終えたら次の切り抜きへ。設定で切っているときと、1件しかないときはその区間をくり返す
         .onChange(of: player.loopEnds) {
             guard let m = current else { return }
