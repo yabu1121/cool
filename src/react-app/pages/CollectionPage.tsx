@@ -1,7 +1,7 @@
 import { Disc3, LayoutGrid, Pointer, Radio, Scissors, Undo2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { api, type Me, type Shelf } from "../api";
+import { api, type Me, type Shelf, type Song } from "../api";
 import { useCached } from "../cache";
 import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import LoginButtons from "../ui/LoginButtons";
@@ -12,7 +12,7 @@ import Deck from "./collection/Deck";
 import { fly, useReduced } from "./collection/motion";
 import { monthSummary, shelfRecords, toRecords, type Rec, type Tab } from "./collection/records";
 import Tracks from "./collection/Tracks";
-import Wall from "./collection/Wall";
+import Wall, { type Drop } from "./collection/Wall";
 
 // 乗せる動きの間（iOS の試作と同じ）：盤が飛ぶ → 0.45秒でアームが降りる → 0.5秒で収録曲が出る
 const ARM_AT = 450;
@@ -281,6 +281,61 @@ const CollectionPage = () => {
 	);
 	const empty = me && crateRecs.length === 0;
 
+	// 自分の棚を変える。見た目を先に変え、うまくいかなければ戻して知らせる
+	const songById = useMemo(() => {
+		const m = new Map<string, Song>();
+		for (const x of [...(me?.reacted ?? []), ...(me?.mine ?? [])]) m.set(x.song.id, x.song);
+		return m;
+	}, [me]);
+	const saveShelves = async (next: Shelf[], changed: Shelf[]) => {
+		const before = shelfFetch.data;
+		shelfFetch.update({ shelves: next });
+		setShelfError(null);
+		try {
+			const saved = await Promise.all(
+				changed.map((sh) =>
+					api.setShelfSongs(
+						sh.id,
+						sh.songs.map((x) => x.id),
+					),
+				),
+			);
+			const byId = new Map(saved.map((r) => [r.shelf.id, r.shelf]));
+			shelfFetch.update({ shelves: next.map((sh) => byId.get(sh.id) ?? sh) });
+		} catch (e) {
+			if (before) shelfFetch.update(before);
+			setShelfError((e as Error).message);
+		}
+	};
+	const drop = (d: Drop) => {
+		if (!shelves) return;
+		const song = songById.get(d.song);
+		if (!song) return;
+		const without = (list: Song[]) => list.filter((x) => x.id !== d.song);
+		if (d.to === "remove") {
+			const from = shelves.find((sh) => sh.id === d.from);
+			if (!from) return;
+			const next = { ...from, songs: without(from.songs) };
+			return saveShelves(
+				shelves.map((sh) => (sh.id === from.id ? next : sh)),
+				[next],
+			);
+		}
+		const target = shelves.find((sh) => sh.id === d.to);
+		// 月の棚へ戻したときは何もしない（月の棚は反応と切り抜きで決まる）
+		if (!target) return;
+		const list = without(target.songs);
+		// 同じ棚の中で後ろへ動かしたときは、抜いた分だけ前へずれる
+		const at = d.from === target.id && d.index > d.fromIndex ? d.index - 1 : d.index;
+		list.splice(Math.min(Math.max(0, at), list.length), 0, song);
+		const nextTarget = { ...target, songs: list };
+		const source = d.from && d.from !== target.id ? shelves.find((sh) => sh.id === d.from) : undefined;
+		const nextSource = source ? { ...source, songs: without(source.songs) } : undefined;
+		return saveShelves(
+			shelves.map((sh) => (sh.id === target.id ? nextTarget : nextSource && sh.id === nextSource.id ? nextSource : sh)),
+			nextSource ? [nextTarget, nextSource] : [nextTarget],
+		);
+	};
 	const createShelf = async (name: string) => {
 		setShelfError(null);
 		try {
@@ -343,10 +398,12 @@ const CollectionPage = () => {
 						onPick={pickFromWall}
 						shelves={shelves}
 						shelfRecs={shelfRecs}
+						onDrop={drop}
 						onCreate={createShelf}
 						onRename={renameShelf}
 						onDelete={deleteShelf}
 						error={shelfError}
+						reduced={reduced}
 					/>
 				))}
 
