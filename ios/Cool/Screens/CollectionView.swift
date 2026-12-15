@@ -29,6 +29,10 @@ struct CollectionView: View {
     @State private var putting: Task<Void, Never>?
     @State private var deleting: API.MeMoment?
     @State private var width: CGFloat = 400
+    /// 見せ方。false プレーヤー（ターンテーブルと棚）、true 棚に並べる
+    @State private var wall = false
+    /// 棚に並べたジャケットが立ち上がったか
+    @State private var risen = false
     private let now = Date.now
 
     /// 1つの月の、1曲ぶんの盤
@@ -52,6 +56,14 @@ struct CollectionView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     account
+                    if wall {
+                        if me != nil, error == nil, !recs.isEmpty {
+                            shelfWall.transition(.opacity)
+                        } else {
+                            crateBar.padding(.top, 14)
+                            if me != nil { emptyCrate }
+                        }
+                    } else {
                     deck.padding(.top, 6)
                     if showTracks, let r = onDeck {
                         tracks(r).transition(still ? .opacity : .move(edge: .bottom).combined(with: .opacity))
@@ -66,9 +78,12 @@ struct CollectionView: View {
                         crate
                         caption
                     }
+                    }
                 }
                 .padding(.bottom, 110)
             }
+            // 見せ方を替えたら、いちばん上から
+            .id(wall)
             .scrollIndicators(.hidden)
         }
         .background { WarmBackground() }
@@ -127,9 +142,32 @@ struct CollectionView: View {
         HStack(alignment: .center) {
             Text("コレクション").font(AppFont.jp(26)).accessibilityAddTraits(.isHeader)
             Spacer()
+            modeSwitch
             AccountButton()
         }
         .padding(.leading, 16).padding(.trailing, 10).padding(.top, 4)
+    }
+
+    /// 見せ方：プレーヤーで聴く／棚に並べる
+    private var modeSwitch: some View {
+        HStack(spacing: 2) {
+            ForEach([(false, "opticaldisc", "プレーヤー"), (true, "square.grid.3x3.fill", "棚")], id: \.0) { w, icon, label in
+                Button { show(wall: w) } label: {
+                    Image(systemName: icon).font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(wall == w ? .white : Color.ink)
+                        .frame(width: 38, height: 30)
+                        .background(wall == w ? Color.ink : .clear, in: Capsule())
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(label)
+                .accessibilityAddTraits(wall == w ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(.white.opacity(0.85), in: Capsule())
+        .padding(.trailing, 4)
+        .coolHaptic(.selection, trigger: wall)
     }
 
     /// ログインしていなければログインを、削除を申し込んでいれば取り消しを、いちばん上に出す
@@ -471,6 +509,124 @@ struct CollectionView: View {
         .accessibilityValue(on ? "流しています" : "")
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityHint("この区間を流す")
+    }
+
+    // MARK: 棚に並べる：月ごとに木の棚板、1段4枚。押すとプレーヤーに切り替わって乗る
+
+    private var shelfWall: some View {
+        // 新しい月から順に、続いている同じ月を1つの棚にまとめる
+        var months: [(month: Int, recs: [Rec])] = []
+        for r in recs {
+            if months.last?.month == r.month { months[months.count - 1].recs.append(r) } else { months.append((r.month, [r])) }
+        }
+        var order = 0
+        let rows: [(month: Int, count: Int, rows: [[(Int, Rec)]])] = months.map { m in
+            let numbered = m.recs.map { r -> (Int, Rec) in defer { order += 1 }; return (order, r) }
+            return (m.month, m.recs.count, stride(from: 0, to: numbered.count, by: 4).map { Array(numbered[$0..<min($0 + 4, numbered.count)]) })
+        }
+        let total = order
+        let item = min(92, (width - 32 - 24) / 4)
+        return VStack(spacing: 14) {
+            crateBar
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, m in
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("\(m.month)月").font(AppFont.jp(15))
+                        Text("\(m.count)枚").font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub)
+                    }
+                    .padding(.leading, 4).padding(.bottom, 8)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                    ForEach(Array(m.rows.enumerated()), id: \.offset) { _, row in
+                        HStack(alignment: .bottom, spacing: 8) {
+                            ForEach(row, id: \.1.id) { i, r in
+                                shelfItem(r, i, total: total, size: item)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        // 棚板
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(LinearGradient(colors: [Color(hex: 0xC99A6B), Color(hex: 0xA97C52)], startPoint: .top, endPoint: .bottom))
+                            .frame(height: 12)
+                            .shadow(color: .black.opacity(0.15), radius: 3, y: 3)
+                            .padding(.bottom, 10)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+        }
+        .padding(.top, 14)
+        .onAppear { rise() }
+        .onDisappear { risen = false }
+    }
+
+    /// ジャケットのうしろから盤の頭がのぞく。少しずつ傾け、数はジャケットの下に
+    private func shelfItem(_ r: Rec, _ i: Int, total: Int, size: CGFloat) -> some View {
+        let top = r.top
+        let tilt = Double((i * 7 + r.month * 3) % 5) - 2
+        return VStack(spacing: 4) {
+            ZStack(alignment: .top) {
+                Vinyl(song: r.song, start: top.seconds, end: top.endSeconds, size: size * 0.92).offset(y: -size * 0.13)
+                AsyncImage(url: r.song.artwork(300)) { $0.resizable().scaledToFill() } placeholder: {
+                    Color.ink.overlay(Text(r.song.title).font(AppFont.jp(9)).foregroundStyle(.white.opacity(0.7)).lineLimit(3).padding(5))
+                }
+                    .frame(width: size * 0.97, height: size * 0.97)
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .shadow(color: .black.opacity(0.2), radius: 4, x: 1, y: 3)
+                    .overlay(alignment: .topTrailing) {
+                        if tab == 1 { MyCutTab().scaleEffect(0.8, anchor: .bottomTrailing).offset(x: -4, y: -20) }
+                    }
+                    .offset(y: size * 0.1)
+            }
+            .frame(width: size, height: size * 1.15)
+            Text(r.moments.count > 1 ? "×\(r.moments.count)" : " ").font(AppFont.num(10))
+                .padding(.horizontal, 6).frame(height: 15)
+                .background(r.moments.count >= 3 ? Color.sun : (r.moments.count > 1 ? .white : .clear), in: Capsule())
+        }
+        .rotationEffect(.degrees(still ? 0 : tilt))
+        // 下の段から順に、ばねで立ち上がる
+        .offset(y: risen || still ? 0 : 40)
+        .opacity(risen || still ? 1 : 0)
+        .animation(still ? nil : .spring(response: 0.5, dampingFraction: 0.75).delay(Double(total - 1 - i) * 0.04), value: risen)
+        .contentShape(Rectangle())
+        .onTapGesture { pick(r) }
+        .accessibilityElement()
+        .accessibilityLabel("\(r.song.title)、\(r.song.artistName)、\(tab == 0 ? "反応" : "切り抜き") \(r.moments.count)")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("プレーヤーに乗せる")
+    }
+
+    private func rise() {
+        risen = false
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(30))
+            risen = true
+        }
+    }
+
+    private func show(wall w: Bool) {
+        guard w != wall else { return }
+        if w { stop() }
+        if still { wall = w } else { withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) { wall = w } }
+    }
+
+    /// 棚で押した盤：プレーヤーに切り替えて、棚の真ん中に出してから乗せる
+    private func pick(_ r: Rec) {
+        if onDeck?.id == r.id {
+            show(wall: false)
+            if paused { togglePause() }
+            return
+        }
+        let swap = onDeck != nil
+        show(wall: false)
+        if swap { back() }
+        focus = r.id
+        putting = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(swap ? 0.9 : 0.35))
+            guard !Task.isCancelled else { return }
+            put(r)
+        }
     }
 
     // MARK: 動き
