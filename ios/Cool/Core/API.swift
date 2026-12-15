@@ -124,6 +124,17 @@ enum API {
         let _: OK = try await send("/api/me/delete/cancel", method: "POST", body: [:])
     }
 
+    /// プッシュを受け取る端末を登録する。prefs は知らせること（reaction・ranking・admin・quiet）
+    static func registerPush(token: String, environment: String, prefs: [String: Bool]) async throws {
+        let _: OK = try await send("/api/push/register", method: "POST", body: ["deviceId": deviceId, "token": token, "environment": environment, "prefs": prefs])
+    }
+
+    static func unregisterPush(token: String?) async throws {
+        var body: [String: Any] = ["deviceId": deviceId]
+        if let token { body["token"] = token }
+        let _: OK = try await send("/api/push/unregister", method: "POST", body: body)
+    }
+
     static func signOut() async {
         struct Out: Decodable {}
         let _: Out? = try? await send("/api/auth/sign-out", method: "POST", body: [:])
