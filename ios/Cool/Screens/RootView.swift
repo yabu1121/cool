@@ -15,6 +15,7 @@ struct RootView: View {
     @State private var postPath = NavigationPath()
     @State private var collectionPath = NavigationPath()
     @ObservedObject private var prefs = Prefs.shared
+    @ObservedObject private var chrome = NavChrome.shared
     /// 更新して初めて開いたとき、一度だけ出す
     @State private var release: Release?
 
@@ -31,9 +32,12 @@ struct RootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            BottomNav(tab: $tab) { go(.post) }
-                .padding(.horizontal, 12)
-                .padding(.bottom, 4)
+            if !chrome.hidden {
+                BottomNav(tab: $tab) { go(.post) }
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 4)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
         .fullScreenCover(isPresented: Binding(get: { !prefs.onboarded }, set: { if !$0 { finishOnboarding() } })) {
             Onboarding { finishOnboarding() }
@@ -123,6 +127,20 @@ struct RootView: View {
 }
 
 enum AppRoute { case feed, post, account }
+
+/// 下のメニューを隠している画面（曲のページは下のパネルが画面の下まで来る）。見えているタブの画面だけが隠す
+@MainActor
+final class NavChrome: ObservableObject {
+    static let shared = NavChrome()
+    @Published private(set) var hidden = false
+    private var keys: Set<UUID> = []
+
+    func hide(_ key: UUID, _ on: Bool) {
+        if on { keys.insert(key) } else { keys.remove(key) }
+        let next = !keys.isEmpty
+        if next != hidden { withAnimation(.easeOut(duration: 0.2)) { hidden = next } }
+    }
+}
 
 private struct NavigateKey: EnvironmentKey {
     static let defaultValue: (AppRoute) -> Void = { _ in }
