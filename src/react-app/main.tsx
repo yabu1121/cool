@@ -15,7 +15,7 @@ import DeleteAccountPage from "./pages/DeleteAccountPage";
 import SettingsPage from "./pages/SettingsPage";
 import AccountPane from "./pages/settings/AccountPane";
 import NoticesPane from "./pages/settings/NoticesPane";
-import { ContactPane, HiddenPane, LicensesPane, NotifyPane, PlayPane, ReleasesPane } from "./pages/settings/panes";
+import { ContactPane, HelpPane, HiddenPane, LicensesPane, NotifyPane, PlayPane, ReleasesPane } from "./pages/settings/panes";
 import SongPage from "./pages/SongPage";
 import TermsPage from "./pages/TermsPage";
 import { entryOf, track } from "./track";
@@ -43,6 +43,7 @@ const router = createBrowserRouter([
 					{ path: "notify", element: <NotifyPane /> },
 					{ path: "play", element: <PlayPane /> },
 					{ path: "hidden", element: <HiddenPane /> },
+					{ path: "help", element: <HelpPane /> },
 					{ path: "contact", element: <ContactPane /> },
 					{ path: "releases", element: <ReleasesPane /> },
 					{ path: "licenses", element: <LicensesPane /> },

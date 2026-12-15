@@ -1,4 +1,4 @@
-import { Bell, ChevronLeft, ChevronRight, Copyright, EyeOff, FileText, Mail, Megaphone, Shield, Sparkles, SquarePlay } from "lucide-react";
+import { Bell, ChevronLeft, ChevronRight, CircleQuestionMark, Copyright, EyeOff, FileText, Mail, Megaphone, Shield, Sparkles, SquarePlay } from "lucide-react";
 import { Link, Outlet, useMatch } from "react-router";
 import { authClient } from "../auth";
 import { Face, Group, RowLink, RowPlain } from "./settings/parts";
@@ -62,6 +62,7 @@ const SettingsPage = () => {
 						<RowLink to="/settings/hidden" icon={EyeOff} label="見えなくした人" value={`${blocked.length}人`} />
 					</Group>
 					<Group title="サポート">
+						<RowLink to="/settings/help" icon={CircleQuestionMark} label="使い方" />
 						<RowLink to="/settings/contact" icon={Mail} label="問い合わせ" />
 					</Group>
 					<Group title="cool について">
