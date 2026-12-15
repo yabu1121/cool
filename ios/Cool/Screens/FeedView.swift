@@ -283,3 +283,97 @@ struct FeedSlide: View {
         .padding(.horizontal, 14)
     }
 }
+
+/// 動画のすぐ下の行：順位（今週の人気）と、切り抜きの区間の中での進み。触る・なぞると区間の中で位置を変える
+struct FeedProgress: View {
+    /// 今の1枚だけ渡す。ほかの1枚は始まりのまま
+    let ticker: PlayerClock?
+    let start: Double
+    let end: Double
+    var rank: Int?
+    var muted = false
+    var onSeek: (Double) -> Void
+    var onUnmute: () -> Void
+
+    var body: some View {
+        if let ticker { Row(ticker: ticker, owner: self) } else { content(start) }
+    }
+
+    /// 位置は 0.25 秒ごとに届くので、そのあいだは毎フレーム補間してつまみを動かす。なぞっている間は指の位置
+    private struct Row: View {
+        @ObservedObject var ticker: PlayerClock
+        let owner: FeedProgress
+        @State private var drag: Double?
+        var body: some View {
+            TimelineView(.animation(paused: !ticker.running || drag != nil)) { ctx in
+                owner.content(drag ?? ticker.at(ctx.date), drag: $drag)
+            }
+        }
+    }
+
+    fileprivate func content(_ now: Double, drag: Binding<Double?>? = nil) -> some View {
+        let span = max(1, end - start)
+        let at = min(end, max(start, now))
+        let p = (at - start) / span
+        return HStack(spacing: 8) {
+            if let rank {
+                HStack(spacing: 4) {
+                    Image(systemName: "crown.fill").font(.system(size: 11, weight: .bold))
+                    Text("今週 \(rank)位").font(AppFont.jp(12))
+                }
+                .padding(.horizontal, 10).frame(height: 26)
+                .background(Color.sun, in: Capsule())
+                .accessibilityElement(children: .combine)
+            }
+            if muted {
+                // 設定で音を切って始めたとき。押すと音が出る
+                Button(action: onUnmute) {
+                    Image(systemName: "speaker.slash.fill").font(.system(size: 11, weight: .bold))
+                        .frame(width: 26, height: 26).background(.white.opacity(0.85), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("音を出す")
+            }
+            Text(clock(start)).font(AppFont.num(12, bold: false)).foregroundStyle(Color.sub).monospacedDigit()
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.7)).frame(height: 6)
+                    Capsule().fill(Color.sun).frame(width: max(6, g.size.width * p), height: 6)
+                    Circle().fill(Color.ink).overlay(Circle().stroke(.white, lineWidth: 2)).frame(width: 16, height: 16)
+                        .offset(x: g.size.width * p - 8)
+                }
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { v in
+                            let q = min(1, max(0, v.location.x / max(1, g.size.width)))
+                            // 終わりちょうどまで動かすと、流し終えたとみなして次へ進むので、1秒手前で止める
+                            let t = min(end - 1, start + q * span)
+                            // つまみは指にすぐ合わせ、動画は1秒ずつ送る
+                            drag?.wrappedValue = t
+                            if t.rounded() != (now.rounded()) { onSeek(t.rounded()) }
+                        }
+                        .onEnded { _ in
+                            if let t = drag?.wrappedValue { onSeek(t) }
+                            drag?.wrappedValue = nil
+                        }
+                )
+            }
+            .accessibilityElement()
+            .accessibilityLabel("切り抜きの再生位置")
+            .accessibilityValue("\(clock(at))（\(clock(start)) から \(clock(end))）")
+            .accessibilityAdjustableAction { dir in
+                switch dir {
+                case .increment: onSeek(min(end - 1, at + 5))
+                case .decrement: onSeek(max(start, at - 5))
+                @unknown default: break
+                }
+            }
+            Text(clock(end)).font(AppFont.num(12, bold: false)).foregroundStyle(Color.sub).monospacedDigit()
+                .accessibilityHidden(true)
+        }
+        .frame(height: 26)
+        .padding(.horizontal, 4)
+    }
+}
