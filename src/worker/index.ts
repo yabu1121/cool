@@ -21,6 +21,7 @@ import {
 } from "./db/schema";
 import { appleClientSecret, appleWebEnabled, createAuth, currentUser, googleEnabled } from "./auth";
 import { lookupSong, searchSongs } from "./itunes";
+import { mountNotices } from "./notices";
 import { mountShare } from "./share";
 import {
 	checkPastedVideo,
@@ -810,6 +811,8 @@ const purgeUser = (env: Env, userId: string) => {
 		env.DB.prepare("DELETE FROM account WHERE user_id = ?1").bind(userId),
 		env.DB.prepare("DELETE FROM user WHERE id = ?1").bind(userId),
 		env.DB.prepare("DELETE FROM pending_deletions WHERE user_id = ?1").bind(userId),
+		env.DB.prepare("DELETE FROM notice_reads WHERE reader_key = ?1").bind(userKey),
+		env.DB.prepare("DELETE FROM notices WHERE recipient = ?1").bind(userKey),
 	]);
 };
 
@@ -1361,6 +1364,7 @@ app.post("/api/admin/stats", async (c) => {
 	});
 });
 
+mountNotices(app, { authorKeyOf, weekStart: () => periodStart("week") as Date });
 mountShare(app as unknown as Parameters<typeof mountShare>[0]);
 
 export default {
