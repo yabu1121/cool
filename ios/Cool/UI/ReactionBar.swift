@@ -4,24 +4,52 @@ import WidgetKit
 struct ReactionBar: View {
     let momentId: Int
     var disabled = false
+    /// 2×2 の横長の札（アイコン・名前・数）で並べる。フィードで使う
+    var tiles = false
     @State var counts: ReactionCounts
     @ObservedObject private var mine = Stores.reactions
     @State private var bounce: Reaction?
 
-    init(momentId: Int, counts: ReactionCounts?, disabled: Bool = false) {
+    init(momentId: Int, counts: ReactionCounts?, disabled: Bool = false, tiles: Bool = false) {
         self.momentId = momentId
         self.disabled = disabled
+        self.tiles = tiles
         _counts = State(initialValue: counts ?? [:])
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            ForEach(Reaction.allCases) { r in
-                let key = "\(momentId):\(r.rawValue)"
-                let on = mine.contains(key)
-                Button {
-                    toggle(r, key: key, on: !on)
-                } label: {
+        Group {
+            if tiles {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    ForEach(Reaction.allCases) { r in button(r) }
+                }
+            } else {
+                HStack(spacing: 8) {
+                    ForEach(Reaction.allCases) { r in button(r) }
+                }
+            }
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: bounce)
+    }
+
+    private func button(_ r: Reaction) -> some View {
+        let key = "\(momentId):\(r.rawValue)"
+        let on = mine.contains(key)
+        return Button {
+            toggle(r, key: key, on: !on)
+        } label: {
+            Group {
+                if tiles {
+                    HStack(spacing: 8) {
+                        Image(systemName: r.symbol).font(.system(size: 14, weight: .bold)).frame(width: 18)
+                        Text(r.label).font(AppFont.jp(13)).lineLimit(1).minimumScaleFactor(0.8)
+                        Spacer(minLength: 4)
+                        Text("\(counts[r.rawValue] ?? 0)").font(AppFont.num(15)).monospacedDigit()
+                    }
+                    .foregroundStyle(on ? r.fg : Color.ink)
+                    .padding(.horizontal, 14).frame(height: 40)
+                    .background(on ? r.bg : .white.opacity(0.85), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                } else {
                     VStack(spacing: 3) {
                         HStack(spacing: 4) {
                             Image(systemName: r.symbol).font(.system(size: 14, weight: .bold))
@@ -33,17 +61,16 @@ struct ReactionBar: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 9)
                     .background(on ? r.bg : Color.pale, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .scaleEffect(bounce == r ? 1.12 : 1)
                 }
-                .buttonStyle(.plain)
-                .disabled(disabled)
-                .opacity(disabled ? 0.55 : 1)
-                .accessibilityHint(disabled ? "自分の切り抜きです" : "")
-                .accessibilityLabel("\(r.label) \(counts[r.rawValue] ?? 0)")
-                .accessibilityAddTraits(on ? .isSelected : [])
             }
+            .scaleEffect(bounce == r ? (tiles ? 1.06 : 1.12) : 1)
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: bounce)
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .opacity(disabled ? 0.55 : 1)
+        .accessibilityHint(disabled ? "自分の切り抜きです" : "")
+        .accessibilityLabel("\(r.label) \(counts[r.rawValue] ?? 0)")
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func toggle(_ r: Reaction, key: String, on: Bool) {
