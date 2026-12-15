@@ -761,7 +761,7 @@ select {
 	right: 14px;
 	bottom: calc(14px + env(safe-area-inset-bottom));
 	z-index: 20;
-	height: 64px;
+	height: 56px;
 	padding: 0 14px;
 	display: flex;
 	align-items: center;
@@ -787,9 +787,9 @@ select {
 
 .cut-btn {
 	position: relative;
-	width: 84px;
-	height: 84px;
-	margin-top: -42px;
+	width: 62px;
+	height: 62px;
+	margin-top: -22px;
 	border-radius: 50%;
 	background: var(--yellow);
 	color: var(--ink);
@@ -801,7 +801,7 @@ select {
 	flex-shrink: 0;
 }
 
-.cut-btn svg {
+.cut-btn > svg {
 	position: absolute;
 	inset: 0;
 	animation: spin 18s linear infinite;
@@ -2346,4 +2346,18 @@ select {
 		padding: 0 12px;
 		white-space: nowrap;
 	}
+}
+
+/* 切り抜くボタンの中身（はさみと字） */
+.cut-label {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 1px;
+	font-size: 11px;
+	line-height: 1.2;
+}
+
+.rail .cut-label {
+	font-size: 12px;
 }

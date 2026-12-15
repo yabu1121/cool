@@ -1,4 +1,5 @@
 import { Link, NavLink } from "react-router";
+import { Scissors } from "lucide-react";
 import { NavIcon } from "./Icons";
 import AccountButton from "./AccountButton";
 import Logo from "./Logo";
@@ -16,7 +17,10 @@ const CutButton = () => (
 		<svg width="100%" height="100%" viewBox="0 0 84 84" aria-hidden="true">
 			<circle cx="42" cy="42" r="36" fill="none" stroke="#2A323D" strokeWidth="1.6" strokeDasharray="2 5" strokeLinecap="round" />
 		</svg>
-		<span>切り抜く</span>
+		<span className="cut-label">
+			<Scissors size={18} aria-hidden="true" />
+			切り抜く
+		</span>
 	</Link>
 );
 
