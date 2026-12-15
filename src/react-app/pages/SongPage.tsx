@@ -792,7 +792,7 @@ const SongPage = () => {
 			<div className="song-page sg">
 				<div className="sg-main">
 					<SongHead song={song}>
-						{song.storeUrl && (
+						{current && song.storeUrl && (
 							<a className="sg-pill link" href={song.storeUrl} target="_blank" rel="noopener noreferrer">
 								Apple Music で聴く
 							</a>
@@ -805,7 +805,7 @@ const SongPage = () => {
 						)}
 					</SongHead>
 					{video}
-					<section className="sg-clips-card boom">{clipList()}</section>
+					{current && <section className="sg-clips-card boom">{clipList()}</section>}
 				</div>
 				<section className="sg-panel" aria-label="切り抜く">
 					{current ? (
