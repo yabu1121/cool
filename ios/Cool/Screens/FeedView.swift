@@ -138,29 +138,14 @@ struct FeedView: View {
 
     private var header: some View {
         HStack {
-            Logo(size: 22, waveColor: .white)
+            Logo(size: 20, waveColor: .white)
             Spacer()
-            HStack(spacing: 2) {
-                seg("新着", !top) { pick(false) }
-                seg("今週の人気", top) { pick(true) }
-            }
-            .padding(4)
-            .background(.white.opacity(0.85), in: Capsule())
+            CoolSeg(items: ["新着", "今週の人気"], on: Binding(get: { top ? 1 : 0 }, set: { pick($0 == 1) }))
+            Spacer()
             AccountButton()
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 16)
         .padding(.top, 4)
-    }
-
-    private func seg(_ t: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(t).font(AppFont.jp(13))
-                .foregroundStyle(on ? .white : Color.ink)
-                .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(on ? Color.ink : .clear, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     /// 新着と今週の人気を切り替える。前に読んだ並びがあれば、その先頭から先に出す
