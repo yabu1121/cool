@@ -108,6 +108,7 @@ struct FeedView: View {
         }
         // 流せない動画は飛ばす
         .onChange(of: player.failed) { _, failed in if failed, looped { advance() } }
+        .coolHaptic(trigger: active)
         .onChange(of: active) { _, id in
             plays = 0
             if let id, let i = index(of: id), let list, !list.isEmpty {
