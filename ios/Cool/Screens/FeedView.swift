@@ -3,6 +3,8 @@ import SwiftUI
 struct FeedView: View {
     @State private var top = false
     @State private var loaded: [FeedMoment]?
+    /// フィードのプレーヤーは1つだけ。切り抜きが変わっても作り直さず、次の動画を読み込む
+    @StateObject private var player = PlayerController(publishesTime: false)
     @ObservedObject private var blocked = Stores.blocked
     @ObservedObject private var prefs = Prefs.shared
     @Environment(\.navigate) private var navigate
@@ -54,17 +56,15 @@ struct FeedView: View {
                         ScrollView(.vertical) {
                             LazyVStack(spacing: 0) {
                                 ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
+                                    let on = active == item.id
                                     FeedSlide(
                                         m: item.m,
-                                        active: active == item.id,
+                                        player: on ? player : nil,
+                                        playing: on && player.playing,
                                         hasPrev: i > 0,
                                         hasNext: looped,
                                         onPrev: { go(i - 1, items) },
-                                        onNext: { go(i + 1, items) },
-                                        // 区間を流し終えたら次の切り抜きへ。設定で切っているときと、1件しかないときはその区間をくり返す
-                                        onEnd: prefs.autoNext && looped ? { go(i + 1, items) } : nil,
-                                        onSkip: looped ? { go(i + 1, items) } : nil,
-                                        tab: top ? "top" : "new"
+                                        onNext: { go(i + 1, items) }
                                     )
                                     .containerRelativeFrame(.vertical)
                                     .id(item.id)
@@ -87,11 +87,29 @@ struct FeedView: View {
             .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
         }
         .task(id: top) { await load() }
+        // 区間を流し終えたら次の切り抜きへ。設定で切っているときと、1件しかないときはその区間をくり返す
+        .onChange(of: player.loopEnds) {
+            guard let m = current else { return }
+            Track.send(.feed_complete, momentId: m.id, detail: top ? "top" : "new")
+            if prefs.autoNext, looped { advance() }
+        }
+        // 流せない動画は飛ばす
+        .onChange(of: player.failed) { _, failed in if failed, looped { advance() } }
         .onChange(of: active) { _, id in
             if let id, let i = index(of: id), let list, !list.isEmpty {
                 Track.send(.feed_view, momentId: list[i % list.count].id, detail: top ? "top" : "new")
             }
         }
+    }
+
+    private var current: FeedMoment? {
+        guard let active, let i = index(of: active), let list, !list.isEmpty else { return nil }
+        return list[i % list.count]
+    }
+
+    private func advance() {
+        guard let active, let i = index(of: active) else { return }
+        go(i + 1, shown)
     }
 
     private func go(_ i: Int, _ items: [Item]) {
@@ -144,17 +162,13 @@ struct FeedView: View {
 
 struct FeedSlide: View {
     let m: FeedMoment
-    let active: Bool
+    /// 今の1枚にだけ渡す、フィードで1つだけのプレーヤー
+    let player: PlayerController?
+    let playing: Bool
     var hasPrev = false
     var hasNext = false
     var onPrev: () -> Void = {}
     var onNext: () -> Void = {}
-    /// 区間を流し終えたとき。渡さなければ同じ区間をくり返す
-    var onEnd: (() -> Void)? = nil
-    /// 動画が流せないとき
-    var onSkip: (() -> Void)? = nil
-    var tab = "new"
-    @StateObject private var player = PlayerController()
 
     var body: some View {
         VStack(spacing: 14) {
@@ -163,13 +177,13 @@ struct FeedSlide: View {
                 if m.youtubeId ?? m.song.youtubeId == nil {
                     Text("この曲の動画はまだありません").font(AppFont.jp(13)).foregroundStyle(Color.skyPale)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if active, let vid = m.youtubeId ?? m.song.youtubeId {
-                    YouTubePlayer(videoId: vid, start: m.seconds, loop: (m.seconds, m.endSeconds), controller: player)
+                } else if let player, let vid = m.youtubeId ?? m.song.youtubeId {
+                    SharedPlayer(controller: player, videoId: vid, start: m.seconds, end: m.endSeconds)
                         .overlay {
                             // 動画を押すと一時停止と再生を切り替える
                             Color.clear.contentShape(Rectangle()).onTapGesture { player.toggle() }
                                 .accessibilityElement()
-                                .accessibilityLabel(player.playing ? "一時停止" : "再生")
+                                .accessibilityLabel(playing ? "一時停止" : "再生")
                                 .accessibilityAddTraits(.isButton)
                         }
                 } else {
@@ -185,7 +199,7 @@ struct FeedSlide: View {
             Card {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 16) {
-                        Dial(size: 110, length: m.song.length, start: m.seconds, end: m.endSeconds, art: m.song.artwork(), playing: active && player.playing)
+                        Dial(size: 110, length: m.song.length, start: m.seconds, end: m.endSeconds, art: m.song.artwork(), playing: playing)
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 6) {
                                 Text(clock(m.seconds))
@@ -243,11 +257,5 @@ struct FeedSlide: View {
             Spacer(minLength: 96)
         }
         .padding(.horizontal, 14)
-        .onChange(of: player.loopEnds) {
-            guard active else { return }
-            Track.send(.feed_complete, momentId: m.id, detail: tab)
-            onEnd?()
-        }
-        .onChange(of: player.failed) { _, failed in if failed, active { onSkip?() } }
     }
 }
