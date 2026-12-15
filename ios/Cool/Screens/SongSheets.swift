@@ -80,3 +80,117 @@ struct SongClipsSheet: View {
         .background(.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }
+
+/// 本家順（公式・ライブ・カバー、同じなら再生の多い順）か、人気順（再生の多い順）
+func sortVideos(_ videos: [Video], popular: Bool) -> [Video] {
+    videos.sorted {
+        popular ? ($0.views ?? -1) > ($1.views ?? -1) : ($0.order, -($0.views ?? -1)) < ($1.order, -($1.views ?? -1))
+    }
+}
+
+/// 動画の1行：サムネイル・題名・チャンネルと長さ。選んでいる動画には印
+struct VideoRow: View {
+    let video: Video
+    var big = false
+    var on = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AsyncImage(url: video.thumbnail) { $0.resizable().scaledToFill() } placeholder: { Color.ink.opacity(0.85) }
+                .frame(width: big ? 136 : 96, height: big ? 76 : 54)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(video.title).font(AppFont.jp(14)).lineLimit(2).multilineTextAlignment(.leading)
+                Text([video.channel, video.seconds.map { clock($0) }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "・"))
+                    .font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if on { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.skyDeep).font(.title3).accessibilityLabel("選んでいる動画") }
+        }
+        .foregroundStyle(Color.ink)
+        .contentShape(Rectangle())
+    }
+}
+
+/// 「もっと見る（N本）」
+struct MoreRow: View {
+    let count: Int
+    var fill: Color = .white
+
+    var body: some View {
+        HStack {
+            Text("もっと見る（\(count)本）").font(AppFont.jp(14))
+            Spacer()
+            Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
+        }
+        .foregroundStyle(Color.ink)
+        .padding(.horizontal, 16).frame(height: 44)
+        .background(fill, in: Capsule())
+    }
+}
+
+/// 動画を変える（「…」から出す）：3本まで見せ、もっと見るで全部の一覧へ進む（戻れる）
+struct VideoSheet: View {
+    let videos: [Video]
+    let current: String?
+    var onPick: (Video) -> Void
+    var onPaste: () -> Void
+
+    var body: some View {
+        let sorted = sortVideos(videos, popular: false)
+        // 選んでいる動画は先頭に
+        let top = (sorted.filter { $0.youtubeId == current } + sorted.filter { $0.youtubeId != current }).prefix(3)
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("切り抜く動画").font(AppFont.jp(19)).accessibilityAddTraits(.isHeader)
+                ForEach(Array(top)) { v in
+                    Button { onPick(v) } label: { VideoRow(video: v, on: v.youtubeId == current) }.buttonStyle(.plain)
+                }
+                if videos.count > 3 {
+                    NavigationLink { AllVideosList(videos: videos, current: current, onPick: onPick, onPaste: onPaste) } label: { MoreRow(count: videos.count) }
+                        .buttonStyle(.plain)
+                }
+                Button(action: onPaste) {
+                    Label("ほかの動画のリンクを貼る", systemImage: "link").font(AppFont.jp(13)).foregroundStyle(Color.skyInk).frame(minHeight: 36)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(22)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.paper)
+            .toolbar(.hidden, for: .navigationBar)
+        }
+        .foregroundStyle(Color.ink)
+    }
+}
+
+/// この曲の動画の全部の一覧。本家順と人気順で並べ替えられる
+struct AllVideosList: View {
+    let videos: [Video]
+    let current: String?
+    var onPick: (Video) -> Void
+    var onPaste: () -> Void
+    @State private var popular = 0
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(sortVideos(videos, popular: popular == 1)) { v in
+                    Button { onPick(v) } label: { VideoRow(video: v, on: v.youtubeId == current) }.buttonStyle(.plain)
+                }
+            } header: {
+                CoolSeg(items: ["本家順", "人気順"], on: $popular).textCase(nil).padding(.bottom, 4)
+            }
+            Section {
+                Button(action: onPaste) {
+                    Label("ほかの動画のリンクを貼る", systemImage: "link").font(AppFont.jp(14)).foregroundStyle(Color.skyInk)
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Color.paper)
+        .navigationTitle("切り抜く動画")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+    }
+}

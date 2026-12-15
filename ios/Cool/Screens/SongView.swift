@@ -10,11 +10,13 @@ struct SongView: View {
     var startAt: Double? = nil
     @State private var detail: SongDetail?
     @State private var picked: String?
-    @State private var choosing = false
+    /// 動画を変えるシート
+    @State private var videoSheet = false
+    /// 開いたときの選ぶ画面から、全部の一覧へ進んだか
+    @State private var showAll = false
     @State private var broken = false
     /// 開いたあとに動画を選び直したか。選び直したら、渡された区間ではなく頭から流す
     @State private var repicked = false
-    @State private var popular = false
     @State private var pasteURL = ""
     @State private var pasting = false
     @State private var pasteError: String?
@@ -76,6 +78,28 @@ struct SongView: View {
         .toolbar(.hidden, for: .navigationBar)
         // バーを隠しても、左端からのスワイプで戻れるように
         .background(SwipeBackEnabler().frame(width: 0, height: 0))
+        .sheet(isPresented: $videoSheet) {
+            if let detail {
+                VideoSheet(videos: detail.videos ?? [], current: current(detail), onPick: pick, onPaste: {
+                    // シートが閉じてから聞く（閉じる途中に出すと出ないため）
+                    videoSheet = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { pasting = true }
+                })
+                    .presentationDetents([.medium, .large])
+                    .presentationBackground(Color.paper)
+            }
+        }
+        .navigationDestination(isPresented: $showAll) {
+            AllVideosList(videos: detail?.videos ?? [], current: nil, onPick: pick, onPaste: { showAll = false; pasting = true })
+        }
+        .alert("ほかの動画のリンクを貼る", isPresented: $pasting) {
+            TextField("https://youtu.be/...", text: $pasteURL)
+                .textInputAutocapitalization(.never).keyboardType(.URL)
+            Button("この動画で切り抜く") { paste(songId) }
+            Button("やめる", role: .cancel) { pasteURL = "" }
+        } message: {
+            Text("YouTube の動画のリンクを貼ってください。")
+        }
         .sheet(isPresented: $clipsSheet) {
             if let detail {
                 SongClipsSheet(detail: detail, video: current(detail), onPlay: { m in
@@ -107,7 +131,7 @@ struct SongView: View {
 
     /// 曲の中身を読む前に流し始められる動画（開くときに動画を渡されたか、区間つきで開いて曲の動画がわかっているとき）
     private var early: String? {
-        if choosing || broken { return nil }
+        if broken { return nil }
         if let picked { return picked }
         return clip != nil ? known?.youtubeId : nil
     }
@@ -139,7 +163,7 @@ struct SongView: View {
             }
             Menu {
                 if (detail?.videos?.count ?? 0) > 0 {
-                    Button { choosing = true } label: { Label("動画を変える", systemImage: "play.rectangle") }
+                    Button { videoSheet = true } label: { Label("動画を変える", systemImage: "play.rectangle") }
                 }
                 if let url = song?.storeUrl.flatMap(URL.init(string:)) {
                     Button { openURL(url) } label: { Label("Apple Music で聴く", systemImage: "music.note") }
@@ -434,7 +458,7 @@ struct SongView: View {
     }
 
     private func current(_ detail: SongDetail) -> String? {
-        if choosing || broken { return nil }
+        if broken { return nil }
         if let picked { return picked }
         let videos = detail.videos ?? []
         if clip != nil || videos.count <= 1 { return detail.song.youtubeId ?? videos.first?.youtubeId }
@@ -451,7 +475,8 @@ struct SongView: View {
         picked = v.youtubeId
         repicked = true
         loop = nil
-        choosing = false
+        videoSheet = false
+        showAll = false
         broken = false
         player.failed = false
         draft = nil
@@ -459,67 +484,27 @@ struct SongView: View {
         holdFrom = nil
     }
 
+    /// 開いたとき：動画が2本以上なら、まず選んでもらう（数本＋もっと見る＋リンクを貼る）
     @ViewBuilder private func picker(_ detail: SongDetail) -> some View {
-        let videos = (detail.videos ?? []).sorted {
-            popular ? ($0.views ?? -1) > ($1.views ?? -1) : ($0.order, -($0.views ?? -1)) < ($1.order, -($1.views ?? -1))
-        }
-        Card {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("切り抜く動画を選ぶ").font(AppFont.jp(16))
-                    Spacer()
-                    if videos.count > 1 {
-                        HStack(spacing: 2) {
-                            seg("本家順", !popular) { popular = false }
-                            seg("人気順", popular) { popular = true }
-                        }
-                        .padding(3).background(Color.pale, in: Capsule())
-                    }
-                }
-                ForEach(videos) { v in
-                    Button { pick(v) } label: {
-                        HStack(alignment: .top, spacing: 10) {
-                            AsyncImage(url: v.thumbnail) { $0.resizable().scaledToFill() } placeholder: { Color.pale }
-                                .frame(width: 112, height: 63).clipShape(RoundedRectangle(cornerRadius: 10))
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(v.title).font(AppFont.jp(13)).lineLimit(2).multilineTextAlignment(.leading)
-                                Text([v.channel, v.seconds.map { clock($0) }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ・ "))
-                                    .font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .foregroundStyle(Color.ink)
-                    }
-                    .buttonStyle(.plain)
-                }
-                if videos.isEmpty || pasting {
-                    Text(videos.isEmpty ? "この曲の動画が見つかりませんでした。YouTube のリンクを貼ってください。" : "ほかの YouTube の動画のリンクを貼ってください。")
-                        .font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
-                    TextField("https://youtu.be/...", text: $pasteURL)
-                        .textInputAutocapitalization(.never).keyboardType(.URL)
-                        .font(AppFont.jp(14, bold: false))
-                        .padding(12)
-                        .background(RoundedRectangle(cornerRadius: 14).stroke(Color.ring, lineWidth: 1.5))
-                    if let pasteError { Text(pasteError).font(AppFont.jp(12)).foregroundStyle(.red) }
-                    Button("この動画で切り抜く") { paste(detail.song.id) }
-                        .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
-                        .disabled(pasteURL.isEmpty)
-                } else {
-                    Button("ほかの動画のリンクを貼る") { pasting = true }
-                        .font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
-                }
+        let videos = sortVideos(detail.videos ?? [], popular: false)
+        VStack(alignment: .leading, spacing: 12) {
+            Text("どの動画で切り抜く？").font(AppFont.jp(19)).accessibilityAddTraits(.isHeader)
+            Text(videos.isEmpty ? "この曲の動画が見つかりませんでした。YouTube のリンクを貼ってください。" : "区間の秒は動画ごとに決まります。あとから変えられます。")
+                .font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+            ForEach(videos.prefix(5)) { v in
+                Button { pick(v) } label: { VideoRow(video: v, big: true) }.buttonStyle(.plain)
             }
+            if videos.count > 5 {
+                Button { showAll = true } label: { MoreRow(count: videos.count, fill: Color.pale) }.buttonStyle(.plain)
+            }
+            Button { pasting = true } label: {
+                Label("ほかの動画のリンクを貼る", systemImage: "link").font(AppFont.jp(13)).foregroundStyle(Color.skyInk).frame(minHeight: 36)
+            }
+            if let pasteError { Text(pasteError).font(AppFont.jp(12)).foregroundStyle(.red) }
         }
-    }
-
-    private func seg(_ label: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(label).font(AppFont.jp(12))
-                .foregroundStyle(on ? .white : Color.ink)
-                .padding(.horizontal, 12).padding(.vertical, 6)
-                .background(on ? Color.ink : .clear, in: Capsule())
-        }
-        .buttonStyle(.plain)
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.white, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 
     private func paste(_ songId: String) {
@@ -528,9 +513,9 @@ struct SongView: View {
             do {
                 pick(try await API.addVideo(songId, url: pasteURL))
                 pasteURL = ""
-                pasting = false
             } catch {
                 pasteError = error.localizedDescription
+                pasteURL = ""
             }
         }
     }
