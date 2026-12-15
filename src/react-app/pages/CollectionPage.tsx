@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { api, clock, KINDS, kindOf, REACTIONS, songLength, type Me, type MeMoment, type Reaction } from "../api";
+import { useCached } from "../cache";
 import Dial from "../ui/Dial";
 import { More } from "../ui/Icons";
 import Account from "../ui/Account";
@@ -20,17 +21,11 @@ const monthKey = (iso: string) => {
 
 const CollectionPage = () => {
 	const [tab, setTab] = useState<Tab>("reacted");
-	const [me, setMe] = useState<Me | null>(null);
-	const [error, setError] = useState<string | null>(null);
+	const fetched = useCached<Me>("me", api.me);
+	const me = fetched.data ?? null;
+	const error = fetched.error;
 	const [selected, setSelected] = useState<string | null>(null);
 	const myTokens = tokens.use();
-
-	useEffect(() => {
-		api
-			.me()
-			.then(setMe)
-			.catch((e: Error) => setError(e.message));
-	}, []);
 
 	const list = useMemo(() => (me ? (tab === "reacted" ? me.reacted : me.mine) : []), [me, tab]);
 
@@ -149,7 +144,7 @@ const CollectionPage = () => {
 											await api.remove(m.id, myTokens[m.id]);
 											tokens.remove(m.id);
 											setSelected(null);
-											setMe((cur) => (cur ? { ...cur, reacted: cur.reacted.filter((x) => x.id !== m.id), mine: cur.mine.filter((x) => x.id !== m.id) } : cur));
+											if (me) fetched.update({ ...me, reacted: me.reacted.filter((x) => x.id !== m.id), mine: me.mine.filter((x) => x.id !== m.id) });
 										}}
 									/>
 								)}

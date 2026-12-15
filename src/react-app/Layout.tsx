@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Outlet, useLocation } from "react-router";
 import { api, deviceId } from "./api";
 import { authClient } from "./auth";
+import { fetchCached, forget } from "./cache";
 import { myReactions } from "./ui/store";
 import { BottomNav, SideRail } from "./ui/Nav";
 import Sky from "./ui/Sky";
@@ -12,6 +13,14 @@ const Layout = () => {
 	const { data: session } = authClient.useSession();
 	const userId = session?.user.id;
 
+	// ログインした・ログアウトしたら、前の人のコレクションや「自分の切り抜き」を手元に残さない
+	const lastUser = useRef(userId);
+	useEffect(() => {
+		if (lastUser.current === userId) return;
+		lastUser.current = userId;
+		forget("me", "song:");
+	}, [userId]);
+
 	useEffect(() => {
 		if (!userId) return;
 		const flag = `cool:claimed:${userId}`;
@@ -20,7 +29,7 @@ const Layout = () => {
 				await api.claim();
 				localStorage.setItem(flag, deviceId());
 			}
-			const me = await api.me();
+			const me = await fetchCached("me", api.me);
 			for (const m of me.reacted) for (const k of m.kinds ?? []) myReactions.add(`${m.id}:${k}`);
 		};
 		run().catch(() => undefined);
