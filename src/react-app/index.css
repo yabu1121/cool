@@ -4702,3 +4702,125 @@ button.srow:hover,
 		font-size: 19px;
 	}
 }
+
+/* YouTube のリンクを貼ったとき */
+.lr {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.lr-video {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 12px;
+	border-radius: 22px;
+	background: var(--white);
+}
+
+.lr-thumb {
+	position: relative;
+	flex: none;
+	width: 120px;
+	aspect-ratio: 16 / 9;
+	border-radius: 12px;
+	overflow: hidden;
+	background: var(--ink);
+	color: var(--white);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.lr-thumb img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.lr-thumb svg {
+	position: relative;
+	filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
+}
+
+.lr-meta {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.lr-title {
+	font-size: 14px;
+	font-weight: 700;
+	line-height: 1.45;
+}
+
+.lr-start {
+	font-size: 14px;
+	color: #3f86b5;
+}
+
+.lr-ask {
+	margin: 6px 4px 0;
+	font-size: 17px;
+}
+
+.lr-list {
+	display: flex;
+	flex-direction: column;
+	padding: 2px 14px;
+	border-radius: 22px;
+	background: var(--white);
+}
+
+.lr-item {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 70px;
+	padding: 8px 0;
+	border: 0;
+	background: none;
+	color: var(--ink);
+	text-align: left;
+}
+
+.lr-item + .lr-item {
+	border-top: 1px solid var(--gray);
+}
+
+.lr-item-main {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.lr-item-title {
+	font-size: 15px;
+	font-weight: 700;
+}
+
+.lr-check {
+	flex: none;
+	color: var(--line-strong);
+}
+
+.lr-check.on {
+	color: #3f86b5;
+}
+
+.btn.lr-go {
+	min-height: 56px;
+	gap: 8px;
+	font-size: 17px;
+}
+
+.lr-note {
+	margin: 0;
+	text-align: center;
+}
