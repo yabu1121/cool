@@ -304,6 +304,30 @@ const FeedPage = () => {
 		box.current?.scrollTo({ top: 0 });
 	};
 
+	// ↑↓キーでも前後へ（入力中は動かさない）
+	const goRef = useRef(go);
+	// oxlint-disable-next-line react/refs -- キー操作から最新の go と今の1枚を呼ぶため
+	goRef.current = go;
+	const activeRef = useRef(active);
+	// oxlint-disable-next-line react/refs -- 同上
+	activeRef.current = active;
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			const t = e.target as HTMLElement | null;
+			if (t && (["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || t.getAttribute("role") === "slider")) return;
+			if (document.querySelector("dialog[open]")) return;
+			if (e.key === "ArrowDown") {
+				e.preventDefault();
+				goRef.current(activeRef.current + 1);
+			} else if (e.key === "ArrowUp") {
+				e.preventDefault();
+				goRef.current(Math.max(0, activeRef.current - 1));
+			}
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, []);
+
 	return (
 		<>
 			<header className="feed-head">
