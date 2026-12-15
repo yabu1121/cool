@@ -109,6 +109,22 @@ enum API {
         return r.token
     }
 
+    /// Apple でサインイン。サーバー（better-auth）は ID トークンを確かめ、セッションの値を set-auth-token ヘッダーで返す
+    static func signInWithApple(idToken: String, nonce: String, user: [String: Any]?) async throws -> String {
+        var token: [String: Any] = ["token": idToken, "nonce": nonce]
+        if let user { token["user"] = user }
+        var req = URLRequest(url: base.appending(path: "api/auth/sign-in/social"))
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["provider": "apple", "idToken": token])
+        let (_, res) = try await URLSession.shared.data(for: req)
+        guard let http = res as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              let session = http.value(forHTTPHeaderField: "set-auth-token"), !session.isEmpty else {
+            throw APIError(message: "ログインできませんでした")
+        }
+        return session
+    }
+
     static func claim() async throws {
         let _: OK = try await send("/api/me/claim", method: "POST", body: ["deviceId": deviceId])
     }
