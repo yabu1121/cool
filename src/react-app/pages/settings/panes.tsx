@@ -5,6 +5,8 @@ import { useCached } from "../../cache";
 import Consent from "../../ui/Consent";
 import { useAgreed } from "../../ui/agreements";
 import { autoNext, blockedAuthors, repeatCount, soundOnStart } from "../../ui/store";
+import { WelcomeSteps } from "../../ui/Welcome";
+import { showWelcome } from "../../ui/welcomeStore";
 import { Group, PaneTitle, RowStatic } from "./parts";
 
 // iPhone アプリを出したら、App Store のリンクをここに入れる
@@ -98,6 +100,18 @@ export const HiddenPane = () => {
 		</div>
 	);
 };
+
+export const HelpPane = () => (
+	<div className="stack">
+		<PaneTitle>使い方</PaneTitle>
+		<section className="card stack">
+			<WelcomeSteps />
+			<button type="button" className="btn small" style={{ alignSelf: "flex-start" }} onClick={showWelcome}>
+				最初の案内をもう一度見る
+			</button>
+		</section>
+	</div>
+);
 
 export const ContactPane = () => {
 	const agreedPrivacy = useAgreed("privacy");

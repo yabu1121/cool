@@ -18,7 +18,7 @@ const notice = (id: number, read: boolean, kind: "reaction" | "ranking" | "admin
 // 設定への入口（PC は左の帯、スマホは右上）
 const menu = (page: Page) => page.locator(".settings-btn:visible").first();
 
-test("初めて来たときだけ案内が出て、閉じると次は出ない", async ({ page }) => {
+test("初めて来たときだけ案内が出て、閉じると次は出ない。設定の使い方からもう一度出せる", async ({ page }) => {
 	await page.addInitScript(() => {
 		if (!sessionStorage.getItem("seen-once")) {
 			localStorage.removeItem("cool:welcome-seen");
@@ -35,6 +35,10 @@ test("初めて来たときだけ案内が出て、閉じると次は出ない",
 	await page.reload();
 	await expect(page.getByRole("heading", { name: "曲を探す" })).toBeVisible();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
+
+	await page.goto("/settings/help");
+	await page.getByRole("button", { name: "最初の案内をもう一度見る" }).click();
+	await expect(page.getByRole("dialog", { name: "cool へようこそ" })).toBeVisible();
 });
 
 test("未読のお知らせがあると入口に赤い点が付き、お知らせを全部読むと消える", async ({ page }) => {
