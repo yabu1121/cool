@@ -45,11 +45,12 @@ struct SongView: View {
     var body: some View {
         ZStack {
             SkyBackground()
-            if let detail {
+            // 曲名・ジャケット・動画は手元にあれば先に出し、ほかの切り抜きや動画の一覧はあとから埋める
+            if detail != nil || known != nil || early != nil {
                 ScrollView {
                     VStack(spacing: 16) {
-                        if let current = current(detail) {
-                            if (detail.videos?.count ?? 0) > 1 {
+                        if let vid = detail.map(current) ?? early {
+                            if let detail, (detail.videos?.count ?? 0) > 1 {
                                 HStack {
                                     Text(currentVideo(detail)?.title ?? detail.song.title)
                                         .font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
@@ -59,7 +60,7 @@ struct SongView: View {
                                         .font(AppFont.jp(12))
                                 }
                             }
-                            videoBox(current)
+                            videoBox(vid)
                             if let l = loop, draft == nil, posted == nil {
                                 Card(padding: 14) {
                                     HStack {
@@ -71,11 +72,28 @@ struct SongView: View {
                                     }
                                 }
                             }
-                            cutter(detail.song, length: currentVideo(detail)?.seconds ?? detail.song.length, video: current, others: others(detail, video: current))
-                        } else {
+                            if let detail {
+                                cutter(detail.song, length: currentVideo(detail)?.seconds ?? detail.song.length, video: vid, others: others(detail, video: vid))
+                            } else {
+                                waitingDial
+                            }
+                        } else if let detail {
                             picker(detail)
+                        } else {
+                            Card(padding: 8) {
+                                VideoBox {
+                                    AsyncImage(url: known?.artwork(600)) { $0.resizable().scaledToFill() } placeholder: { Color.ink }
+                                        .overlay(Color.black.opacity(0.35))
+                                        .clipped()
+                                }
+                            }
+                            waitingDial
                         }
-                        info(detail)
+                        if let detail {
+                            info(detail)
+                        } else if let known {
+                            Card { SongRow(song: known) }
+                        }
                     }
                     .padding(14)
                     .padding(.bottom, 100)
@@ -107,6 +125,31 @@ struct SongView: View {
         }
         .onChange(of: player.time) { _, t in
             if let h = holdFrom, t - h >= maxRange - lead { finish(h, t) }
+        }
+    }
+
+    /// 曲の中身を読む前に流し始められる動画（開くときに動画を渡されたか、区間つきで開いて曲の動画がわかっているとき）
+    private var early: String? {
+        if choosing || broken { return nil }
+        if let picked { return picked }
+        return clip != nil ? known?.youtubeId : nil
+    }
+
+    /// 読み込み中のレコード。ジャケットと区間は手元の分で先に出す
+    private var waitingDial: some View {
+        Card {
+            VStack(spacing: 16) {
+                Dial(
+                    size: 230, length: known?.length ?? 300, start: loop?.0 ?? -1, end: loop?.1 ?? -1, art: known?.artwork(600),
+                    playing: player.playing, now: player.time
+                )
+                if let error {
+                    Text(error).font(AppFont.jp(13)).foregroundStyle(.red)
+                } else {
+                    ProgressView()
+                }
+            }
+            .frame(maxWidth: .infinity)
         }
     }
 
