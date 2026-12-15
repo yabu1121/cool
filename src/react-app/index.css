@@ -3671,6 +3671,42 @@ button.srow:hover,
 	}
 }
 
+/* リアクションの札（2×2） */
+.rx-cards {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+}
+
+.rx-card {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	height: 46px;
+	padding: 0 14px;
+	border: 0;
+	border-radius: 14px;
+	background: var(--white);
+	color: var(--ink);
+	font-weight: 700;
+}
+
+.rx-name {
+	flex: 1;
+	min-width: 0;
+	text-align: left;
+	font-size: 14px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.rx-card .rx-count {
+	font-family: var(--num);
+	font-size: 15px;
+}
+
 /* その他（送る・報告など）。スマホはシート、PC は … の近くの小窓 */
 .ma-head {
 	display: flex;
