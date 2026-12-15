@@ -8,6 +8,7 @@ import { oneEach, useSongSearch } from "../searchSongs";
 import { LinkResolver } from "../SongSearch";
 import Dial from "../ui/Dial";
 import { Back } from "../ui/Icons";
+import PullToRefresh from "../ui/PullToRefresh";
 import SettingsButton from "../ui/SettingsButton";
 import { useWide } from "../ui/useWide";
 
@@ -408,6 +409,8 @@ const ExplorePage = () => {
 
 	return (
 		<div className="ex">
+			{/* スマホのブラウザは、いちばん上で下に引っぱると読み直す */}
+			<PullToRefresh enabled={!wide} onRefresh={() => Promise.all([listed.reload(), allSongs.reload()])} />
 			<div className="ex-head">
 				<h1 className="page-title">曲を探す</h1>
 				<span className="sp-only">
