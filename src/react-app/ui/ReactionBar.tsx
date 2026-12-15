@@ -5,7 +5,7 @@ import { myReactions } from "./store";
 
 const ZERO: ReactionCounts = { cool: 0, shimiru: 0, agaru: 0, toriha: 0 };
 
-type Props = { momentId: number; counts?: ReactionCounts; variant?: "tiles" | "pills"; disabled?: boolean };
+type Props = { momentId: number; counts?: ReactionCounts; variant?: "tiles" | "pills" | "cards"; disabled?: boolean };
 
 const ReactionBar = ({ momentId, counts, variant = "tiles", disabled = false }: Props) => {
 	const mine = myReactions.use();
@@ -31,7 +31,7 @@ const ReactionBar = ({ momentId, counts, variant = "tiles", disabled = false }: 
 	};
 
 	return (
-		<div role="group" aria-label="リアクション" className={variant === "tiles" ? "rx-tiles" : "rx-pills"}>
+		<div role="group" aria-label="リアクション" className={variant === "tiles" ? "rx-tiles" : variant === "cards" ? "rx-cards" : "rx-pills"}>
 			{REACTIONS.map((r) => {
 				const on = mine.includes(`${momentId}:${r.id}`);
 				const { icon: I, fill } = REACTION_ICONS[r.id];
@@ -44,7 +44,7 @@ const ReactionBar = ({ momentId, counts, variant = "tiles", disabled = false }: 
 						aria-label={`${r.label} ${shown[r.id]}`}
 						disabled={disabled}
 						title={disabled ? "自分の切り抜きです" : undefined}
-						className={`${variant === "tiles" ? "rx-tile" : "rx-pill"} ${on ? `rx-on ${r.id}` : ""}`}
+						className={`${variant === "tiles" ? "rx-tile" : variant === "cards" ? "rx-card" : "rx-pill"} ${on ? `rx-on ${r.id}` : ""}`}
 						style={{ background: on ? r.bg : undefined }}
 						onClick={() => toggle(r.id)}
 					>
@@ -55,6 +55,13 @@ const ReactionBar = ({ momentId, counts, variant = "tiles", disabled = false }: 
 									<span className="rx-count">{shown[r.id]}</span>
 								</span>
 								<span className="rx-label">{r.label}</span>
+							</>
+						) : variant === "cards" ? (
+							// フィードの札：アイコン・名前・数を横に並べる（2×2）
+							<>
+								{icon}
+								<span className="rx-name">{r.label}</span>
+								<span className="rx-count">{shown[r.id]}</span>
 							</>
 						) : (
 							<>
