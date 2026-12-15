@@ -244,7 +244,11 @@ struct ExploreView: View {
             SkyBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("曲を探す").font(AppFont.jp(28))
+                    HStack {
+                        Text("曲を探す").font(AppFont.jp(28))
+                        Spacer()
+                        AccountButton()
+                    }
                     SongSearch(query: $query, placeholder: "曲名・アーティスト名")
                     if query.isEmpty {
                         bubbles

@@ -403,28 +403,3 @@ struct LicensesView: View {
         }
     }
 }
-
-/// ログインしていればアイコン、していなければ「ログイン」。押すと「その他」のアカウントへ
-struct AccountButton: View {
-    var label = "ログイン"
-    @ObservedObject private var auth = AuthStore.shared
-    @Environment(\.navigate) private var navigate
-
-    var body: some View {
-        Button { navigate(.account) } label: {
-            if let u = auth.user {
-                AsyncImage(url: u.image.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: {
-                    Text(String(u.name.prefix(1))).font(AppFont.num(14)).foregroundStyle(.white).frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.ink)
-                }
-                .frame(width: 36, height: 36).clipShape(Circle())
-                .overlay(Circle().stroke(.white, lineWidth: 2))
-            } else {
-                Text(label).font(AppFont.jp(12)).foregroundStyle(Color.ink)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(.white, in: Capsule())
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(auth.user.map { "\($0.name)（アカウント）" } ?? label)
-    }
-}
