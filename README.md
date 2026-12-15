@@ -33,7 +33,7 @@ https://cool.y4bu.net
 
 ### 決めたこと
 
-- **曲の検索はブラウザから Apple に直接送る。** Cloudflare の共有 IP は iTunes Search API に 429 で断られるため。サーバーはブラウザから受け取った曲情報を未確認として保存し、曲が開かれるたびに Apple で確かめ直して上書きする
+- **曲の検索はブラウザから Apple に直接送る。** Cloudflare の共有 IP は iTunes Search API に 429 で断られるため。サーバーはブラウザから受け取った曲情報を未確認として保存し、曲が開かれるたびに Apple で確かめ直して上書きする。確かめは返事を待たせずに裏で行う（Cloudflare からは断られることが多く、待つと開くたびに数百ミリ秒かかるため）
 - **共有カードは初回だけ作る。** 画像は Cache API に 7 日置く。字は Google Fonts から使う文字だけ取るので、日本語のフォントを丸ごと Worker に入れない
 - **共有カードにジャケットは使わない。** ジャケットは Apple の検索から借りているもので、cool の外（X など）に加工して出すと借りる条件から外れるため。柄は切り抜きの番号で10枚から決まり（`src/worker/cards.ts`）、柄を変えたら `CARD_VERSION` を上げて X などに取り直させる
 - **切り抜きと曲のページは、サーバーが HTML を書き換えて返す。** SPA のままだと X や LINE が title や og を読めないため。HTMLRewriter で title・説明・canonical・og・JSON-LD を入れる

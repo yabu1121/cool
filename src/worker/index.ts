@@ -223,23 +223,37 @@ const findSong = async (env: Env, id: string) => {
 	return found ?? null;
 };
 
-const ensureSong = async (env: Env, id: string) => {
-	const found = await findSong(env, id);
+type Defer = (task: Promise<unknown>) => void;
+
+// ブラウザから受け取った曲を Apple で確かめ直す。見つからなければ（切り抜きがない限り）消し、見つかれば上書きする
+const verifySong = async (env: Env, id: string) => {
+	const checked = await lookupSong(id).catch(() => undefined);
+	if (checked === undefined) return undefined;
+	if (checked === null) {
+		await db(env)
+			.delete(songs)
+			.where(and(eq(songs.id, id), eq(songs.verified, false), sql`not exists (select 1 from moments where moments.song_id = ${id})`));
+		return null;
+	}
+	await db(env)
+		.update(songs)
+		.set({ ...checked, verified: true })
+		.where(eq(songs.id, id));
+	return findSong(env, id);
+};
+
+// found に読んだ行を渡すと読み直さない。defer を渡すと、未確認の曲は確かめを待たずに返し、確かめは裏で続ける
+// （Cloudflare からの Apple への問い合わせは断られることが多く、待つと曲を開くたびに数百ミリ秒かかるため）
+const ensureSong = async (env: Env, id: string, opts: { found?: typeof songs.$inferSelect | null; defer?: Defer } = {}) => {
+	const found = opts.found !== undefined ? opts.found : await findSong(env, id);
 	if (found?.verified) return found;
 	if (found) {
-		const checked = await lookupSong(id).catch(() => undefined);
-		if (checked === undefined) return found;
-		if (checked === null) {
-			await db(env)
-				.delete(songs)
-				.where(and(eq(songs.id, id), eq(songs.verified, false), sql`not exists (select 1 from moments where moments.song_id = ${id})`));
-			return null;
+		if (opts.defer) {
+			opts.defer(verifySong(env, id).catch(() => undefined));
+			return found;
 		}
-		await db(env)
-			.update(songs)
-			.set({ ...checked, verified: true })
-			.where(eq(songs.id, id));
-		return findSong(env, id);
+		const checked = await verifySong(env, id);
+		return checked === undefined ? found : checked;
 	}
 	const song = await lookupSong(id);
 	if (!song) return null;
@@ -247,10 +261,10 @@ const ensureSong = async (env: Env, id: string) => {
 	return findSong(env, id);
 };
 
-const loadSong = async (env: Env, id: string) => {
+const loadSong = async (env: Env, id: string, opts: { found?: typeof songs.$inferSelect | null; defer?: Defer } = {}) => {
 	if (!SONG_ID.test(id)) return { error: "曲が見つかりません", status: 404 as const };
 	try {
-		const song = await ensureSong(env, id);
+		const song = await ensureSong(env, id, opts);
 		return song ? { song } : { error: "曲が見つかりません", status: 404 as const };
 	} catch {
 		return { error: "曲の情報を取れませんでした", status: 502 as const };
@@ -307,8 +321,8 @@ const saveVideos = async (env: Env, songId: string, list: VideoCandidate[]) => {
 		.onConflictDoUpdate({ target: [songVideos.songId, songVideos.youtubeId], set: { views: sql`excluded.views`, seconds: sql`excluded.seconds` } });
 };
 
-const ensureVideos = async (env: Bindings, song: typeof songs.$inferSelect) => {
-	let videos = await listVideos(env, song);
+const ensureVideos = async (env: Bindings, song: typeof songs.$inferSelect, listed?: Awaited<ReturnType<typeof listVideos>>) => {
+	let videos = listed ?? (await listVideos(env, song));
 	const fresh = song.videoCheckedAt && Date.now() - song.videoCheckedAt.getTime() < VIDEO_RETRY_MS;
 	if (videos.length === 0 && !fresh && env.YOUTUBE_API_KEY) {
 		const found = await searchVideos(env.YOUTUBE_API_KEY, song).catch(() => null);
@@ -374,12 +388,9 @@ app.post("/api/songs", async (c) => {
 				: undefined;
 	if (artworkUrl === undefined || storeUrl === undefined || durationMs === undefined) return c.json({ error: "曲の情報が正しくありません" }, 400);
 	if (await findSong(c.env, id)) return c.json({ ok: true });
-	const verified = await lookupSong(id).catch(() => undefined);
-	if (verified === null) return c.json({ error: "曲が見つかりません" }, 404);
-	await db(c.env)
-		.insert(songs)
-		.values(verified ?? { id, title, artistId, artistName, albumName, artworkUrl, storeUrl, durationMs, verified: false })
-		.onConflictDoNothing();
+	// 未確認として先に入れ、Apple での確かめは裏で行う（見つからない曲なら、確かめたときに消える）
+	await db(c.env).insert(songs).values({ id, title, artistId, artistName, albumName, artworkUrl, storeUrl, durationMs, verified: false }).onConflictDoNothing();
+	c.executionCtx.waitUntil(verifySong(c.env, id).catch(() => undefined));
 	return c.json({ ok: true });
 });
 
@@ -442,34 +453,59 @@ app.get("/api/moments", async (c) => {
 	return c.json({ moments: list });
 });
 
+// 処理の段ごとの時間を Server-Timing で返す（本番で、どこに時間がかかっているかを測れるように）
+const stopwatch = () => {
+	const start = Date.now();
+	let last = start;
+	const laps: string[] = [];
+	return {
+		// 前の区切りからの時間
+		lap: (name: string) => {
+			const now = Date.now();
+			laps.push(`${name};dur=${now - last}`);
+			last = now;
+		},
+		// 並べて投げたものの、それぞれの時間（区切りは動かさない）
+		since: (name: string, from: number) => laps.push(`${name};dur=${Date.now() - from}`),
+		header: () => [...laps, `total;dur=${Date.now() - start}`].join(", "),
+	};
+};
+
 app.get("/api/songs/:id", async (c) => {
+	const watch = stopwatch();
 	const id = c.req.param("id");
 	const known = SONG_ID.test(id) ? await findSong(c.env, id) : null;
 	if (!known?.verified || !known.youtubeId) {
 		const { success } = await c.env.WRITE_LIMIT.limit({ key: `lookup:${clientKey((n) => c.req.header(n))}` });
 		if (!success) return c.json(TOO_MANY, 429);
 	}
-	const loaded = await loadSong(c.env, id);
-	if ("error" in loaded) return c.json({ error: loaded.error }, loaded.status);
-	const versions = await versionsOf(c.env, loaded.song);
-	if (versions.mainId !== loaded.song.id) return c.json({ redirect: versions.mainId });
-	const { song, videos } = await ensureVideos(c.env, loaded.song);
-	const list = await db(c.env)
-		.select(publicMoment)
-		.from(moments)
-		.where(and(inArray(moments.songId, versions.ids), visible))
-		.orderBy(desc(moments.createdAt), desc(moments.id))
-		.limit(SONG_MOMENTS_MAX);
-	const u = await currentUser(c.env, c.req.raw.headers);
-	const ownIds = u
-		? (
-				await db(c.env)
+	const loaded = await loadSong(c.env, id, { found: known, defer: (task) => c.executionCtx.waitUntil(task) });
+	watch.lap("song");
+	if ("error" in loaded) return c.json({ error: loaded.error }, loaded.status, { "Server-Timing": watch.header() });
+	// 互いを待たない問い合わせは並べて投げる
+	const [versions, listed, u] = await Promise.all([versionsOf(c.env, loaded.song), listVideos(c.env, loaded.song), currentUser(c.env, c.req.raw.headers)]);
+	watch.lap("versions_user");
+	const fanout = Date.now();
+	if (versions.mainId !== loaded.song.id) return c.json({ redirect: versions.mainId }, 200, { "Server-Timing": watch.header() });
+	const [{ song, videos }, list, ownIds] = await Promise.all([
+		ensureVideos(c.env, loaded.song, listed).finally(() => watch.since("videos", fanout)),
+		db(c.env)
+			.select(publicMoment)
+			.from(moments)
+			.where(and(inArray(moments.songId, versions.ids), visible))
+			.orderBy(desc(moments.createdAt), desc(moments.id))
+			.limit(SONG_MOMENTS_MAX)
+			.then((rows) => withReactions(c.env, rows))
+			.finally(() => watch.since("moments", fanout)),
+		u
+			? db(c.env)
 					.select({ id: moments.id })
 					.from(moments)
 					.where(and(inArray(moments.songId, versions.ids), eq(moments.userId, u.id)))
-			).map((r) => r.id)
-		: [];
-	return c.json({ song, videos, moments: await withReactions(c.env, list), ownIds });
+					.then((rows) => rows.map((r) => r.id))
+			: Promise.resolve([]),
+	]);
+	return c.json({ song, videos, moments: list, ownIds }, 200, { "Server-Timing": watch.header() });
 });
 
 app.put("/api/songs/:id/youtube", async (c) => {
