@@ -19,7 +19,7 @@ import {
 	type MomentKind,
 	type Reaction,
 } from "./db/schema";
-import { createAuth, currentUser, googleEnabled } from "./auth";
+import { appleClientSecret, appleWebEnabled, createAuth, currentUser, googleEnabled } from "./auth";
 import { lookupSong, searchSongs } from "./itunes";
 import { mountShare } from "./share";
 import {
@@ -34,7 +34,16 @@ import {
 	type VideoCandidate,
 } from "./youtube";
 
-type Bindings = Env & { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string; SELF_EMAILS?: string };
+type Bindings = Env & {
+	GOOGLE_CLIENT_ID?: string;
+	GOOGLE_CLIENT_SECRET?: string;
+	SELF_EMAILS?: string;
+	APPLE_SERVICE_ID?: string;
+	APPLE_TEAM_ID?: string;
+	APPLE_KEY_ID?: string;
+	APPLE_PRIVATE_KEY?: string;
+	APPLE_APP_BUNDLE_ID?: string;
+};
 
 const app = new Hono<{ Bindings: Bindings }>();
 
@@ -46,9 +55,9 @@ app.use("/api/*", async (c, next) => {
 	c.header("Cache-Control", c.res.headers.get("Cache-Control") ?? "no-store");
 });
 
-app.on(["GET", "POST"], "/api/auth/*", (c) => createAuth(c.env).handler(c.req.raw));
+app.on(["GET", "POST"], "/api/auth/*", async (c) => createAuth(c.env, { appleSecret: await appleClientSecret(c.env) }).handler(c.req.raw));
 
-app.get("/api/auth-config", (c) => c.json({ google: googleEnabled(c.env) }));
+app.get("/api/auth-config", (c) => c.json({ google: googleEnabled(c.env), apple: appleWebEnabled(c.env) }));
 
 const APP_STATE = /^[A-Za-z0-9_-]{16,64}$/;
 const APP_CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
