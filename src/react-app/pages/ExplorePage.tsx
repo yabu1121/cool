@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
-import { api, clock, KINDS, kindOf, songLength, type Kind, type SongSummary } from "../api";
+import { api, clock, KINDS, kindOf, songLength, type Kind } from "../api";
+import { useCached } from "../cache";
 import SongSearch from "../SongSearch";
 import Dial from "../ui/Dial";
 
@@ -11,29 +12,11 @@ const ExplorePage = () => {
 	const sort = params.get("sort") === "popular" ? "popular" : "new";
 	const kindParam = params.get("kind");
 	const kind = isKind(kindParam) ? kindParam : undefined;
-	const key = `${sort}:${kind ?? ""}`;
-	const [loaded, setLoaded] = useState<{ key: string; songs: SongSummary[] | null; error: string | null }>({ key: "", songs: null, error: null });
-	const [all, setAll] = useState<SongSummary[] | null>(null);
-
-	useEffect(() => {
-		let on = true;
-		api
-			.songs(sort, kind)
-			.then((r) => on && setLoaded({ key, songs: r.songs, error: null }))
-			.catch((e: Error) => on && setLoaded({ key, songs: null, error: e.message }));
-		return () => {
-			on = false;
-		};
-	}, [key, sort, kind]);
-
-	useEffect(() => {
-		api
-			.songs("popular")
-			.then((r) => setAll(r.songs))
-			.catch(() => setAll([]));
-	}, []);
-
-	const list = loaded.key === key ? loaded.songs : null;
+	const listed = useCached(`songs:${sort}:${kind ?? ""}`, () => api.songs(sort, kind));
+	// 種類ごとの数は全部の曲から数える（「多い順」で種類なしのときと同じものなので、置き場も同じ）
+	const allSongs = useCached("songs:popular:", () => api.songs("popular"));
+	const list = listed.data?.songs ?? null;
+	const all = allSongs.data?.songs ?? null;
 	const bubbles = useMemo(() => {
 		const totals = new Map<Kind, number>();
 		for (const s of all ?? []) for (const [k, n] of Object.entries(s.kinds)) totals.set(k as Kind, (totals.get(k as Kind) ?? 0) + (n ?? 0));
@@ -83,8 +66,8 @@ const ExplorePage = () => {
 						</button>
 					</div>
 				</div>
-				{loaded.error && loaded.key === key && <p className="error">{loaded.error}</p>}
-				{!list && <p className="muted">読み込み中…</p>}
+				{listed.error && <p className="error">{listed.error}</p>}
+				{!list && !listed.error && <p className="muted">読み込み中…</p>}
 				{list && list.length === 0 && <p className="muted">まだ切り抜かれた曲がありません。</p>}
 				<ul className="list song-list boom-list" style={{ marginTop: 6 }}>
 					{list?.map(({ song, total, kinds, top, marks }) => (

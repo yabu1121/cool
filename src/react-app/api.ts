@@ -1,3 +1,4 @@
+import { forget } from "./cache";
 import { lookupItunes, searchItunes } from "./itunes";
 
 export type Song = {
@@ -139,6 +140,13 @@ const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
 	return data as T;
 };
 
+// 切り抜きを足した・消した・直したあとは、手元に置いた一覧を捨てて読み直させる
+const changed = <T>(p: Promise<T>) =>
+	p.then((r) => {
+		forget("feed:", "rank:", "songs:", "me");
+		return r;
+	});
+
 const sendJson = (method: string, body: unknown): RequestInit => ({
 	method,
 	headers: { "Content-Type": "application/json" },
@@ -175,14 +183,14 @@ export const api = {
 	saveSong: (song: Song) => request<{ ok: true }>("/api/songs", sendJson("POST", { song })),
 	setYoutube: (id: string, url: string) => request<{ youtubeId: string; video: Video }>(`/api/songs/${id}/youtube`, sendJson("PUT", { url })),
 	mark: (id: string, input: { seconds: number; endSeconds: number; kind: Kind; body?: string; youtubeId?: string | null }) =>
-		request<{ moment: Moment; editToken: string }>(`/api/songs/${id}/moments`, sendJson("POST", { ...input, deviceId: deviceId() })),
-	remove: (momentId: number, token?: string) => request<{ ok: true }>(`/api/moments/${momentId}`, sendJson("DELETE", token ? { token } : {})),
+		changed(request<{ moment: Moment; editToken: string }>(`/api/songs/${id}/moments`, sendJson("POST", { ...input, deviceId: deviceId() }))),
+	remove: (momentId: number, token?: string) => changed(request<{ ok: true }>(`/api/moments/${momentId}`, sendJson("DELETE", token ? { token } : {}))),
 	deleteAccount: (reasons: string[], note: string) =>
 		request<{ ok: true; purgeAt: string }>("/api/me/delete", sendJson("POST", { confirm: true, reasons, note })),
 	cancelDelete: () => request<{ ok: true }>("/api/me/delete/cancel", sendJson("POST", {})),
-	claim: () => request<{ ok: true }>("/api/me/claim", sendJson("POST", { deviceId: deviceId() })),
+	claim: () => changed(request<{ ok: true }>("/api/me/claim", sendJson("POST", { deviceId: deviceId() }))),
 	authConfig: () => request<{ google: boolean }>("/api/auth-config"),
-	edit: (momentId: number, token: string, body: string) => request<{ moment: Moment }>(`/api/moments/${momentId}`, sendJson("PATCH", { token, body })),
+	edit: (momentId: number, token: string, body: string) => changed(request<{ moment: Moment }>(`/api/moments/${momentId}`, sendJson("PATCH", { token, body }))),
 	react: (momentId: number, kind: Reaction, on: boolean) =>
 		request<{ reactions: ReactionCounts }>(`/api/moments/${momentId}/reactions`, sendJson(on ? "POST" : "DELETE", { deviceId: deviceId(), kind })),
 	moment: (momentId: string) => request<{ moment: Moment; song: Song }>(`/api/moments/${momentId}`),
