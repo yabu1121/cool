@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { api, clock, KINDS, kindOf, songLength, type Kind, type MomentRanking, type Period, type Song, type SongRanking } from "../api";
 import { rememberSongs, useCached } from "../cache";
 import Dial from "../ui/Dial";
+import PullToRefresh from "../ui/PullToRefresh";
 import SettingsButton from "../ui/SettingsButton";
 import { blockedAuthors, visibleTo } from "../ui/store";
 import { useWide } from "../ui/useWide";
@@ -68,6 +69,10 @@ const RankingPage = () => {
 			// 読んでいるあいだに期間や種類を変えたら、届いた分は捨てる
 			.then((r) => setMore((m) => (m.key === rankKey ? { key: rankKey, pages: [...m.pages, r], loading: false } : m)))
 			.catch(() => setMore((m) => (m.key === rankKey ? { ...m, loading: false } : m)));
+	};
+	const refresh = () => {
+		setMore({ key: rankKey, pages: [], loading: false });
+		return fetched.reload();
 	};
 	const rows = useMemo((): Row[] | null => {
 		const r = all;
@@ -141,6 +146,8 @@ const RankingPage = () => {
 
 	return (
 		<div className="rk">
+			{/* スマホのブラウザは、いちばん上で下に引っぱると読み直す */}
+			<PullToRefresh enabled={!wide} onRefresh={refresh} />
 			<div className="rk-head">
 				<div className="rk-title">
 					<h1 className="page-title">ランキング</h1>
