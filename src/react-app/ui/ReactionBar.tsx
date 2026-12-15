@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api, REACTIONS, type Reaction, type ReactionCounts } from "../api";
+import { REACTION_ICONS } from "./reactionIcons";
 import { myReactions } from "./store";
 
 const ZERO: ReactionCounts = { cool: 0, shimiru: 0, agaru: 0, toriha: 0 };
@@ -33,18 +34,8 @@ const ReactionBar = ({ momentId, counts, variant = "tiles", disabled = false }: 
 		<div role="group" aria-label="リアクション" className={variant === "tiles" ? "rx-tiles" : "rx-pills"}>
 			{REACTIONS.map((r) => {
 				const on = mine.includes(`${momentId}:${r.id}`);
-				const icon = (
-					<svg className="rx-icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-						<path
-							d={r.icon}
-							fill={on && r.fill ? r.fg : "none"}
-							stroke={on ? r.fg : "#2A323D"}
-							strokeWidth="1.9"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-						/>
-					</svg>
-				);
+				const { icon: I, fill } = REACTION_ICONS[r.id];
+				const icon = <I className="rx-icon" size={20} strokeWidth={1.9} fill={on && fill ? r.fg : "none"} color={on ? r.fg : "#2A323D"} aria-hidden="true" />;
 				return (
 					<button
 						key={`${r.id}-${on ? (bump[r.id] ?? 0) : "off"}`}
