@@ -442,6 +442,10 @@ struct ExploreView: View {
     @Environment(\.tabActive) private var tabActive
     /// 種類ごとの数（丸の大きさ）。絞らずに全部の曲から数える
     @State private var all: [SongSummary] = []
+    /// 引っぱって読み直したときに新しく入っていた曲。並びの上に出す
+    @State private var fresh: Set<String> = []
+    /// 引っぱって読み直し終えたら増やす（軽く震わせる）
+    @State private var refreshed = 0
 
     private var key: String { "\(popular)-\(kind?.rawValue ?? "")" }
 
@@ -467,7 +471,10 @@ struct ExploreView: View {
                 .padding(.bottom, 100)
             }
             .scrollIndicators(.hidden)
+            // 下に引っぱって、すべての曲の一覧を読み直す。新しく入った曲は上に出す
+            .refreshable { await refresh() }
         }
+        .coolHaptic(.impact(weight: .light), trigger: refreshed)
         .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
         .navigationDestination(for: Artist.self) { ArtistView(artist: $0) }
         .task { await loadAll() }
@@ -481,6 +488,24 @@ struct ExploreView: View {
 
     private func loadAll() async {
         if let songs = try? await API.clippedSongs(popular: true) { all = songs }
+    }
+
+    private func refresh() async {
+        let before = Set((results[key] ?? []).map(\.id))
+        async let a: Void = loadAll()
+        await load()
+        await a
+        if let now = results[key], !before.isEmpty {
+            let added = Set(now.map(\.id)).subtracting(before)
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { fresh = added }
+        }
+        refreshed += 1
+    }
+
+    /// 並び：引っぱって新しく入った曲を上に、あとは選んだ順
+    private func ordered(_ songs: [SongSummary]) -> [SongSummary] {
+        guard !fresh.isEmpty else { return songs }
+        return songs.filter { fresh.contains($0.id) } + songs.filter { !fresh.contains($0.id) }
     }
 
     private func load() async {
@@ -542,7 +567,7 @@ struct ExploreView: View {
                     Text("まだ切り抜かれた曲がありません").font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(14)
                 } else {
-                    ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
+                    ForEach(Array(ordered(songs).enumerated()), id: \.element.id) { i, s in
                         if i > 0 { Divider().padding(.leading, 72) }
                         NavigationLink(value: s.song) { ClippedSongRow(summary: s, on: kind) }
                             .buttonStyle(.plain)

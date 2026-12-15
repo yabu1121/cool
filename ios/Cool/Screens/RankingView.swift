@@ -64,7 +64,7 @@ struct RankingView: View {
             withAnimation(.easeOut(duration: 0.2)) { updatedAt = .now }
             refreshed += 1
         }
-        .coolHaptic(.success, trigger: refreshed)
+        .coolHaptic(.impact(weight: .light), trigger: refreshed)
         .background(SkyBackground())
         .foregroundStyle(Color.ink)
         .navigationDestination(for: RankRoute.self) { r in
