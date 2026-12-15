@@ -1,54 +1,66 @@
 import SwiftUI
 import WidgetKit
 
+/// コレクション：レコード棚。棚（クレート）をめくって、押した盤の切り抜きを見る
 struct CollectionView: View {
     @ObservedObject private var auth = AuthStore.shared
     @ObservedObject private var tokens = Stores.tokens
     @Environment(\.tabActive) private var tabActive
+    @Environment(\.navigate) private var navigate
+    @Environment(\.accessibilityReduceMotion) private var still
+
     @State private var me: API.MeResponse?
     @State private var error: String?
+    /// 0 反応した 1 切り抜いた
     @State private var tab = 0
-    @State private var selected: Shelf?
+    /// 棚の真ん中の盤
+    @State private var focus: String?
+    @State private var selected: Rec?
     @State private var listen: SongRoute?
+    @State private var width: CGFloat = 400
     private let now = Date.now
 
-    /// 1つの月の、1曲ぶんの切り抜き
-    struct Shelf: Identifiable {
+    /// 1つの月の、1曲ぶんの盤
+    struct Rec: Identifiable, Equatable {
         let id: String
         let song: Song
         var moments: [API.MeMoment]
-    }
+        let month: Int
 
-    private struct Month: Identifiable {
-        let id: String
-        let label: String
-        var shelves: [Shelf]
+        /// 盤の黄色い弧に出す区間。いちばんリアクションを押した切り抜き（同じなら前の区間）
+        var top: API.MeMoment {
+            moments.dropFirst().reduce(moments[0]) { ($1.kinds?.count ?? 0) > ($0.kinds?.count ?? 0) ? $1 : $0 }
+        }
+
+        static func == (a: Rec, b: Rec) -> Bool { a.id == b.id && a.moments.map(\.id) == b.moments.map(\.id) }
     }
 
     var body: some View {
-        ZStack {
-            SkyBackground()
+        VStack(spacing: 0) {
+            header
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack {
-                        Text("コレクション").font(AppFont.jp(28))
-                        Spacer()
-                        AccountButton()
-                    }
+                VStack(spacing: 0) {
                     account
-                    if let me { summary(me) }
-                    HStack(spacing: 2) {
-                        seg("反応した", 0)
-                        seg("切り抜いた", 1)
+                    if let me { summary(me).padding(.horizontal, 14) }
+                    if let error {
+                        Text(error).font(AppFont.jp(13)).foregroundStyle(.red).padding(.top, 30)
+                    } else if me == nil {
+                        ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
+                    } else if recs.isEmpty {
+                        crateBar.padding(.top, 14)
+                        emptyCrate
+                    } else {
+                        crate
+                        caption
                     }
-                    .padding(4)
-                    .background(.white.opacity(0.85), in: Capsule())
-                    shelves
                 }
-                .padding(18)
-                .padding(.bottom, 100)
+                .padding(.bottom, 110)
             }
+            .scrollIndicators(.hidden)
         }
+        .background { WarmBackground() }
+        .foregroundStyle(Color.ink)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
         .navigationDestination(item: $listen) { r in
             SongView(songId: r.songId, clip: r.start.map { ($0, r.end ?? $0 + 10) }, video: r.video)
@@ -63,28 +75,39 @@ struct CollectionView: View {
         .onChange(of: tabActive) { _, on in if on { Task { await load() } } }
         .onChange(of: auth.user) { Task { await load() } }
         .onChange(of: auth.deletion) { Task { await load() } }
+        .onChange(of: tab) { focus = recs.first?.id }
     }
 
-    /// 前に読んだ分は出したまま読み直す。ログインの状態も同じ1回の読み込みでそろえる（前は2回、順に待っていた）
+    /// 前に読んだ分は出したまま読み直す。ログインの状態も同じ1回の読み込みでそろえる
     private func load() async {
         do {
             let r = try await API.me()
             auth.apply(r)
             me = r
             error = nil
+            if focus == nil || !recs.contains(where: { $0.id == focus }) { focus = recs.first?.id }
         } catch {
             if !Task.isCancelled, me == nil { self.error = error.localizedDescription }
         }
     }
 
-    // MARK: アカウント
+    // MARK: 上
 
-    /// ログインしていなければログインをすすめ、削除を申し込んでいれば取り消しを出す。ログイン中は「その他」で見る
+    private var header: some View {
+        HStack(alignment: .center) {
+            Text("コレクション").font(AppFont.jp(26)).accessibilityAddTraits(.isHeader)
+            Spacer()
+            AccountButton()
+        }
+        .padding(.leading, 16).padding(.trailing, 10).padding(.top, 4)
+    }
+
+    /// ログインしていなければログインを、削除を申し込んでいれば取り消しを、いちばん上に出す
     @ViewBuilder private var account: some View {
         if auth.user == nil {
-            Card { LoginForm() }
+            Card { LoginForm() }.padding(.horizontal, 14).padding(.bottom, 10)
         } else if let d = auth.deletion {
-            Card { DeletionNotice(purgeAt: d.purgeAt) }
+            Card { DeletionNotice(purgeAt: d.purgeAt) }.padding(.horizontal, 14).padding(.bottom, 10)
         }
     }
 
@@ -143,84 +166,135 @@ struct CollectionView: View {
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: 棚
+    // MARK: 棚（クレート）。横になぞると、ジャケットが傾きながらめくれる
 
-    private func seg(_ t: String, _ i: Int) -> some View {
-        Button { tab = i } label: {
-            Text(t).font(AppFont.jp(13))
-                .foregroundStyle(tab == i ? .white : Color.ink)
-                .padding(.horizontal, 16).padding(.vertical, 8)
-                .background(tab == i ? Color.ink : .clear, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(tab == i ? .isSelected : [])
-    }
-
-    private var months: [Month] {
+    /// 新しい月から順に、月ごと・曲ごとに1枚の盤にまとめる
+    private var recs: [Rec] {
         let list = (tab == 0 ? me?.reacted : me?.mine) ?? []
-        var out: [Month] = []
+        var out: [Rec] = []
         for m in list {
             let d = when(m) ?? now
-            let key = monthKey(d)
-            if out.last?.id != key, !out.contains(where: { $0.id == key }) {
-                out.append(Month(id: key, label: "\(Calendar.current.component(.month, from: d))月", shelves: []))
-            }
-            guard let mi = out.firstIndex(where: { $0.id == key }) else { continue }
-            if let si = out[mi].shelves.firstIndex(where: { $0.song.id == m.song.id }) {
-                out[mi].shelves[si].moments.append(m)
+            let id = "\(monthKey(d)):\(m.song.id)"
+            if let i = out.firstIndex(where: { $0.id == id }) {
+                out[i].moments.append(m)
             } else {
-                out[mi].shelves.append(Shelf(id: "\(key):\(m.song.id)", song: m.song, moments: [m]))
+                out.append(Rec(id: id, song: m.song, moments: [m], month: Calendar.current.component(.month, from: d)))
             }
         }
-        return out
+        // 収録曲は曲の頭から順に（A1 がいちばん前の区間）
+        return out.map { r in var r = r; r.moments.sort { $0.seconds < $1.seconds }; return r }
     }
 
-    @ViewBuilder private var shelves: some View {
-        if let error {
-            Text(error).font(AppFont.jp(13)).foregroundStyle(.red)
-        } else if me == nil {
-            ProgressView().frame(maxWidth: .infinity).padding(.top, 30)
-        } else if months.isEmpty {
-            VStack(spacing: 10) {
-                LogoDisc(size: 90, arc: tab == 0, spin: true)
-                Text(tab == 0 ? "リアクションした切り抜きがここに並びます" : "切り抜いた曲がここに並びます")
-                    .font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub)
-            }
-            .frame(maxWidth: .infinity).padding(.top, 30)
-        } else {
-            ForEach(months) { mo in
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(mo.label).font(AppFont.num(20)).padding(.horizontal, 4)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
-                        ForEach(mo.shelves) { s in jacket(s) }
+    private var focused: Rec? { recs.first { $0.id == focus } }
+
+    private var crateBar: some View {
+        HStack {
+            CoolSeg(items: ["反応した", "切り抜いた"], on: $tab)
+            Spacer()
+            Text("\(recs.count)枚").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private var crate: some View {
+        let list = recs
+        return VStack(spacing: 10) {
+            crateBar
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: -34) {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { i, r in
+                        if i == 0 || list[i - 1].month != r.month {
+                            MonthDivider(month: r.month).padding(.leading, i == 0 ? 0 : 34).padding(.trailing, 40).padding(.top, 12)
+                        }
+                        sleeve(r)
+                            .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                                content
+                                    .rotation3DEffect(.degrees(still ? 0 : phase.value * -48), axis: (0, 1, 0), perspective: 0.5)
+                                    .scaleEffect(still ? 1 : 1 - abs(phase.value) * 0.16)
+                                    .opacity(1 - abs(phase.value) * 0.25)
+                            }
                     }
                 }
+                .scrollTargetLayout()
             }
+            .contentMargins(.horizontal, max(16, (width - 186) / 2), for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $focus)
+            .scrollIndicators(.hidden)
+            .frame(height: 190)
+            .coolHaptic(.selection, trigger: focus)
         }
+        .padding(.top, 14)
     }
 
-    private func jacket(_ s: Shelf) -> some View {
-        Button { selected = s } label: {
-            AsyncImage(url: s.song.artwork(600)) { $0.resizable().scaledToFill() } placeholder: {
-                Color.ring.overlay(Text(s.song.title).font(AppFont.jp(11)).foregroundStyle(Color.sub).padding(6))
+    /// ジャケット（スリーブ）。うしろから盤がのぞき、真ん中の1枚は大きく引き出す
+    private func sleeve(_ r: Rec) -> some View {
+        let top = r.top
+        return ZStack(alignment: .leading) {
+            Vinyl(song: r.song, start: top.seconds, end: top.endSeconds, size: 146)
+                .offset(x: focus == r.id ? 30 : 14)
+            AsyncImage(url: r.song.artwork(600)) { $0.resizable().scaledToFill() } placeholder: {
+                Color.ink.overlay(Text(r.song.title).font(AppFont.jp(12)).foregroundStyle(.white.opacity(0.7)).padding(8))
             }
-            .aspectRatio(1, contentMode: .fill)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .frame(width: 156, height: 156)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(.white.opacity(0.5), lineWidth: 1))
+            .shadow(color: .black.opacity(0.22), radius: 8, x: 2, y: 6)
             .overlay(alignment: .topTrailing) {
-                Text("\(s.moments.count)").font(AppFont.num(12))
-                    .foregroundStyle(Color.ink)
-                    .frame(minWidth: 24, minHeight: 24)
-                    .background(s.moments.count >= 3 ? Color.sun : .white, in: Circle())
-                    .padding(6)
+                if tab == 1 { MyCutTab().offset(x: -12, y: -20) }
             }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(s.song.title) \(s.moments.count)件")
+        .frame(width: 186, height: 160, alignment: .leading)
+        .padding(.top, 12)
+        .zIndex(focus == r.id ? 1 : 0)
+        .contentShape(Rectangle())
+        .onTapGesture { selected = r }
+        .accessibilityElement()
+        .accessibilityLabel("\(r.song.title)、\(r.song.artistName)、\(tab == 0 ? "反応" : "切り抜き") \(r.moments.count)")
+        .accessibilityAddTraits(.isButton)
     }
 
-    // MARK: 選んだ曲
+    private var caption: some View {
+        VStack(spacing: 2) {
+            if let r = focused {
+                Text(r.song.title).font(AppFont.jp(24)).lineLimit(1)
+                Text("\(r.song.artistName)・\(tab == 0 ? "反応" : "切り抜き") \(r.moments.count)")
+                    .font(AppFont.jp(14, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 84)
+        .animation(still ? nil : .easeOut(duration: 0.2), value: focus)
+    }
 
-    private func detail(_ s: Shelf) -> some View {
+    private var emptyCrate: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                ForEach(0..<3, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 6)
+                        .strokeBorder(Color.ink.opacity(0.25), style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
+                        .frame(width: 96, height: 96)
+                }
+            }
+            .accessibilityHidden(true)
+            .padding(.top, 22)
+            Text("まだ棚は空っぽです").font(AppFont.jp(15))
+            Text("フィードで札を押すと、その曲のレコードが届きます")
+                .font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub).multilineTextAlignment(.center)
+            Button { navigate(.feed) } label: {
+                Label("フィードへ", systemImage: "dot.radiowaves.left.and.right").font(AppFont.jp(14))
+                    .padding(.horizontal, 18).frame(height: 42).background(Color.sun, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 4)
+        }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: 選んだ盤
+
+    private func detail(_ s: Rec) -> some View {
         let first = s.moments[0]
         let mine = Stores.token(first.id) != nil || (tab == 1 && auth.user != nil)
         return VStack(spacing: 14) {
@@ -261,5 +335,13 @@ struct CollectionView: View {
         me?.reacted.removeAll { $0.id == m.id }
         me?.mine.removeAll { $0.id == m.id }
         WidgetCenter.shared.reloadAllTimelines()
+    }
+}
+
+/// 背景：空の色に、下へいくほど棚の木目のような暖かい色
+private struct WarmBackground: View {
+    var body: some View {
+        LinearGradient(colors: [.sky, .skyPale, Color(hex: 0xF4EDE3)], startPoint: .top, endPoint: .bottom)
+            .ignoresSafeArea()
     }
 }
