@@ -41,7 +41,7 @@ struct CollectionView: View {
             ScrollView {
                 VStack(spacing: 0) {
                     account
-                    if let me { summary(me).padding(.horizontal, 14) }
+                    deck.padding(.top, 6)
                     if let error {
                         Text(error).font(AppFont.jp(13)).foregroundStyle(.red).padding(.top, 30)
                     } else if me == nil {
@@ -111,7 +111,40 @@ struct CollectionView: View {
         }
     }
 
-    // MARK: 今月のまとめ
+    /// 画面の幅に合わせてプレーヤーを縮める（試作は 412 の幅で作った）
+    private var k: CGFloat { min(1, (width - 28) / 384) }
+
+    // MARK: プレーヤー（ターンテーブル）。左に盤、右にトーンアーム、右上に今月の反応
+
+    private var deck: some View {
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 30, style: .continuous)
+                .fill(LinearGradient(colors: [Color(hex: 0x323B47), Color(hex: 0x232A33)], startPoint: .top, endPoint: .bottom))
+                .shadow(color: .black.opacity(0.25), radius: 14, y: 8)
+            HStack(spacing: 0) {
+                ZStack {
+                    // プラッター
+                    Circle().fill(Color(hex: 0x1A2028)).frame(width: 206 * k, height: 206 * k)
+                    Circle().stroke(Color.white.opacity(0.06), lineWidth: 1).frame(width: 196 * k, height: 196 * k)
+                    // 何も乗っていないとき：cool のロゴの円盤がゆっくり回る
+                    LogoDisc(size: 176 * k, arc: true, spin: !still).accessibilityHidden(true)
+                }
+                .frame(width: 226 * k, height: 236 * k)
+                TonearmStand(down: false)
+                    .scaleEffect(k, anchor: .topLeading)
+                    .frame(width: 70 * k, height: 220 * k, alignment: .topLeading)
+                    .padding(.top, 34 * k)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 8)
+            monthStats
+                .frame(maxWidth: .infinity, alignment: .topTrailing)
+                .padding(16)
+        }
+        .frame(height: 236 * k)
+        .padding(.horizontal, 14)
+    }
 
     private func monthKey(_ d: Date) -> String {
         let c = Calendar.current.dateComponents([.year, .month], from: d)
@@ -120,50 +153,29 @@ struct CollectionView: View {
 
     private func when(_ m: API.MeMoment) -> Date? { parseDate(m.at ?? m.createdAt ?? "") }
 
-    @ViewBuilder private func summary(_ me: API.MeResponse) -> some View {
+    /// 今月の反応の数と、4つのリアクションの内訳
+    private var monthStats: some View {
         let key = monthKey(now)
-        let reacted = me.reacted.filter { when($0).map(monthKey) == key }
-        let mine = me.mine.filter { parseDate($0.createdAt ?? "").map(monthKey) == key }
-        let topKind = Dictionary(grouping: reacted.compactMap(\.kind), by: { $0 }).max { $0.value.count < $1.value.count }?.key
+        let reacted = (me?.reacted ?? []).filter { when($0).map(monthKey) == key }
         let rx = Dictionary(grouping: reacted.flatMap { $0.kinds ?? [] }, by: { $0 }).mapValues(\.count)
-        let rxTotal = rx.values.reduce(0, +)
-        Card {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("\(Calendar.current.component(.month, from: now))月").font(AppFont.jp(15))
-                HStack(alignment: .bottom) {
-                    stat("\(reacted.count)", "反応した", num: true)
-                    stat("\(mine.count)", "切り抜いた", num: true)
-                    stat(topKind?.label ?? "—", "多かった種類", num: false)
+        let month = Calendar.current.component(.month, from: now)
+        return VStack(alignment: .trailing, spacing: 6) {
+            VStack(alignment: .trailing, spacing: 0) {
+                Text("\(month)月").font(AppFont.jp(10)).foregroundStyle(.white.opacity(0.6))
+                Text("\(reacted.count)").font(AppFont.num(24)).foregroundStyle(.white)
+                Text("反応した").font(AppFont.jp(10)).foregroundStyle(.white.opacity(0.6))
+            }
+            .padding(.bottom, 4)
+            ForEach(Reaction.allCases) { r in
+                HStack(spacing: 4) {
+                    Image(systemName: r.symbol).font(.system(size: 10, weight: .bold))
+                    Text("\(rx[r] ?? 0)").font(AppFont.num(12))
                 }
-                if rxTotal > 0 {
-                    GeometryReader { geo in
-                        HStack(spacing: 0) {
-                            ForEach(Reaction.allCases) { r in
-                                r.bg.frame(width: geo.size.width * CGFloat(rx[r] ?? 0) / CGFloat(rxTotal))
-                            }
-                        }
-                    }
-                    .frame(height: 10)
-                    .clipShape(Capsule())
-                    .accessibilityElement()
-                    .accessibilityLabel(Reaction.allCases.map { "\($0.label) \(rx[$0] ?? 0)" }.joined(separator: "、"))
-                }
-                if tab == 1, !me.mine.isEmpty {
-                    let used = Kind.allCases.filter { k in me.mine.contains { $0.kind == k } }
-                    Text("種類：\(used.map(\.label).joined(separator: "・"))").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
-                }
+                .foregroundStyle(r.bg)
             }
         }
-    }
-
-    private func stat(_ value: String, _ label: String, num: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(num ? AppFont.num(32) : AppFont.jp(17)).lineLimit(1).minimumScaleFactor(0.7)
-            Text(label).font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub)
-        }
-        .foregroundStyle(Color.ink)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement()
+        .accessibilityLabel("\(month)月 \(reacted.count)件に反応。" + Reaction.allCases.map { "\($0.label) \(rx[$0] ?? 0)" }.joined(separator: "、"))
     }
 
     // MARK: 棚（クレート）。横になぞると、ジャケットが傾きながらめくれる
