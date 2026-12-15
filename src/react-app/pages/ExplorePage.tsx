@@ -4,6 +4,7 @@ import { api, clock, KINDS, kindOf, songLength, type Kind } from "../api";
 import { rememberSongs, useCached } from "../cache";
 import SongSearch from "../SongSearch";
 import Dial from "../ui/Dial";
+import SettingsButton from "../ui/SettingsButton";
 
 const isKind = (v: string | null): v is Kind => KINDS.some((k) => k.id === v);
 
@@ -40,6 +41,9 @@ const ExplorePage = () => {
 		<div className="wrap stack">
 			<div className="page-head">
 				<h1 className="page-title">曲を探す</h1>
+				<span className="sp-only">
+					<SettingsButton />
+				</span>
 			</div>
 			<SongSearch placeholder="曲名・アーティスト名" />
 

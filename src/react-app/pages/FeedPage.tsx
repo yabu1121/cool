@@ -6,7 +6,7 @@ import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
 import { Chevron, Play, Wave } from "../ui/Icons";
 import MomentMenu from "../ui/MomentMenu";
-import AccountButton from "../ui/AccountButton";
+import SettingsButton from "../ui/SettingsButton";
 import Logo from "../ui/Logo";
 import ReactionBar from "../ui/ReactionBar";
 import { autoNext, blockedAuthors, repeatCount, visibleTo, volume } from "../ui/store";
@@ -354,7 +354,7 @@ const FeedPage = () => {
 						</button>
 					</div>
 					<span className="sp-only">
-						<AccountButton />
+						<SettingsButton />
 					</span>
 				</div>
 			</header>

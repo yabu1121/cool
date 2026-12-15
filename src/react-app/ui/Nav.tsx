@@ -1,7 +1,7 @@
 import { Link, NavLink } from "react-router";
 import { Scissors } from "lucide-react";
 import { NavIcon } from "./Icons";
-import AccountButton from "./AccountButton";
+import SettingsButton from "./SettingsButton";
 import Logo from "./Logo";
 import { NAV_ICONS } from "./navIcons";
 
@@ -50,11 +50,8 @@ export const SideRail = () => (
 		<nav aria-label="メニュー" className="stack" style={{ gap: 8, alignItems: "center" }}>
 			{ITEMS.map(item)}
 		</nav>
-		<div className="stack" style={{ marginTop: "auto", alignItems: "center", gap: 8 }}>
-			<AccountButton />
-			<NavLink to="/settings" className="text-btn">
-				その他
-			</NavLink>
+		<div style={{ marginTop: "auto" }}>
+			<SettingsButton labeled />
 		</div>
 	</aside>
 );

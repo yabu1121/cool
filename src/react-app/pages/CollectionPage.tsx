@@ -3,9 +3,8 @@ import { Link, useSearchParams } from "react-router";
 import { api, clock, KINDS, kindOf, REACTIONS, songLength, type Me, type MeMoment, type Reaction } from "../api";
 import { useCached } from "../cache";
 import Dial from "../ui/Dial";
-import { More } from "../ui/Icons";
 import Account from "../ui/Account";
-import AccountButton from "../ui/AccountButton";
+import SettingsButton from "../ui/SettingsButton";
 import MomentMenu from "../ui/MomentMenu";
 import { tokens } from "../ui/tokens";
 import EmptyArt from "../ui/EmptyArt";
@@ -68,12 +67,9 @@ const CollectionPage = () => {
 		<div className="wrap stack">
 			<div className="page-head">
 				<h1 className="page-title">コレクション</h1>
-				<div className="row" style={{ gap: 8 }}>
-					<AccountButton />
-					<Link to="/settings" className="icon-btn" aria-label="その他">
-						<More />
-					</Link>
-				</div>
+				<span className="sp-only">
+					<SettingsButton />
+				</span>
 			</div>
 
 			<Account compact />
