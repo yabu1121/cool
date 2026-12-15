@@ -1,6 +1,46 @@
 import SwiftUI
 import WebKit
 
+/// 流している位置だけを知らせる。フィードの進みの行・曲のページのバーと円盤が見る。
+/// プレーヤーから位置が届くのは 0.25 秒ごとなので、そのあいだは届いた時刻からの経過で線形に補間する（at(_:)）。
+/// 見る側は TimelineView(.animation(paused: !running)) で毎フレーム at(date) を描く
+@MainActor
+final class PlayerClock: ObservableObject {
+    /// 最後に届いた（か、送った）位置
+    @Published private(set) var time: Double = 0
+    /// 流れているか。止まっている間は補間しない
+    @Published private(set) var running = false
+    /// time を受け取った時刻
+    private var stamp = Date()
+
+    /// その時刻の位置
+    func at(_ date: Date) -> Double {
+        guard running else { return time }
+        // 位置が次に届くまでの分だけ進める。届かなくなっても 1 秒より先へは進めない
+        return time + min(1, max(0, date.timeIntervalSince(stamp)))
+    }
+
+    /// プレーヤーから位置が届いたとき
+    func receive(_ t: Double) {
+        stamp = Date()
+        if time != t { time = t }
+    }
+
+    /// 送った・なぞった位置へ、届くのを待たずにすぐ合わせる
+    func jump(_ t: Double) {
+        stamp = Date()
+        time = t
+    }
+
+    func setRunning(_ on: Bool) {
+        guard running != on else { return }
+        // 止めたときは、そこまで補間した位置で止める（届いた位置へ戻って跳ねないように）
+        if !on { time = at(Date()) }
+        stamp = Date()
+        running = on
+    }
+}
+
 @MainActor
 final class PlayerController: ObservableObject {
     @Published var time: Double = 0
@@ -16,6 +56,9 @@ final class PlayerController: ObservableObject {
 
     /// 音を消して始めるか
     let startsMuted: Bool
+
+    /// 流している位置。publishesTime を切っていても、これだけは知らせる（見る画面だけが作り直される）
+    let clock = PlayerClock()
 
     init(publishesTime: Bool = true, startsMuted: Bool = false) {
         self.publishesTime = publishesTime
@@ -42,7 +85,11 @@ final class PlayerController: ObservableObject {
         if let start, let end, start.isFinite, end.isFinite { call("setRange(\(start),\(end))") } else { call("setRange(null,null)") }
     }
 
-    func playFrom(_ t: Double) { if t.isFinite { call("playFrom(\(t))") } }
+    func playFrom(_ t: Double) {
+        guard t.isFinite else { return }
+        jump(t)
+        call("playFrom(\(t))")
+    }
 
     func toggle() { call("toggle()") }
 
@@ -51,7 +98,17 @@ final class PlayerController: ObservableObject {
         guard !PlayerController.silent else { return }
         call("unmute()")
     }
-    func seek(_ t: Double) { if t.isFinite { call("seek(\(t))") } }
+    func seek(_ t: Double) {
+        guard t.isFinite else { return }
+        jump(t)
+        call("seek(\(t))")
+    }
+
+    /// 送った位置を、届くのを待たずに出す
+    private func jump(_ t: Double) {
+        if publishesTime { time = t }
+        clock.jump(t)
+    }
 
     fileprivate func receive(_ d: [String: Any]) {
         // 差し替える前の動画から遅れて届いた知らせは捨てる（区間の終わりを数えて、次の切り抜きを飛ばさないように）
@@ -61,13 +118,18 @@ final class PlayerController: ObservableObject {
         // 差し替えた動画が区間の頭で流れ出すまでは、前の動画の位置と状態を知らせない
         if d["a"] as? Bool == false {
             if playing { playing = false }
+            clock.setRunning(false)
             return
         }
         if let m = d["m"] as? Bool, m != muted { muted = m }
-        if publishesTime, let t = d["t"] as? Double { time = t }
+        if let t = d["t"] as? Double {
+            if publishesTime { time = t }
+            clock.receive(t)
+        }
         if let s = d["s"] as? Int {
             let p = s == 1 || s == 3
             if playing != p { playing = p }
+            clock.setRunning(p)
             if p { loading = false }
         }
     }
@@ -95,6 +157,9 @@ final class PlayerController: ObservableObject {
         let key = "\(videoId)@\(start)-\(end)"
         guard key != loaded else { return }
         loaded = key
+        // 新しい1枚の進みは、区間の頭から出す（前の動画の位置を引き継がない）
+        clock.setRunning(false)
+        clock.jump(start)
         failed = false
         playing = false
         loading = true
@@ -305,5 +370,15 @@ struct VideoBox<Content: View>: View {
             .aspectRatio(16 / 9, contentMode: .fit)
             .background(Color.ink)
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+}
+
+/// 流している位置を毎フレーム補間して渡す。止まっている間は描き直さない
+struct SmoothTime<Content: View>: View {
+    @ObservedObject var clock: PlayerClock
+    @ViewBuilder var content: (Double) -> Content
+
+    var body: some View {
+        TimelineView(.animation(paused: !clock.running)) { ctx in content(clock.at(ctx.date)) }
     }
 }

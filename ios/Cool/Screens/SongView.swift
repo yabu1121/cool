@@ -223,15 +223,18 @@ struct SongView: View {
         let shown = shownClip ?? marking
         let ceil = markCeil(length)
         return HStack(spacing: 22) {
-            Dial(
-                size: step == 3 ? 128 : 148, length: length, start: shown?.0 ?? -1, end: shown?.1 ?? -1, art: song?.artwork(600),
-                playing: player.playing, now: player.time, others: detail.map { others($0, video: current($0) ?? "") } ?? [],
-                editable: draft != nil,
-                seekable: markFloor.flatMap { f in ceil.map { c in (f + 1)...max(f + 1, c - 1) } },
-                onSeek: step <= 2 ? { seek($0, length: length) } : nil,
-                onRange: { setDraft($0) },
-                onTapCenter: { player.toggle() }
-            )
+            // 位置の印は毎フレーム補間して進める
+            SmoothTime(clock: player.clock) { now in
+                Dial(
+                    size: step == 3 ? 128 : 148, length: length, start: shown?.0 ?? -1, end: shown?.1 ?? -1, art: song?.artwork(600),
+                    playing: player.playing, now: now, others: detail.map { others($0, video: current($0) ?? "") } ?? [],
+                    editable: draft != nil,
+                    seekable: markFloor.flatMap { f in ceil.map { c in (f + 1)...max(f + 1, c - 1) } },
+                    onSeek: step <= 2 ? { seek($0, length: length) } : nil,
+                    onRange: { setDraft($0) },
+                    onTapCenter: { player.toggle() }
+                )
+            }
             VStack(alignment: .leading, spacing: 0) {
                 timeText(shown)
                 HStack(spacing: 10) {
@@ -314,9 +317,14 @@ struct SongView: View {
         .accessibilityElement(children: .contain)
     }
 
+    // 位置は 0.25 秒ごとに届くので、そのあいだは毎フレーム補間してつまみを動かす
     private func scrubber(editable: Bool = false) -> some View {
+        SmoothTime(clock: player.clock) { now in scrubberBar(now, editable: editable) }
+    }
+
+    private func scrubberBar(_ now: Double, editable: Bool) -> some View {
         Scrubber(
-            duration: length, now: player.time, marks: detail.map { others($0, video: current($0) ?? "") } ?? [],
+            duration: length, now: now, marks: detail.map { others($0, video: current($0) ?? "") } ?? [],
             range: marking ?? shownClip, editable: editable,
             floor: markFloor, ceil: markCeil(length),
             onSeek: { seek($0, length: length) },
