@@ -25,9 +25,9 @@ struct RootView: View {
                     // 上に別の画面を出している間は、フィードの音を止める
                     FeedView(onScreen: tab == .feed && !posting && opened == nil && openedSong == nil).id(feedVersion)
                 }
-                page(.explore) { NavigationStack { ExploreView() } }
-                page(.ranking) { NavigationStack { RankingView() } }
-                page(.collection) { NavigationStack(path: $collectionPath) { CollectionView() } }
+                page(.explore) { NavigationStack { ExploreView().settingsDestinations() } }
+                page(.ranking) { NavigationStack { RankingView().settingsDestinations() } }
+                page(.collection) { NavigationStack(path: $collectionPath) { CollectionView().settingsDestinations() } }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 

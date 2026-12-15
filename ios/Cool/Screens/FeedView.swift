@@ -94,6 +94,7 @@ struct FeedView: View {
                 header
             }
             .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
+            .settingsDestinations()
         }
         .task(id: top) { await load() }
         .onAppear { player.setHidden(!onScreen || !path.isEmpty) }

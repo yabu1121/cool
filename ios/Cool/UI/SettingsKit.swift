@@ -152,6 +152,36 @@ struct UserAvatar: View {
     }
 }
 
+/// どのタブでも右上に置く、設定の入口。お知らせに未読があると赤い点
+struct AccountButton: View {
+    @ObservedObject private var auth = AuthStore.shared
+    @ObservedObject private var news = NewsStore.shared
+
+    var body: some View {
+        NavigationLink(value: AppScreen.settings) {
+            UserAvatar(size: 34)
+                .overlay(Circle().stroke(.white, lineWidth: 2))
+                .overlay(alignment: .topTrailing) {
+                    if news.unread > 0 {
+                        Circle().fill(.red).frame(width: 11, height: 11)
+                            .overlay(Circle().stroke(.white, lineWidth: 2))
+                            .offset(x: 2, y: -2)
+                    }
+                }
+                .frame(minWidth: 44, minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(news.unread > 0 ? "設定（お知らせ\(news.unread)件）" : "設定")
+    }
+}
+
+/// お知らせの未読の数。お知らせはサーバーができてから読む
+@MainActor
+final class NewsStore: ObservableObject {
+    static let shared = NewsStore()
+    @Published var unread = 0
+}
+
 extension View {
     /// 触ったときの小さな振動。設定で切れる
     func coolHaptic<T: Equatable>(_ feedback: SensoryFeedback = .selection, trigger: T) -> some View {
