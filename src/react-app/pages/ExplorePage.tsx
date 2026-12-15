@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, clock, KINDS, kindOf, songLength, type Kind } from "../api";
-import { useCached } from "../cache";
+import { rememberSongs, useCached } from "../cache";
 import SongSearch from "../SongSearch";
 import Dial from "../ui/Dial";
 
@@ -12,7 +12,12 @@ const ExplorePage = () => {
 	const sort = params.get("sort") === "popular" ? "popular" : "new";
 	const kindParam = params.get("kind");
 	const kind = isKind(kindParam) ? kindParam : undefined;
-	const listed = useCached(`songs:${sort}:${kind ?? ""}`, () => api.songs(sort, kind));
+	const loadSongs = (k?: Kind) => () =>
+		api.songs(sort, k).then((r) => {
+			rememberSongs(r.songs.map((x) => x.song));
+			return r;
+		});
+	const listed = useCached(`songs:${sort}:${kind ?? ""}`, loadSongs(kind));
 	// 種類ごとの数は全部の曲から数える（「多い順」で種類なしのときと同じものなので、置き場も同じ）
 	const allSongs = useCached("songs:popular:", () => api.songs("popular"));
 	const list = listed.data?.songs ?? null;

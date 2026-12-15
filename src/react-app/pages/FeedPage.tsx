@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, clock, kindOf, songLength, type FeedMoment, type Moment } from "../api";
-import { peek, useCached } from "../cache";
+import { fetchCached, peek, rememberSongs, useCached } from "../cache";
 import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
 import { Chevron, Play, Wave } from "../ui/Icons";
@@ -22,7 +22,11 @@ type Arrived = { id: string; m: FeedMoment | null; others: Moment[] };
 const INTRO_KEY = "cool:intro-seen";
 
 const keyOf = (tab: Tab) => (tab === "new" ? "feed:new" : "rank:moments:week:all");
-const loadFeed = (tab: Tab) => () => (tab === "new" ? api.feed() : api.rankMoments("week", "all"));
+const loadFeed = (tab: Tab) => () =>
+	(tab === "new" ? api.feed() : api.rankMoments("week", "all")).then((r) => {
+		rememberSongs(r.moments.map((m) => m.song));
+		return r;
+	});
 
 // フィードで最後に見ていた1枚。ほかのページから戻ったとき、ここから続ける（タブを閉じるまで）
 let lastSpot: { tab: Tab; id: number; round: number } | null = null;
@@ -178,7 +182,7 @@ const FeedPage = () => {
 				if (!on) return;
 				setArrived({ id: arrivedId, m: { ...r.moment, song: r.song }, others: [] });
 				track("share_open", { momentId: r.moment.id, songId: r.song.id });
-				const detail = await api.song(r.song.id, r.song).catch(() => null);
+				const detail = await fetchCached(`song:${r.song.id}`, () => api.song(r.song.id, r.song)).catch(() => null);
 				if (!on || !detail || "redirect" in detail) return;
 				const others = detail.moments
 					.filter((x) => x.id !== r.moment.id)
