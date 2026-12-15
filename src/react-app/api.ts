@@ -24,23 +24,19 @@ export const KINDS = [
 ] as const;
 
 export const REACTIONS = [
-	{ id: "cool", label: "カッケー！", icon: "M13 2.5L5 13.5h6l-1 8 8-11h-6z", bg: "#FFD84D", fg: "#2A323D", fill: true },
+	{ id: "cool", label: "カッケー！", bg: "#FFD84D", fg: "#2A323D" },
 	{
 		id: "shimiru",
 		label: "シミル〜",
-		icon: "M12 3c3.6 4.6 6.2 7.9 6.2 11.2a6.2 6.2 0 0 1-12.4 0C5.8 10.9 8.4 7.6 12 3z",
 		bg: "#BFE3F6",
 		fg: "#1B6E9E",
-		fill: true,
 	},
-	{ id: "agaru", label: "アガる！", icon: "M12 20V5M5.5 11.5L12 5l6.5 6.5", bg: "#FFD3C2", fg: "#B2441E", fill: false },
+	{ id: "agaru", label: "アガる！", bg: "#FFD3C2", fg: "#B2441E" },
 	{
 		id: "toriha",
 		label: "トリハダ",
-		icon: "M7 8.5a1.6 1.6 0 1 0 .01 0M12.5 6.5a1.6 1.6 0 1 0 .01 0M17 10a1.6 1.6 0 1 0 .01 0M9 14a1.6 1.6 0 1 0 .01 0M15 16a1.6 1.6 0 1 0 .01 0",
 		bg: "#E3DAF5",
 		fg: "#5B3F99",
-		fill: true,
 	},
 ] as const;
 
