@@ -230,7 +230,10 @@ struct ExploreView: View {
     @State private var query = ""
     @State private var popular = false
     @State private var kind: Kind?
-    @State private var loaded: (key: String, songs: [SongSummary]?, error: String?)?
+    /// 読んだ一覧を、並び順と種類ごとに持っておく。切り替えたら先に出して、裏で読み直す
+    @State private var results: [String: [SongSummary]] = [:]
+    @State private var failure: (key: String, error: String)?
+    @Environment(\.tabActive) private var tabActive
     /// 種類ごとの数（丸の大きさ）。絞らずに全部の曲から数える
     @State private var all: [SongSummary] = []
 
@@ -253,15 +256,26 @@ struct ExploreView: View {
             }
         }
         .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
-        .task { all = (try? await API.clippedSongs(popular: true)) ?? [] }
-        .task(id: key) {
-            let k = key
-            do {
-                let songs = try await API.clippedSongs(popular: popular, kind: kind)
-                loaded = (k, songs, nil)
-            } catch {
-                loaded = (k, nil, error.localizedDescription)
-            }
+        .task { await loadAll() }
+        .task(id: key) { await load() }
+        .onChange(of: tabActive) { _, on in
+            guard on else { return }
+            Task { await loadAll() }
+            Task { await load() }
+        }
+    }
+
+    private func loadAll() async {
+        if let songs = try? await API.clippedSongs(popular: true) { all = songs }
+    }
+
+    private func load() async {
+        let (k, popular, kind) = (key, popular, kind)
+        do {
+            results[k] = try await API.clippedSongs(popular: popular, kind: kind)
+            if failure?.key == k { failure = nil }
+        } catch {
+            if !Task.isCancelled { failure = (k, error.localizedDescription) }
         }
     }
 
@@ -305,17 +319,17 @@ struct ExploreView: View {
                     .padding(3).background(Color.pale, in: Capsule())
                 }
                 .padding(10)
-                if let l = loaded, l.key == key {
-                    if let e = l.error {
-                        Text(e).font(AppFont.jp(13)).foregroundStyle(.red).padding(10)
-                    } else if let songs = l.songs, songs.isEmpty {
+                if let songs = results[key] {
+                    if songs.isEmpty {
                         Text("まだ切り抜かれた曲がありません").font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub).padding(10)
                     } else {
-                        ForEach(l.songs ?? []) { s in
+                        ForEach(songs) { s in
                             NavigationLink(value: s.song) { ClippedSongRow(summary: s) }
                                 .buttonStyle(.plain)
                         }
                     }
+                } else if let f = failure, f.key == key {
+                    Text(f.error).font(AppFont.jp(13)).foregroundStyle(.red).padding(10)
                 } else {
                     ProgressView().frame(maxWidth: .infinity).padding()
                 }
