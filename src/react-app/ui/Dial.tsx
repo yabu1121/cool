@@ -1,4 +1,5 @@
-import { useId, useRef, useState, type CSSProperties, type PointerEvent as RPE } from "react";
+import { useId, useRef, type CSSProperties, type PointerEvent as RPE } from "react";
+import { useSmoothTime } from "./useSmoothTime";
 
 type Props = {
 	size: number;
@@ -21,8 +22,6 @@ type Props = {
 const R = 44;
 
 const MAX = 60;
-// これより大きく位置が変わったら（シーク・くり返しの頭に戻る）、なめらかにせずその場へ移す
-const JUMP = 1.5;
 
 const Dial = ({
 	size,
@@ -118,13 +117,8 @@ const Dial = ({
 		drag.current = null;
 	};
 
-	// 再生位置（now）が来るたびに、前の位置からなめらかに動かす。大きく変わったときだけ飛ばす
-	const [prevNow, setPrevNow] = useState(now);
-	const [jumped, setJumped] = useState(false);
-	if (now !== prevNow) {
-		setPrevNow(now);
-		setJumped(prevNow < 0 || now < prevNow || now - prevNow > JUMP);
-	}
+	// 再生位置（now）は間をあけて届くので、流れている間は毎フレームなめらかに動かす（止めたとき・飛んだときはその場へ）
+	const smoothNow = useSmoothTime(now, playing && now >= 0);
 
 	const deg = (t: number) => `${((t / total) * 360).toFixed(2)}deg`;
 	const othersD = others
@@ -135,7 +129,7 @@ const Dial = ({
 	const live = now >= 0;
 	const hasHead = (clipD && playing) || live;
 	const headStyle = live
-		? ({ transform: `rotate(${deg(now)})`, transition: jumped || !playing ? "none" : "transform 0.25s linear" } as CSSProperties)
+		? ({ transform: `rotate(${deg(Math.min(total, smoothNow))})` } as CSSProperties)
 		: ({
 				"--a": clipD && playing ? deg(start) : deg(Math.max(0, now)),
 				"--b": clipD && playing ? deg(end) : `calc(${deg(Math.max(0, now))} + ${playing ? 360 : 0}deg)`,

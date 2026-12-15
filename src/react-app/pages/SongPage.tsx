@@ -529,6 +529,7 @@ const SongPage = () => {
 				<Scrubber
 					duration={duration}
 					now={now}
+					playing={playing}
 					// 区間を作っている間は、ほかの人の切り抜きを出さない（自分の区間が見づらくなるため）
 					marks={step === 1 ? forVideo.map((m) => [m.seconds, m.endSeconds] as [number, number]) : []}
 					range={marking ?? clip}
