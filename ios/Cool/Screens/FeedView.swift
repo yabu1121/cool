@@ -7,7 +7,7 @@ struct FeedView: View {
     /// 新着と今週の人気を、読んだ分だけ持っておく（切り替えたときに先に出して、裏で読み直す）
     @State private var lists: [Bool: [FeedMoment]] = [:]
     /// フィードのプレーヤーは1つだけ。切り抜きが変わっても作り直さず、次の動画を読み込む
-    @StateObject private var player = PlayerController(publishesTime: false)
+    @StateObject private var player = PlayerController(publishesTime: false, startsMuted: !Prefs.shared.soundOnStart)
     /// 今の1枚の区間を流し終えた回数。設定の回数に届いたら次へ
     @State private var plays = 0
     @ObservedObject private var blocked = Stores.blocked
@@ -68,6 +68,8 @@ struct FeedView: View {
                                         m: item.m,
                                         player: on ? player : nil,
                                         playing: on && player.playing,
+                                        // 開発中は音を出さないので、押しても音は出さず一時停止にする
+                                        muted: on && player.muted && !PlayerController.silent,
                                         hasPrev: i > 0,
                                         hasNext: looped,
                                         onPrev: { go(i - 1, items) },
@@ -187,6 +189,8 @@ struct FeedSlide: View {
     /// 今の1枚にだけ渡す、フィードで1つだけのプレーヤー
     let player: PlayerController?
     let playing: Bool
+    /// 音を消して流しているとき。押すと音が出る
+    var muted = false
     var hasPrev = false
     var hasNext = false
     var onPrev: () -> Void = {}
@@ -202,11 +206,22 @@ struct FeedSlide: View {
                 } else if let player, let vid = m.youtubeId ?? m.song.youtubeId {
                     SharedPlayer(controller: player, videoId: vid, start: m.seconds, end: m.endSeconds)
                         .overlay {
-                            // 動画を押すと一時停止と再生を切り替える
-                            Color.clear.contentShape(Rectangle()).onTapGesture { player.toggle() }
+                            // 動画を押すと一時停止と再生を切り替える。音を消しているときは、まず音を出す
+                            Color.clear.contentShape(Rectangle()).onTapGesture { if muted { player.unmute() } else { player.toggle() } }
                                 .accessibilityElement()
-                                .accessibilityLabel(playing ? "一時停止" : "再生")
+                                .accessibilityLabel(muted ? "音を出す" : playing ? "一時停止" : "再生")
                                 .accessibilityAddTraits(.isButton)
+                        }
+                        .overlay(alignment: .bottom) {
+                            if muted {
+                                Label("タップで音を出す", systemImage: "speaker.slash.fill")
+                                    .font(AppFont.jp(12)).foregroundStyle(Color.ink)
+                                    .padding(.horizontal, 12).padding(.vertical, 7)
+                                    .background(.white, in: Capsule())
+                                    .padding(.bottom, 12)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                            }
                         }
                 } else {
                     AsyncImage(url: m.song.artwork(600)) { $0.resizable().scaledToFill() } placeholder: { Color.ink }
