@@ -1,24 +1,10 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { api } from "../api";
 import { authClient } from "../auth";
-
-let googleCache: boolean | null = null;
+import { useAuthConfig } from "./authConfig";
 
 const AccountButton = ({ label = "ログイン" }: { label?: string }) => {
 	const { data: session, isPending } = authClient.useSession();
-	const [google, setGoogle] = useState<boolean | null>(googleCache);
-
-	useEffect(() => {
-		if (googleCache !== null) return;
-		api
-			.authConfig()
-			.then((r) => {
-				googleCache = r.google;
-				setGoogle(r.google);
-			})
-			.catch(() => setGoogle(false));
-	}, []);
+	const config = useAuthConfig();
 
 	if (isPending) return null;
 
@@ -30,7 +16,7 @@ const AccountButton = ({ label = "ログイン" }: { label?: string }) => {
 		);
 	}
 
-	if (!google) return null;
+	if (!config?.google && !config?.apple) return null;
 
 	return (
 		<Link to="/settings#account" className="btn white small login-btn">
