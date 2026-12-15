@@ -26,6 +26,7 @@ struct RankingView: View {
     @State private var cache: [String: [RankRow]] = [:]
     @State private var error: String?
     @Environment(\.tabActive) private var tabActive
+    @Environment(\.navigate) private var navigate
 
     private var key: String { "\(period)-\(songs)-\(kind?.rawValue ?? "all")" }
     private var rows: [RankRow]? { cache[key] }
@@ -33,25 +34,19 @@ struct RankingView: View {
     private let periods = [("week", "今週"), ("month", "今月"), ("all", "全期間")]
 
     var body: some View {
-        ZStack {
-            SkyBackground()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(periods.first { $0.0 == period }?.1 ?? "")のランキング").font(AppFont.jp(28))
-                            Text(songs ? "切り抜きが多い曲" : "リアクションが多い切り抜き").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
-                        }
-                        Spacer()
-                        AccountButton()
-                    }
-                    controls
-                    content
-                }
-                .padding(18)
-                .padding(.bottom, 100)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                header
+                controls
+                kinds
+                content
             }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 100)
         }
+        .scrollIndicators(.hidden)
+        .background(SkyBackground())
+        .foregroundStyle(Color.ink)
         .navigationDestination(for: RankRoute.self) { r in
             SongView(songId: r.songId, clip: r.start.flatMap { s in r.end.map { (s, $0) } }, video: r.youtubeId)
         }
@@ -60,78 +55,62 @@ struct RankingView: View {
         .onChange(of: tabActive) { _, on in if on { Task { await load() } } }
     }
 
+    // MARK: 上
+
+    private var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("ランキング").font(AppFont.jp(24)).accessibilityAddTraits(.isHeader)
+                Text(songs ? "切り抜きが多い曲" : "リアクションが多い切り抜き").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+            }
+            Spacer()
+            AccountButton()
+        }
+        .padding(.top, 4)
+    }
+
+    /// 期間と、切り抜きか曲かを1行に
     private var controls: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 2) {
-                ForEach(periods, id: \.0) { p in seg(p.1, period == p.0) { period = p.0 } }
-            }
-            .padding(4).background(.white.opacity(0.85), in: Capsule())
-            HStack(spacing: 10) {
-                HStack(spacing: 2) {
-                    seg("切り抜き", !songs) { songs = false }
-                    seg("曲", songs) { songs = true }
-                }
-                .padding(4).background(.white.opacity(0.85), in: Capsule())
-                Menu {
-                    Button("すべての種類") { kind = nil }
-                    ForEach(Kind.allCases) { k in Button(k.label) { kind = k } }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(kind?.label ?? "すべての種類").font(AppFont.jp(13))
-                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
-                    }
-                    .foregroundStyle(Color.ink)
-                    .padding(.horizontal, 14).padding(.vertical, 9)
-                    .background(.white.opacity(0.85), in: Capsule())
-                }
-            }
+        HStack {
+            CoolSeg(items: periods.map(\.1), on: Binding(get: { periods.firstIndex { $0.0 == period } ?? 0 }, set: { period = periods[$0].0 }))
+            Spacer(minLength: 6)
+            CoolSeg(items: ["切り抜き", "曲"], on: Binding(get: { songs ? 1 : 0 }, set: { songs = $0 == 1 }))
         }
     }
 
-    private func seg(_ t: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+    /// 種類は横に流れる札。押すとその種類で絞る
+    private var kinds: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                chip("すべて", kind == nil) { kind = nil }
+                ForEach(Kind.allCases) { k in chip(k.label, kind == k) { kind = kind == k ? nil : k } }
+            }
+        }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
+    }
+
+    private func chip(_ label: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(t).font(AppFont.jp(13))
+            Text(label).font(AppFont.jp(12))
                 .foregroundStyle(on ? .white : Color.ink)
-                .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(on ? Color.ink : .clear, in: Capsule())
+                .padding(.horizontal, 12).frame(height: 30)
+                .background(on ? Color.skyInk : .white.opacity(0.85), in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     @ViewBuilder private var content: some View {
         if let rows {
             if rows.isEmpty {
-                VStack(spacing: 10) {
-                    LogoDisc(size: 90, arc: true, spin: true)
-                    Text("まだありません").font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub)
-                }
-                .frame(maxWidth: .infinity).padding(.top, 30)
+                podium([])
+                empty
             } else {
                 podium(Array(rows.prefix(3)))
-                if rows.count > 3 {
-                    Card(padding: 8) {
-                        VStack(spacing: 0) {
-                            ForEach(Array(rows.dropFirst(3).enumerated()), id: \.element.id) { i, r in
-                                NavigationLink(value: route(r)) {
-                                    HStack(spacing: 12) {
-                                        Text("\(i + 4)").font(AppFont.num(17)).foregroundStyle(Color.sub).frame(width: 26)
-                                        Dial(size: 46, length: r.song.length, start: r.start, end: r.end, art: r.song.artwork(100))
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(r.song.title).font(AppFont.jp(14)).lineLimit(1)
-                                            Text("\(r.song.artistName)・\(r.sub)").font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
-                                        }
-                                        Spacer()
-                                        Text("+\(r.score)").font(AppFont.num(15))
-                                    }
-                                    .foregroundStyle(Color.ink)
-                                    .padding(.horizontal, 10).padding(.vertical, 8)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                }
+                if rows.count > 3 { list(Array(rows.dropFirst(3))) }
             }
         } else if let error {
             Text(error).font(AppFont.jp(13)).foregroundStyle(.red)
@@ -140,31 +119,119 @@ struct RankingView: View {
         }
     }
 
+    // MARK: 1〜3位
+
+    /// 1位を真ん中に、2位・3位を左右に。まだないときも形は残し、ジャケットのない円盤を置く
     private func podium(_ top: [RankRow]) -> some View {
-        let order = top.count == 3 ? [1, 0, 2] : Array(top.indices)
-        return Card {
-            HStack(alignment: .bottom, spacing: 8) {
-                ForEach(order, id: \.self) { i in
-                    let r = top[i]
-                    NavigationLink(value: route(r)) {
-                        VStack(spacing: 6) {
-                            Text("\(i + 1)位").font(AppFont.jp(12))
-                                .padding(.horizontal, 10).padding(.vertical, 3)
-                                .background(i == 0 ? Color.sun : Color.pale, in: Capsule())
-                            Dial(size: i == 0 ? 120 : 84, length: r.song.length, start: r.start, end: r.end, art: r.song.artwork(300), playing: i == 0)
-                            Text(r.song.title).font(AppFont.jp(i == 0 ? 14 : 12)).lineLimit(1)
-                            Text(r.sub).font(AppFont.jp(10, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
-                            Text("+\(r.score)").font(AppFont.num(13))
-                                .padding(.horizontal, 8).padding(.vertical, 2)
-                                .background(Color.sun.opacity(i == 0 ? 1 : 0.5), in: Capsule())
-                        }
-                        .foregroundStyle(Color.ink)
-                        .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.plain)
+        HStack(alignment: .bottom, spacing: 6) {
+            ForEach([1, 0, 2], id: \.self) { i in
+                if i < top.count {
+                    NavigationLink(value: route(top[i])) { place(top[i], i + 1) }.buttonStyle(.plain)
+                } else if top.isEmpty {
+                    blank(i + 1)
+                } else {
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
                 }
             }
         }
+        .padding(.vertical, 16).padding(.horizontal, 8)
+        .frame(maxWidth: .infinity)
+        .background(.white, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+    }
+
+    private func badge(_ n: Int) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: "crown.fill").font(.system(size: n == 1 ? 12 : 10, weight: .bold))
+            Text("\(n)位").font(AppFont.jp(n == 1 ? 14 : 12))
+        }
+        .foregroundStyle(n == 1 ? Color.ink : .white)
+        .padding(.horizontal, 10).frame(height: n == 1 ? 28 : 24)
+        .background(n == 1 ? Color.sun : n == 2 ? Color(hex: 0x9AA5AF) : Color(hex: 0xC08457), in: Capsule())
+    }
+
+    private func place(_ r: RankRow, _ n: Int) -> some View {
+        VStack(spacing: 6) {
+            badge(n)
+            Dial(size: n == 1 ? 118 : 84, length: r.song.length, start: r.clip ? r.start : -1, end: r.clip ? r.end : -1, art: r.song.artwork(300), playing: n == 1)
+            Text(r.song.title).font(AppFont.jp(n == 1 ? 15 : 13)).lineLimit(1)
+            Text(r.clip ? r.sub : r.song.artistName).font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
+            score(r, big: n == 1)
+        }
+        .foregroundStyle(Color.ink)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(n)位 \(r.song.title)、\(r.clip ? r.sub : r.song.artistName)、\(scoreLabel(r))")
+    }
+
+    private func blank(_ n: Int) -> some View {
+        VStack(spacing: 6) {
+            badge(n)
+            Dial(size: n == 1 ? 118 : 84, length: 1, start: -1, end: -1, art: nil)
+            Text("まだありません").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(n)位 まだありません")
+    }
+
+    /// 数：切り抜きは期間内のリアクション（⚡）、曲は切り抜きの本数（✂）
+    private func score(_ r: RankRow, big: Bool = false) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: r.clip ? "bolt.fill" : "scissors").font(.system(size: big ? 11 : 10, weight: .bold))
+            Text("\(r.score)").font(AppFont.num(big ? 15 : 13))
+        }
+        .padding(.horizontal, 9).frame(height: big ? 26 : 22)
+        .background(big ? Color.sun : Color.pale, in: Capsule())
+        .accessibilityLabel(scoreLabel(r))
+    }
+
+    private func scoreLabel(_ r: RankRow) -> String { r.clip ? "リアクション \(r.score)" : "切り抜き \(r.score)本" }
+
+    // MARK: 4位から
+
+    private func list(_ rest: [RankRow]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(rest.enumerated()), id: \.element.id) { i, r in
+                NavigationLink(value: route(r)) {
+                    HStack(spacing: 12) {
+                        Text("\(i + 4)").font(AppFont.num(16)).foregroundStyle(Color.sub).frame(width: 22)
+                        Dial(size: 44, length: r.song.length, start: r.clip ? r.start : -1, end: r.clip ? r.end : -1, art: r.song.artwork(100))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(r.song.title).font(AppFont.jp(14)).lineLimit(1)
+                            Text(r.clip ? "\(r.song.artistName)・\(r.sub)" : r.song.artistName).font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
+                        }
+                        Spacer(minLength: 4)
+                        score(r)
+                    }
+                    .foregroundStyle(Color.ink)
+                    .padding(.horizontal, 12).frame(height: 58)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                if i < rest.count - 1 { Divider().padding(.leading, 90) }
+            }
+        }
+        .background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    /// 絞った種類（か期間）にまだないとき
+    private var empty: some View {
+        let p = periods.first { $0.0 == period }?.1 ?? ""
+        let when = period == "all" ? "" : "\(p)の"
+        return VStack(spacing: 10) {
+            Text(kind.map { "\(when)「\($0.label)」の\(songs ? "曲" : "切り抜き")は\nまだありません" } ?? "\(when)\(songs ? "曲" : "切り抜き")は\nまだありません")
+                .font(AppFont.jp(14)).multilineTextAlignment(.center)
+            Text("最初の1つになりませんか").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+            Button { navigate(.post) } label: {
+                Label(kind.map { "\($0.label)で切り抜く" } ?? "切り抜く", systemImage: "scissors").font(AppFont.jp(15))
+                    .padding(.horizontal, 20).frame(height: 46).background(Color.sun, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 22)
+        .background(.white, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 
     private func route(_ r: RankRow) -> RankRoute {
@@ -177,11 +244,11 @@ struct RankingView: View {
         do {
             if songs {
                 cache[k] = try await API.rankSongs(period, kind).map { s in
-                    RankRow(id: s.song.id, song: s.song, start: s.sample?.seconds ?? 0, end: s.sample?.endSeconds ?? 0, sub: "切り抜き \(s.posts)", score: s.score, clip: false)
+                    RankRow(id: s.song.id, song: s.song, start: s.sample?.seconds ?? 0, end: s.sample?.endSeconds ?? 0, sub: "切り抜き \(s.posts)", score: s.posts, clip: false)
                 }
             } else {
                 cache[k] = try await visible(API.rankMoments(period, kind)) { $0.authorKey }.map { m in
-                    RankRow(id: String(m.id), song: m.song, start: m.seconds, end: m.endSeconds, sub: "\(m.kind.label) \(clock(m.seconds))", score: period == "all" ? m.likes : (m.periodLikes ?? m.likes), clip: true, youtubeId: m.youtubeId)
+                    RankRow(id: String(m.id), song: m.song, start: m.seconds, end: m.endSeconds, sub: "\(m.kind.label)・\(clock(m.seconds))", score: period == "all" ? m.likes : (m.periodLikes ?? m.likes), clip: true, youtubeId: m.youtubeId)
                 }
             }
         } catch {
