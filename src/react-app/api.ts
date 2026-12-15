@@ -103,6 +103,26 @@ export type Me = {
 	mine: MeMoment[];
 };
 
+export type NoticeKind = "reaction" | "ranking" | "admin";
+
+export type Notice = {
+	id: number;
+	kind: NoticeKind;
+	title: string;
+	body: string;
+	createdAt: string;
+	read: boolean;
+	momentId?: number;
+	song?: { id: string; title: string; artworkUrl: string | null };
+	seconds?: number;
+	endSeconds?: number;
+	reactions?: ReactionCounts;
+	rank?: number;
+	release?: string;
+};
+
+export type Release = { version: string; title: string; items: string[]; publishedAt: string };
+
 export type Contact = { id: number; body: string; replyTo: string; done: boolean; createdAt: string };
 
 export const REPORT_REASONS = ["関係ない内容", "悪口・嫌がらせ", "歌詞の書き写し", "宣伝・スパム", "その他"] as const;
@@ -185,7 +205,13 @@ export const api = {
 		request<{ ok: true; purgeAt: string }>("/api/me/delete", sendJson("POST", { confirm: true, reasons, note })),
 	cancelDelete: () => request<{ ok: true }>("/api/me/delete/cancel", sendJson("POST", {})),
 	claim: () => changed(request<{ ok: true }>("/api/me/claim", sendJson("POST", { deviceId: deviceId() }))),
-	authConfig: () => request<{ google: boolean }>("/api/auth-config"),
+	authConfig: () => request<{ google: boolean; apple: boolean }>("/api/auth-config"),
+	notices: (kind: "all" | "you" | "admin") =>
+		request<{ items: Notice[]; unread: number }>(`/api/notices?deviceId=${encodeURIComponent(deviceId())}&kind=${kind}`),
+	unread: () => request<{ unread: number }>(`/api/notices/unread?deviceId=${encodeURIComponent(deviceId())}`),
+	readNotices: (ids?: number[]) => request<{ ok: true; unread: number }>("/api/notices/read", sendJson("POST", { deviceId: deviceId(), ids })),
+	hideNotice: (id: number) => request<{ ok: true; unread: number }>("/api/notices/hide", sendJson("POST", { deviceId: deviceId(), id })),
+	releases: () => request<{ releases: Release[] }>("/api/releases"),
 	edit: (momentId: number, token: string, body: string) => changed(request<{ moment: Moment }>(`/api/moments/${momentId}`, sendJson("PATCH", { token, body }))),
 	react: (momentId: number, kind: Reaction, on: boolean) =>
 		request<{ reactions: ReactionCounts }>(`/api/moments/${momentId}/reactions`, sendJson(on ? "POST" : "DELETE", { deviceId: deviceId(), kind })),
