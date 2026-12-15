@@ -5,6 +5,8 @@ import WidgetKit
 @main
 struct CoolApp: App {
     init() {
+        // 端末の ID が作られる前に読んで、前から使っている人かを見分ける
+        _ = Prefs.shared
         for url in Bundle.main.urls(forResourcesWithExtension: "ttf", subdirectory: nil) ?? [] {
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
