@@ -54,12 +54,7 @@ struct CollectionView: View {
             }
         }
         .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
-        .navigationDestination(for: AppScreen.self) { screen in
-            switch screen {
-            case .settings: SettingsView()
-            case .deleteAccount: DeleteAccountView()
-            }
-        }
+        .settingsDestinations()
         .navigationDestination(item: $listen) { r in
             SongView(songId: r.songId, clip: r.start.map { ($0, r.end ?? $0 + 10) }, video: r.video)
         }

@@ -157,6 +157,11 @@ extension View {
     func coolHaptic<T: Equatable>(_ feedback: SensoryFeedback = .selection, trigger: T) -> some View {
         modifier(CoolHaptic(feedback: feedback, trigger: trigger))
     }
+
+    /// 設定まわりの画面へ進めるようにする（各タブの NavigationStack に付ける）
+    func settingsDestinations() -> some View {
+        navigationDestination(for: AppScreen.self) { $0.view }
+    }
 }
 
 private struct CoolHaptic<T: Equatable>: ViewModifier {
