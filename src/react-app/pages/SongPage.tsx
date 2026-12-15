@@ -267,7 +267,7 @@ const SongPage = () => {
 	const { song } = detail;
 	const videos = detail.videos ?? [];
 	const fallback = startAt !== undefined || videos.length <= 1 ? (song.youtubeId ?? videos[0]?.youtubeId ?? null) : null;
-	const current = choosing || broken ? null : (picked ?? fallback);
+	const current = broken ? null : (picked ?? fallback);
 	const currentVideo = videos.find((v) => v.youtubeId === current) ?? null;
 	const duration = currentVideo?.seconds ?? songLength(song);
 	const forVideo = current ? sorted.filter((m) => (m.youtubeId ?? song.youtubeId) === current) : sorted;
@@ -454,7 +454,7 @@ const SongPage = () => {
 		}
 	};
 
-	const changeVideo = videos.length > 0 || current ? () => setChoosing(true) : undefined;
+	const changeVideo = () => setChoosing(true);
 	const togglePlay = () => player.current?.toggle();
 	const shownRange = clip ?? marking;
 	const playLabel = playing ? "一時停止" : "再生";
@@ -787,6 +787,13 @@ const SongPage = () => {
 		<VideoPicker songId={song.id} videos={videos} current={picked} onPick={pickVideo} />
 	);
 
+	// 動画を変える：PC は真ん中のダイアログ、スマホは下からのシート。流している動画はそのまま
+	const videoSheet = (
+		<Sheet open={choosing} onClose={() => setChoosing(false)} label="切り抜く動画" className="vp-sheet">
+			<VideoPicker songId={song.id} videos={videos} current={current} onPick={pickVideo} mode="change" />
+		</Sheet>
+	);
+
 	if (wide) {
 		return (
 			<div className="song-page sg">
@@ -797,7 +804,7 @@ const SongPage = () => {
 								Apple Music で聴く
 							</a>
 						)}
-						{current && changeVideo && (
+						{current && (
 							<button type="button" className="sg-pill" onClick={changeVideo}>
 								<SquarePlay size={14} aria-hidden="true" />
 								動画を変える
@@ -823,6 +830,7 @@ const SongPage = () => {
 						</div>
 					)}
 				</section>
+				{videoSheet}
 			</div>
 		);
 	}
@@ -849,6 +857,7 @@ const SongPage = () => {
 			<Sheet open={clipsOpen} onClose={() => setClipsOpen(false)} label="この曲の切り抜き" className="sg-clips-sheet">
 				{clipList(() => setClipsOpen(false))}
 			</Sheet>
+			{videoSheet}
 		</div>
 	);
 };
