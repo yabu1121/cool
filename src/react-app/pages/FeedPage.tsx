@@ -9,7 +9,7 @@ import MomentMenu from "../ui/MomentMenu";
 import AccountButton from "../ui/AccountButton";
 import Logo from "../ui/Logo";
 import ReactionBar from "../ui/ReactionBar";
-import { autoNext, blockedAuthors, visibleTo, volume } from "../ui/store";
+import { autoNext, blockedAuthors, repeatCount, visibleTo, volume } from "../ui/store";
 import VolumeControl from "../ui/VolumeControl";
 import EmptyArt from "../ui/EmptyArt";
 import { track } from "../track";
@@ -322,9 +322,13 @@ const FeedPage = () => {
 	useEffect(() => {
 		if (activeId) track("feed_view", { momentId: activeId, detail: tab });
 	}, [activeId, active, tab]);
+	// 設定の回数（1〜3回）流し終えたら次へ
+	const repeat = repeatCount.use();
+	const loops = useRef<{ key: string | null; n: number }>({ key: null, n: 0 });
 	const ended = () => {
 		if (activeId) track("feed_complete", { momentId: activeId, detail: tab });
-		next?.();
+		loops.current = { key: activeKey, n: loops.current.key === activeKey ? loops.current.n + 1 : 1 };
+		if (loops.current.n >= repeat) next?.();
 	};
 
 	const pickTab = (t: Tab) => {
