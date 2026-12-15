@@ -47,3 +47,27 @@ final class Prefs: ObservableObject {
         onboarded = d.bool(forKey: "cool:onboarded")
     }
 }
+
+/// 新しくなったこと。新しい版を上に足す
+struct Release: Identifiable {
+    let version: String
+    let month: String
+    let items: [String]
+    var id: String { version }
+
+    static let all: [Release] = [
+        Release(version: "0.1", month: "2026年12月", items: [
+            "切り抜く区間を、レコードとバーをなぞって合わせられるようになりました",
+            "フィードで流し終えたら、次の切り抜きへ進みます",
+            "切り抜く動画を、候補から選べるようになりました",
+            "切り抜きの「…」から、送る・通報・見えなくする・削除ができます",
+            "コレクションを月ごとに並べ、今月のまとめを出します",
+            "設定を1つにまとめ、どのタブでも右上から開けるようにしました",
+        ]),
+    ]
+
+    /// 入っているアプリの版
+    static var current: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1" }
+
+    static var latest: Release? { all.first { $0.version == current } ?? all.first }
+}

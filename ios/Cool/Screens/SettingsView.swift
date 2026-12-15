@@ -351,6 +351,70 @@ struct ContactView: View {
     }
 }
 
+// MARK: 新しくなったこと
+
+struct ReleaseNotesView: View {
+    var body: some View {
+        CoolList(title: "新しくなったこと") {
+            ForEach(Release.all) { r in
+                Section {
+                    ForEach(r.items, id: \.self) { t in
+                        Label { Text(t).font(AppFont.jp(14, bold: false)) } icon: {
+                            Image(systemName: "sparkle").foregroundStyle(Color.skyDeep).accessibilityHidden(true)
+                        }
+                    }
+                } header: {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(r.version).font(AppFont.num(20)).foregroundStyle(Color.ink)
+                        SectionTitle(r.month)
+                        Spacer()
+                        if r.version == Release.current {
+                            Text("いまの版").font(AppFont.jp(11)).foregroundStyle(Color.ink)
+                                .padding(.horizontal, 8).padding(.vertical, 2).background(Color.sun, in: Capsule())
+                        }
+                    }
+                    .textCase(nil)
+                }
+            }
+        }
+    }
+}
+
+/// アプリを更新して初めて開いたとき、一度だけ下から出す
+struct ReleaseSheet: View {
+    let release: Release
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                Image(systemName: "sparkles").font(.system(size: 20, weight: .bold)).foregroundStyle(Color.ink)
+                    .frame(width: 44, height: 44).background(Color.sun, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("新しくなりました").font(AppFont.jp(21))
+                    Text("cool \(release.version)").font(AppFont.num(13, bold: false)).foregroundStyle(Color.sub)
+                }
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(release.items.prefix(3), id: \.self) { t in
+                    Label { Text(t).font(AppFont.jp(14, bold: false)) } icon: {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.skyDeep).accessibilityHidden(true)
+                    }
+                }
+            }
+            .foregroundStyle(Color.ink)
+            Spacer(minLength: 0)
+            Button { dismiss() } label: { Text("続ける").frame(maxWidth: .infinity) }
+                .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
+        }
+        .padding(24)
+        .presentationDetents([.medium])
+        .presentationBackground(Color.paper)
+        .presentationDragIndicator(.visible)
+    }
+}
+
 // MARK: ライセンスとほかの規約
 
 struct LicensesView: View {
