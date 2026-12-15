@@ -2361,3 +2361,10 @@ select {
 .rail .cut-label {
 	font-size: 12px;
 }
+
+/* ログインのボタン */
+.login-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px;
+}
