@@ -30,6 +30,8 @@ export const test = base.extend({
 		// 初めて来たときの案内は、ほかのテストの操作をふさぐので見たことにしておく（案内は settings.spec.ts で確かめる）
 		await page.addInitScript(() => localStorage.setItem("cool:welcome-seen", "1"));
 		await provide(page);
+		// 差し替えの中で本物の応答を待っているあいだにテストが終わると、次のテストの失敗として出る（CI のように遅いと起きる）
+		await page.unrouteAll({ behavior: "ignoreErrors" });
 	},
 });
 
