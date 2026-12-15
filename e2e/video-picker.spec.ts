@@ -35,3 +35,25 @@ test("動画が2本以上なら、開いたときにどの動画で切り抜く�
 	await expect(page).toHaveURL(/[?&]v=vid1/);
 	await expect(page.getByRole("button", { name: "一時停止" })).toBeVisible();
 });
+
+test("動画を変えるは、流したまま出すダイアログで選び直せる。今の動画に印が付く", async ({ page }, info) => {
+	await page.goto("/songs/1648876333?v=vid0xxxxxxx");
+	await expect(page.getByRole("button", { name: "一時停止" })).toBeVisible();
+	if (info.project.name === "phone") {
+		await page.getByRole("button", { name: "曲のメニュー" }).click();
+		await page.getByRole("menuitem", { name: "動画を変える" }).click();
+	} else {
+		await page.getByRole("button", { name: "動画を変える" }).click();
+	}
+	const dialog = page.getByRole("dialog", { name: "切り抜く動画" });
+	await expect(dialog).toBeVisible();
+	await expect(dialog.locator(".video-list .result")).toHaveCount(3);
+	await expect(dialog.locator('.result[aria-pressed="true"]')).toContainText("公式");
+	// 流している動画はそのまま（ダイアログの後ろでプレーヤーが止まらない）
+	await expect(page.getByRole("button", { name: "一時停止" })).toHaveCount(1);
+
+	await dialog.getByRole("button", { name: "もっと見る（8本）" }).click();
+	await dialog.getByRole("button", { name: /合唱/ }).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(page).toHaveURL(/[?&]v=vid7/);
+});
