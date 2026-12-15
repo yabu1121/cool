@@ -1212,72 +1212,9 @@ select {
 
 /* song page */
 
-.song-grid {
-	display: flex;
-	flex-direction: column;
-	gap: 14px;
-	margin-top: 12px;
-}
-
-.trim {
-	display: flex;
-	flex-direction: column;
-	gap: 16px;
-}
-
 .trim-dial {
 	display: flex;
 	justify-content: center;
-}
-
-.steps {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	display: flex;
-	gap: 6px;
-}
-
-.steps li {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	padding: 4px 12px 4px 4px;
-	border-radius: 999px;
-	background: var(--gray);
-	color: var(--sub);
-	font-size: 13px;
-	font-weight: 700;
-}
-
-.steps li .num {
-	width: 24px;
-	height: 24px;
-	border-radius: 50%;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	background: var(--white);
-	color: var(--ink);
-	font-size: 12px;
-}
-
-.steps li.now {
-	background: var(--yellow);
-	color: var(--ink);
-}
-
-.steps li.done {
-	background: var(--ink);
-	color: var(--white);
-}
-
-.hint {
-	margin: -4px 0 0;
-	text-align: center;
-	font-size: 14px;
-	font-weight: 700;
-	color: var(--sky-deep);
 }
 
 .pulse {
@@ -1292,17 +1229,6 @@ select {
 	50% {
 		box-shadow: 0 0 0 10px rgba(42, 50, 61, 0);
 	}
-}
-
-.btn.tap {
-	min-height: 64px;
-	font-size: 19px;
-	letter-spacing: 0.16em;
-}
-
-.typed .input {
-	width: 90px;
-	padding: 8px 14px;
 }
 
 .nudges {
@@ -1347,18 +1273,6 @@ select {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
-}
-
-.kind-row {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-}
-
-.kind-row-label {
-	font-size: 13px;
-	font-weight: 700;
-	color: var(--sub);
 }
 
 .kind-grid {
@@ -1446,21 +1360,6 @@ select {
 }
 
 @media (min-width: 900px) {
-	.song-grid {
-		flex-direction: row;
-		align-items: flex-start;
-		gap: 24px;
-	}
-
-	.song-grid > :first-child {
-		flex: 1 1 0;
-		min-width: 0;
-	}
-
-	.song-grid > :last-child {
-		flex: 0 0 400px;
-	}
-
 	.desk-only {
 		display: inline;
 	}
@@ -1966,28 +1865,10 @@ select {
 	background: var(--sky-deep);
 }
 
-.time-len {
-	display: block;
-	font-size: 13px;
-}
-
 .scrub-labels {
 	display: flex;
 	justify-content: space-between;
 	gap: 8px;
-}
-
-.time-under {
-	text-align: center;
-	font-family: var(--num);
-	font-weight: 700;
-	font-size: 30px;
-	line-height: 1.1;
-}
-
-.play-btn {
-	background: var(--ink);
-	color: var(--white);
 }
 
 /* documents */
