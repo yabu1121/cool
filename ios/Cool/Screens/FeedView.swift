@@ -108,6 +108,13 @@ struct FeedView: View {
                 SongView(songId: r.songId, clip: r.start.flatMap { s in r.end.map { (s, $0) } }, video: r.youtubeId)
             }
             .settingsDestinations()
+            // 初めてフィードを開いたときだけ、見かたを4枚で出す（初めて開いたときの案内を見終えてから）
+            .sheet(isPresented: Binding(get: { onScreen && prefs.onboarded && !prefs.feedGuided && list != nil }, set: { if !$0 { prefs.feedGuided = true } })) {
+                FeedGuide(art: list?.first?.song.artwork(600)) { prefs.feedGuided = true }
+                    .presentationDetents([.height(540)])
+                    .presentationBackground(Color.paper)
+                    .interactiveDismissDisabled()
+            }
             .sheet(item: $more) { m in
                 FeedMoreSheet(m: m) { path.append(clip(m)) }
                     .presentationDetents([.height(400)])
