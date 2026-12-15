@@ -5169,3 +5169,51 @@ button.srow:hover,
 .ex-search input::-webkit-search-cancel-button {
 	display: none;
 }
+
+/* レコード盤 */
+
+.vinyl {
+	position: relative;
+	display: block;
+	flex: none;
+	border-radius: 50%;
+}
+
+.vinyl-disc {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+
+.vinyl-label {
+	position: absolute;
+	left: 22%;
+	top: 22%;
+	width: 56%;
+	height: 56%;
+	border-radius: 50%;
+	object-fit: cover;
+}
+
+.vinyl-label.blank {
+	background: #2a323d;
+}
+
+.vinyl-hole {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 5%;
+	height: 5%;
+	border-radius: 50%;
+	background: var(--paper);
+	transform: translate(-50%, -50%);
+}
+
+.vinyl-sheen {
+	position: absolute;
+	inset: 0;
+	border-radius: 50%;
+	background: conic-gradient(transparent, rgba(255, 255, 255, 0.1), transparent 25%, transparent 50%, rgba(255, 255, 255, 0.07), transparent 75%);
+}
