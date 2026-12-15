@@ -11,6 +11,8 @@ import Welcome from "./ui/Welcome";
 const Layout = () => {
 	const { pathname } = useLocation();
 	const full = pathname === "/" || pathname.startsWith("/c/");
+	// 曲のページは、スマホでは下のメニューを出さず、切り抜く操作のパネルを画面の下に置く
+	const song = pathname.startsWith("/songs/");
 	const { data: session } = authClient.useSession();
 	const userId = session?.user.id;
 
@@ -39,10 +41,10 @@ const Layout = () => {
 		<div className="app">
 			<Sky />
 			<SideRail />
-			<main className={`main ${full ? "full" : ""}`}>
+			<main className={`main ${full ? "full" : ""} ${song ? "song" : ""}`}>
 				<Outlet />
 			</main>
-			{pathname !== "/post" && <BottomNav />}
+			{pathname !== "/post" && !song && <BottomNav />}
 			{!pathname.startsWith("/admin") && <Welcome />}
 		</div>
 	);
