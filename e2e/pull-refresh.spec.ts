@@ -48,6 +48,19 @@ test("曲を探す：少しだけ引っぱって離したときは読み直さ�
 	await expect(page.locator(".ptr.busy")).toHaveCount(0);
 });
 
+test("フィード：スマホのブラウザで、いちばん上から下に引っぱると読み直す", async ({ page, isMobile }) => {
+	test.skip(!isMobile, "スマホだけ");
+	const feed = counter(page, /^\/api\/moments$/);
+	await page.goto("/");
+	await expect(page.locator('.slide[data-index="0"]')).toBeVisible();
+	await expect.poll(() => feed.n).toBeGreaterThan(0);
+	await page.waitForTimeout(500);
+	const before = feed.n;
+	await pull(page, 260, 195, 300);
+	await expect(page.locator(".ptr.busy")).toBeVisible();
+	await expect.poll(() => feed.n).toBeGreaterThan(before);
+});
+
 test("PC では引っぱって更新の印を出さない", async ({ page, isMobile }) => {
 	test.skip(isMobile, "PC だけ");
 	await page.goto("/songs");

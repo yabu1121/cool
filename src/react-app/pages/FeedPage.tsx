@@ -1,5 +1,5 @@
 import { ChevronRight, Crown, Ellipsis, Quote, Scissors, Share } from "lucide-react";
-import { type PointerEvent as RPE, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type PointerEvent as RPE, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useParams } from "react-router";
 import { api, clock, kindOf, songLength, type FeedMoment, type Moment } from "../api";
 import { fetchCached, peek, rememberSongs, useCached } from "../cache";
@@ -7,6 +7,7 @@ import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
 import { Chevron, Play } from "../ui/Icons";
 import FeedGuide from "../ui/FeedGuide";
+import PullToRefresh from "../ui/PullToRefresh";
 import MomentActions from "../ui/MomentActions";
 import SettingsButton from "../ui/SettingsButton";
 import Logo from "../ui/Logo";
@@ -249,6 +250,7 @@ const FeedPage = () => {
 	const blocked = blockedAuthors.use();
 	const slides = useRef<(HTMLElement | null)[]>([]);
 	const box = useRef<HTMLDivElement>(null);
+	const feedScroller = useCallback(() => box.current, []);
 	const player = useRef<PlayerHandle>(null);
 	const stage = useRef<HTMLDivElement>(null);
 	const [videoMuted, setVideoMuted] = useState(false);
@@ -494,6 +496,8 @@ const FeedPage = () => {
 			</header>
 
 			<FeedGuide wide={wide} />
+			{/* スマホのブラウザは、いちばん上で下に引っぱると読み直す */}
+			<PullToRefresh enabled={!wide} scroller={feedScroller} onRefresh={() => fetched.reload()} />
 			<div className="feedbox" ref={box} role="feed" aria-label="切り抜き" aria-busy={!list}>
 				{fetched.error && <p className="error slide">{fetched.error}</p>}
 				{!list && !fetched.error && <p className="muted slide">読み込み中…</p>}
