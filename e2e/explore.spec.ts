@@ -1,5 +1,18 @@
 import { expect, test } from "./fixtures";
 
+test("種類は札で絞り、もう一度押すと戻る。見出しが「○○の曲」になる", async ({ page }) => {
+	await page.goto("/songs");
+	const kinds = page.getByRole("group", { name: "種類で絞る" });
+	const intro = kinds.getByRole("button", { name: /イントロ/ });
+	await intro.click();
+	await expect(page).toHaveURL(/kind=intro/);
+	await expect(intro).toHaveAttribute("aria-pressed", "true");
+	await expect(page.getByRole("heading", { name: /イントロの曲/ })).toBeVisible();
+	await intro.click();
+	await expect(page).not.toHaveURL(/kind=/);
+	await expect(page.getByRole("heading", { name: /すべての曲/ })).toBeVisible();
+});
+
 test("YouTube のリンクを貼ると、どの曲かをチェックで選び、その曲の始まりから切り抜ける", async ({ page }) => {
 	await page.route("**/api/resolve", (r) =>
 		r.fulfill({
