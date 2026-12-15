@@ -1,5 +1,6 @@
 import { useRef, useState, type PointerEvent as RPE } from "react";
 import { clock } from "../api";
+import { useSmoothTime } from "./useSmoothTime";
 
 type Range = { start: number; end: number };
 type Part = "start" | "end" | "move";
@@ -8,6 +9,8 @@ type View = { from: number; to: number };
 type Props = {
 	duration: number;
 	now: number;
+	/** 流れているか。流れている間は、つまみを毎フレームなめらかに動かす */
+	playing?: boolean;
 	marks: [number, number][];
 	range: Range | null;
 	editable: boolean;
@@ -32,7 +35,7 @@ const zoomAround = (range: Range, duration: number): View => {
 	return { from: Math.max(0, range.start - pad), to: Math.min(duration, range.end + pad) };
 };
 
-const Scrubber = ({ duration, now, marks, range, editable, floor = null, ceil = null, onSeek, onRange, onCommit }: Props) => {
+const Scrubber = ({ duration, now, playing = false, marks, range, editable, floor = null, ceil = null, onSeek, onRange, onCommit }: Props) => {
 	const bar = useRef<HTMLDivElement>(null);
 	const drag = useRef<{ part: Part; from: number; origin: Range } | null>(null);
 	// 拡大の範囲は区間を決めたときに決めて、そのまま保つ（つまみや ± で目盛りが変わり、つまみが指から離れないように）。
@@ -121,7 +124,9 @@ const Scrubber = ({ duration, now, marks, range, editable, floor = null, ceil = 
 		setPushing(null);
 	};
 
-	const shownNow = scrubbing ?? now;
+	// なぞっている間は指の位置、それ以外は再生位置をなめらかにしたもの
+	const smooth = useSmoothTime(now, playing && scrubbing === null);
+	const shownNow = scrubbing ?? Math.min(duration, smooth);
 	const nowVisible = shownNow >= view.from && shownNow <= view.to;
 
 	return (
