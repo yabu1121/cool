@@ -1,6 +1,7 @@
 import { EyeOff, Repeat, SkipForward, Volume2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { api } from "../../api";
+import { useCached } from "../../cache";
 import Consent from "../../ui/Consent";
 import { useAgreed } from "../../ui/agreements";
 import { autoNext, blockedAuthors, repeatCount, soundOnStart } from "../../ui/store";
@@ -123,3 +124,68 @@ export const ContactPane = () => {
 		</div>
 	);
 };
+
+const monthOf = (iso: string) => {
+	const d = new Date(iso);
+	return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+};
+
+export const ReleasesPane = () => {
+	const fetched = useCached("releases", api.releases);
+	const list = fetched.data?.releases ?? null;
+	return (
+		<div className="stack">
+			<PaneTitle>新しくなったこと</PaneTitle>
+			{fetched.error && <p className="error">{fetched.error}</p>}
+			{!list && !fetched.error && <p className="muted">読み込み中…</p>}
+			{list && list.length === 0 && <p className="muted">まだありません。</p>}
+			{list?.map((r) => (
+				<section key={r.version} className="card stack release" style={{ gap: 8 }}>
+					<div className="row" style={{ gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
+						<span className="num release-version">{r.version}</span>
+						<span className="title">{r.title}</span>
+						<span className="sub small">{monthOf(r.publishedAt)}</span>
+					</div>
+					<ul className="release-items">
+						{r.items.map((item) => (
+							<li key={item}>{item}</li>
+						))}
+					</ul>
+				</section>
+			))}
+		</div>
+	);
+};
+
+const LICENSES: { name: string; what: string; href?: string }[] = [
+	{ name: "YouTube 利用規約", what: "再生は YouTube の埋め込みです", href: "https://www.youtube.com/t/terms" },
+	{ name: "Google プライバシーポリシー", what: "YouTube の埋め込みで使われます", href: "https://policies.google.com/privacy" },
+	{ name: "Apple", what: "曲の情報とジャケット画像は Apple から借りています" },
+	{ name: "Lucide（ISC）", what: "アイコン", href: "https://lucide.dev/license" },
+	{ name: "Zen Maru Gothic・Quicksand（SIL OFL）", what: "文字", href: "https://openfontlicense.org" },
+];
+
+export const LicensesPane = () => (
+	<div className="stack">
+		<PaneTitle>ライセンスとほかの規約</PaneTitle>
+		<section className="card">
+			<ul className="list">
+				{LICENSES.map((l) => (
+					<li key={l.name} style={{ padding: "10px 0" }}>
+						{l.href ? (
+							<a href={l.href} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 700 }}>
+								{l.name}
+							</a>
+						) : (
+							<span style={{ fontWeight: 700 }}>{l.name}</span>
+						)}
+						<div className="sub small">{l.what}</div>
+					</li>
+				))}
+			</ul>
+			<p className="sub small" style={{ margin: "10px 0 0" }}>
+				歌詞は載せていません。
+			</p>
+		</section>
+	</div>
+);
