@@ -6,6 +6,7 @@ import { fetchCached, peek, rememberSongs, useCached } from "../cache";
 import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
 import { Chevron, Play } from "../ui/Icons";
+import FeedGuide from "../ui/FeedGuide";
 import MomentActions from "../ui/MomentActions";
 import SettingsButton from "../ui/SettingsButton";
 import Logo from "../ui/Logo";
@@ -492,6 +493,7 @@ const FeedPage = () => {
 				</span>
 			</header>
 
+			<FeedGuide wide={wide} />
 			<div className="feedbox" ref={box} role="feed" aria-label="切り抜き" aria-busy={!list}>
 				{fetched.error && <p className="error slide">{fetched.error}</p>}
 				{!list && !fetched.error && <p className="muted slide">読み込み中…</p>}
