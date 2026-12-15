@@ -93,6 +93,10 @@ final class PlayerController: ObservableObject {
 
     func toggle() { call("toggle()") }
 
+    /// 止めておく／流し直す。止めている間に読み込みが終わっても、勝手に流れ出さない
+    func hold() { call("pause()") }
+    func release() { call("play()") }
+
     /// 音を出す。開発中は出さない
     func unmute() {
         guard !PlayerController.silent else { return }

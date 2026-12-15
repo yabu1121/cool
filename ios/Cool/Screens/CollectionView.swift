@@ -1,13 +1,14 @@
 import SwiftUI
 import WidgetKit
 
-/// コレクション：レコード棚。棚（クレート）をめくって、押した盤の切り抜きを見る
+/// コレクション：レコード棚。棚（クレート）をめくって、押した盤をプレーヤーに乗せて聴く
 struct CollectionView: View {
     @ObservedObject private var auth = AuthStore.shared
-    @ObservedObject private var tokens = Stores.tokens
     @Environment(\.tabActive) private var tabActive
     @Environment(\.navigate) private var navigate
     @Environment(\.accessibilityReduceMotion) private var still
+    @Namespace private var ns
+    @StateObject private var player = PlayerController(publishesTime: false)
 
     @State private var me: API.MeResponse?
     @State private var error: String?
@@ -15,8 +16,18 @@ struct CollectionView: View {
     @State private var tab = 0
     /// 棚の真ん中の盤
     @State private var focus: String?
-    @State private var selected: Rec?
-    @State private var listen: SongRoute?
+    /// プレーヤーに乗っている盤
+    @State private var onDeck: Rec?
+    @State private var armDown = false
+    @State private var showTracks = false
+    /// 乗せた盤の、いま流している切り抜き（収録曲の何番目か）
+    @State private var track = 0
+    /// 盤を押して止めた
+    @State private var paused = false
+    @State private var spinBase = 0.0
+    @State private var spinStart: Date?
+    @State private var putting: Task<Void, Never>?
+    @State private var deleting: API.MeMoment?
     @State private var width: CGFloat = 400
     private let now = Date.now
 
@@ -42,7 +53,9 @@ struct CollectionView: View {
                 VStack(spacing: 0) {
                     account
                     deck.padding(.top, 6)
-                    if let error {
+                    if showTracks, let r = onDeck {
+                        tracks(r).transition(still ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    } else if let error {
                         Text(error).font(AppFont.jp(13)).foregroundStyle(.red).padding(.top, 30)
                     } else if me == nil {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
@@ -62,20 +75,34 @@ struct CollectionView: View {
         .foregroundStyle(Color.ink)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
-        .navigationDestination(item: $listen) { r in
-            SongView(songId: r.songId, clip: r.start.map { ($0, r.end ?? $0 + 10) }, video: r.video)
+        .navigationDestination(for: RankRoute.self) { r in
+            SongView(songId: r.songId, clip: r.start.flatMap { s in r.end.map { (s, $0) } }, video: r.youtubeId)
         }
-        .sheet(item: $selected) { s in
-            detail(s)
-                .presentationDetents([.medium])
-                .presentationBackground(Color.paper)
-                .presentationDragIndicator(.visible)
+        .confirmationDialog("この切り抜きを削除しますか？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+            Button("削除", role: .destructive) { if let m = deleting { Task { await remove(m) } } }
+            Button("やめる", role: .cancel) {}
         }
         .task { await load() }
-        .onChange(of: tabActive) { _, on in if on { Task { await load() } } }
+        .onChange(of: tabActive) { _, on in
+            if on { Task { await load() } } else { stop() }
+        }
+        .onDisappear { stop() }
         .onChange(of: auth.user) { Task { await load() } }
         .onChange(of: auth.deletion) { Task { await load() } }
         .onChange(of: tab) { focus = recs.first?.id }
+        .onChange(of: spinning) { _, on in
+            if on {
+                spinStart = .now
+            } else if let s = spinStart {
+                spinBase += Date.now.timeIntervalSince(s) * Self.degreesPerSecond
+                spinStart = nil
+            }
+        }
+        // 1つの区間を流し終えたら、次の収録曲へ
+        .onChange(of: player.loopEnds) {
+            guard let r = onDeck, r.moments.count > 1 else { return }
+            play(r, (track + 1) % r.moments.count)
+        }
     }
 
     /// 前に読んだ分は出したまま読み直す。ログインの状態も同じ1回の読み込みでそろえる
@@ -90,6 +117,9 @@ struct CollectionView: View {
             if !Task.isCancelled, me == nil { self.error = error.localizedDescription }
         }
     }
+
+    /// 画面の幅に合わせてプレーヤーを縮める（試作は 412 の幅で作った）
+    private var k: CGFloat { min(1, (width - 28) / 384) }
 
     // MARK: 上
 
@@ -111,10 +141,14 @@ struct CollectionView: View {
         }
     }
 
-    /// 画面の幅に合わせてプレーヤーを縮める（試作は 412 の幅で作った）
-    private var k: CGFloat { min(1, (width - 28) / 384) }
-
     // MARK: プレーヤー（ターンテーブル）。左に盤、右にトーンアーム、右上に今月の反応
+
+    private static let degreesPerSecond = 200.0
+    private var spinning: Bool { onDeck != nil && armDown && !paused && !still && !player.failed }
+
+    private func angle(_ date: Date) -> Double {
+        spinBase + (spinStart.map { date.timeIntervalSince($0) } ?? 0) * Self.degreesPerSecond
+    }
 
     private var deck: some View {
         ZStack(alignment: .topLeading) {
@@ -126,11 +160,26 @@ struct CollectionView: View {
                     // プラッター
                     Circle().fill(Color(hex: 0x1A2028)).frame(width: 206 * k, height: 206 * k)
                     Circle().stroke(Color.white.opacity(0.06), lineWidth: 1).frame(width: 196 * k, height: 196 * k)
-                    // 何も乗っていないとき：cool のロゴの円盤がゆっくり回る
-                    LogoDisc(size: 176 * k, arc: true, spin: !still).accessibilityHidden(true)
+                    if let r = onDeck {
+                        TimelineView(.animation(paused: !spinning)) { ctx in
+                            Vinyl(song: r.song, start: r.top.seconds, end: r.top.endSeconds, size: 192 * k)
+                                .rotationEffect(.degrees(angle(ctx.date)))
+                        }
+                        .matchedGeometryEffect(id: "disc\(r.id)", in: ns)
+                        .onTapGesture { togglePause() }
+                        .accessibilityElement()
+                        .accessibilityLabel("\(r.song.title) を再生中")
+                        .accessibilityValue(paused ? "止めています" : "流しています")
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint("押すと止める・流す")
+                        Circle().fill(Color(hex: 0x9AA5AF)).frame(width: 10, height: 10).allowsHitTesting(false)
+                    } else {
+                        // 何も乗っていないとき：cool のロゴの円盤がゆっくり回る
+                        LogoDisc(size: 176 * k, arc: true, spin: !still).accessibilityHidden(true)
+                    }
                 }
                 .frame(width: 226 * k, height: 236 * k)
-                TonearmStand(down: false)
+                TonearmStand(down: armDown)
                     .scaleEffect(k, anchor: .topLeading)
                     .frame(width: 70 * k, height: 220 * k, alignment: .topLeading)
                     .padding(.top, 34 * k)
@@ -243,8 +292,11 @@ struct CollectionView: View {
     private func sleeve(_ r: Rec) -> some View {
         let top = r.top
         return ZStack(alignment: .leading) {
-            Vinyl(song: r.song, start: top.seconds, end: top.endSeconds, size: 146)
-                .offset(x: focus == r.id ? 30 : 14)
+            if onDeck?.id != r.id {
+                Vinyl(song: r.song, start: top.seconds, end: top.endSeconds, size: 146)
+                    .matchedGeometryEffect(id: "disc\(r.id)", in: ns)
+                    .offset(x: focus == r.id ? 30 : 14)
+            }
             AsyncImage(url: r.song.artwork(600)) { $0.resizable().scaledToFill() } placeholder: {
                 Color.ink.overlay(Text(r.song.title).font(AppFont.jp(12)).foregroundStyle(.white.opacity(0.7)).padding(8))
             }
@@ -260,10 +312,12 @@ struct CollectionView: View {
         .padding(.top, 12)
         .zIndex(focus == r.id ? 1 : 0)
         .contentShape(Rectangle())
-        .onTapGesture { selected = r }
+        .onTapGesture { put(r) }
         .accessibilityElement()
         .accessibilityLabel("\(r.song.title)、\(r.song.artistName)、\(tab == 0 ? "反応" : "切り抜き") \(r.moments.count)")
         .accessibilityAddTraits(.isButton)
+        .accessibilityHint("プレーヤーに乗せる")
+        .accessibilityAction(named: "プレーヤーに乗せる") { put(r) }
     }
 
     private var caption: some View {
@@ -272,6 +326,9 @@ struct CollectionView: View {
                 Text(r.song.title).font(AppFont.jp(24)).lineLimit(1)
                 Text("\(r.song.artistName)・\(tab == 0 ? "反応" : "切り抜き") \(r.moments.count)")
                     .font(AppFont.jp(14, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
+                Label("押してプレーヤーに乗せる", systemImage: "hand.tap")
+                    .font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub).padding(.top, 4)
+                    .accessibilityHidden(true)
             }
         }
         .padding(.horizontal, 16)
@@ -304,48 +361,204 @@ struct CollectionView: View {
         .frame(maxWidth: .infinity)
     }
 
-    // MARK: 選んだ盤
+    // MARK: 乗せたあと：曲名と「棚に戻す」、YouTube の埋め込み、この盤の収録曲＝この曲の切り抜き
 
-    private func detail(_ s: Rec) -> some View {
-        let first = s.moments[0]
-        let mine = Stores.token(first.id) != nil || (tab == 1 && auth.user != nil)
-        return VStack(spacing: 14) {
-            Dial(
-                size: 170, length: s.song.length, start: first.seconds, end: first.endSeconds, art: s.song.artwork(600),
-                others: s.moments.dropFirst().map { ($0.seconds, $0.endSeconds) }
-            )
-            VStack(spacing: 2) {
-                Text(s.song.title).font(AppFont.jp(17)).lineLimit(1)
-                Text("\(s.song.artistName)・\(s.moments.count)件").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
-            }
-            if let body = first.body, !body.isEmpty {
-                Text("「\(body)」").font(AppFont.jp(15))
-            }
-            HStack(spacing: 8) {
-                Button {
-                    selected = nil
-                    listen = SongRoute(songId: s.song.id, video: first.youtubeId, start: first.seconds, end: first.endSeconds)
-                } label: {
-                    Text("\(clock(first.seconds)) から聴く")
-                }
-                .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
-                Button("閉じる") { selected = nil }
-                    .buttonStyle(PillButtonStyle())
-                if mine {
-                    MomentMenu(moment: first.moment, song: s.song, mine: true) { try await remove(first) }
-                }
-            }
-        }
-        .padding(20)
-        .frame(maxWidth: .infinity)
+    private func clipRoute(_ r: Rec) -> RankRoute {
+        let m = r.moments[min(track, r.moments.count - 1)]
+        return RankRoute(songId: r.song.id, start: m.seconds, end: m.endSeconds, youtubeId: vid(r, track))
     }
 
-    private func remove(_ m: API.MeMoment) async throws {
-        try await API.remove(m.id, token: Stores.token(m.id))
+    private func vid(_ r: Rec, _ i: Int) -> String? {
+        guard r.moments.indices.contains(i) else { return nil }
+        return r.moments[i].youtubeId ?? r.song.youtubeId
+    }
+
+    private func tracks(_ r: Rec) -> some View {
+        let videoWidth = width - 32
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center) {
+                // 曲のページは、いま流している収録曲の動画と区間で開く（動画を選ぶ画面を出さず、区間の頭から流す）
+                NavigationLink(value: clipRoute(r)) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(r.song.title).font(AppFont.jp(26)).lineLimit(1)
+                        Text(r.song.artistName).font(AppFont.jp(14, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("曲のページを開く")
+                Spacer(minLength: 8)
+                Button { back() } label: {
+                    Label("棚に戻す", systemImage: "arrow.uturn.down").font(AppFont.jp(12))
+                        .padding(.horizontal, 12).frame(height: 32).background(.white.opacity(0.85), in: Capsule())
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
+            // 音は YouTube の埋め込みから流す。決まりで隠せないので、収録曲の上に 200×200 以上で出す
+            Group {
+                if let v = vid(r, track) {
+                    let m = r.moments[track]
+                    // 盤ごとに作り直す。同じ曲の別の月の盤は動画が同じなので、動画だけで見分けると前の盤の区間のまま流れる
+                    YouTubePlayer(videoId: v, start: m.seconds, loop: (m.seconds, m.endSeconds), controller: player)
+                        .id("\(r.id)/\(v)")
+                        .overlay {
+                            if player.failed {
+                                Text("この動画は流せません").font(AppFont.jp(13)).foregroundStyle(.white)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.ink)
+                            }
+                        }
+                } else {
+                    Text("この切り抜きには動画がありません").font(AppFont.jp(13)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.ink)
+                }
+            }
+            .frame(width: videoWidth, height: max(200, videoWidth * 9 / 16))
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            VStack(alignment: .leading, spacing: 6) {
+                Text("収録曲").font(AppFont.jp(13)).foregroundStyle(Color.sub).padding(.leading, 4)
+                VStack(spacing: 0) {
+                    ForEach(Array(r.moments.enumerated()), id: \.element.id) { i, m in
+                        if i > 0 { Divider().padding(.leading, 52) }
+                        trackRow(r, i, m)
+                    }
+                }
+                .background(.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }
+        }
+        .padding(.horizontal, 16).padding(.top, 16)
+    }
+
+    /// A1・A2…と、6曲ごとに B 面へ
+    private func side(_ i: Int) -> String {
+        let letters = Array("ABCDEFGH")
+        return "\(letters[min(i / 6, letters.count - 1)])\(i % 6 + 1)"
+    }
+
+    private func trackRow(_ r: Rec, _ i: Int, _ m: API.MeMoment) -> some View {
+        let on = i == track
+        let mine = tab == 1 || Stores.token(m.id) != nil
+        return Button { play(r, i) } label: {
+            HStack(spacing: 10) {
+                Text(side(i)).font(AppFont.num(12)).foregroundStyle(on ? Color.ink : Color.sub).frame(width: 30)
+                Text("\(clock(m.seconds)) – \(clock(m.endSeconds))").font(AppFont.num(15)).lineLimit(1)
+                if let kind = m.kind {
+                    Text(kind.label).font(AppFont.jp(11)).lineLimit(1)
+                        .padding(.horizontal, 8).frame(height: 20).background(Color.pale, in: Capsule())
+                }
+                Spacer(minLength: 4)
+                if on {
+                    Image(systemName: "waveform").font(.system(size: 14, weight: .bold)).foregroundStyle(Color.skyInk)
+                        .symbolEffect(.variableColor.iterative, options: .repeating, isActive: !still && !paused)
+                }
+                ForEach(m.kinds ?? []) { rx in
+                    Image(systemName: rx.symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(rx.fg)
+                        .frame(width: 26, height: 26).background(rx.bg, in: Circle())
+                }
+            }
+            .padding(.horizontal, 12).frame(height: 50)
+            .background(on ? Color.sun.opacity(0.18) : .clear)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            if mine {
+                Button(role: .destructive) { deleting = m } label: { Label("削除", systemImage: "trash") }
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("\(side(i))、\(clock(m.seconds))から\(clock(m.endSeconds))、\(m.kind?.label ?? "")" + ((m.kinds ?? []).isEmpty ? "" : "、" + (m.kinds ?? []).map(\.label).joined(separator: "・")))
+        .accessibilityValue(on ? "流しています" : "")
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint("この区間を流す")
+    }
+
+    // MARK: 動き
+
+    /// 盤を抜き出してプレーヤーへ → アームが降りる → 回る → 切り抜きが流れる
+    private func put(_ r: Rec) {
+        guard onDeck == nil else { return }
+        putting?.cancel()
+        track = 0
+        paused = false
+        focus = r.id
+        if still {
+            onDeck = r; armDown = true; showTracks = true
+            return
+        }
+        withAnimation(.spring(response: 0.55, dampingFraction: 0.82)) { onDeck = r }
+        putting = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.45))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.5)) { armDown = true }
+            try? await Task.sleep(for: .seconds(0.1))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.35)) { showTracks = true }
+        }
+    }
+
+    /// アームが上がって、盤が棚に戻る
+    private func back() {
+        putting?.cancel()
+        if still {
+            armDown = false; showTracks = false; onDeck = nil
+            spinBase = 0; spinStart = nil
+            return
+        }
+        withAnimation(.easeInOut(duration: 0.3)) { armDown = false; showTracks = false }
+        putting = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.25))
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) { onDeck = nil }
+            spinBase = 0
+            spinStart = nil
+        }
+    }
+
+    /// 収録曲の i 番目へ。同じ動画なら区間だけ替え、違う動画なら埋め込みを作り直す
+    private func play(_ r: Rec, _ i: Int) {
+        guard r.moments.indices.contains(i) else { return }
+        let same = vid(r, track) == vid(r, i)
+        track = i
+        paused = false
+        if same {
+            player.setLoop(r.moments[i].seconds, r.moments[i].endSeconds)
+            player.release()
+        }
+    }
+
+    private func togglePause() {
+        paused.toggle()
+        if paused { player.hold() } else { player.release() }
+    }
+
+    /// ほかのタブや画面へ移るときは止める。戻ったら盤を押すと流れる
+    private func stop() {
+        guard onDeck != nil, !paused else { return }
+        paused = true
+        player.hold()
+    }
+
+    private func remove(_ m: API.MeMoment) async {
+        do {
+            try await API.remove(m.id, token: Stores.token(m.id))
+        } catch {
+            self.error = error.localizedDescription
+            return
+        }
         Stores.forgetToken(m.id)
-        selected = nil
+        deleting = nil
         me?.reacted.removeAll { $0.id == m.id }
         me?.mine.removeAll { $0.id == m.id }
+        if let r = onDeck {
+            let left = r.moments.filter { $0.id != m.id }
+            if left.isEmpty {
+                back()
+            } else {
+                onDeck = Rec(id: r.id, song: r.song, moments: left, month: r.month)
+                track = min(track, left.count - 1)
+            }
+        }
         WidgetCenter.shared.reloadAllTimelines()
     }
 }
