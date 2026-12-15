@@ -24,6 +24,14 @@ struct RankingView: View {
     @State private var kind: Kind?
     /// 読んだ並びを、期間・曲か切り抜きか・種類ごとに持っておく。切り替えたら先に出して、裏で読み直す
     @State private var cache: [String: [RankRow]] = [:]
+    /// 並びごとに、サーバーから読んだ数（隠した人の分も数える）と、まだ続きがあるか
+    @State private var served: [String: Int] = [:]
+    @State private var more: [String: Bool] = [:]
+    @State private var loadingMore = false
+    /// 引っぱって読み直し終えたら増やす（軽く震わせる）
+    @State private var refreshed = 0
+    /// 引っぱって読み直した時刻
+    @State private var updatedAt: Date?
     @State private var error: String?
     @Environment(\.tabActive) private var tabActive
     @Environment(\.navigate) private var navigate
@@ -45,6 +53,18 @@ struct RankingView: View {
             .padding(.bottom, 100)
         }
         .scrollIndicators(.hidden)
+        // 下に引っぱって読み直す（今の期間・種類の並びを1ページ目から）
+        .refreshable {
+            // ローカルや速い回線では一瞬で読み終わり、印が見えないまま並びも変わらないので、
+            // 印は少なくとも 0.8 秒出し、読み直した時刻を見出しの下に出す
+            let began = Date.now
+            await load()
+            let rest = 0.8 - Date.now.timeIntervalSince(began)
+            if rest > 0 { try? await Task.sleep(for: .seconds(rest)) }
+            withAnimation(.easeOut(duration: 0.2)) { updatedAt = .now }
+            refreshed += 1
+        }
+        .coolHaptic(.success, trigger: refreshed)
         .background(SkyBackground())
         .foregroundStyle(Color.ink)
         .navigationDestination(for: RankRoute.self) { r in
@@ -61,7 +81,15 @@ struct RankingView: View {
         HStack {
             VStack(alignment: .leading, spacing: 0) {
                 Text("ランキング").font(AppFont.jp(24)).accessibilityAddTraits(.isHeader)
-                Text(songs ? "切り抜きが多い曲" : "リアクションが多い切り抜き").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+                HStack(spacing: 6) {
+                    Text(songs ? "切り抜きが多い曲" : "リアクションが多い切り抜き")
+                    if let updatedAt {
+                        Label("\(updatedAt.formatted(date: .omitted, time: .shortened)) に更新", systemImage: "arrow.clockwise")
+                            .labelStyle(.titleAndIcon)
+                            .transition(.opacity)
+                    }
+                }
+                .font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
             }
             Spacer()
             AccountButton()
@@ -191,11 +219,13 @@ struct RankingView: View {
     // MARK: 4位から
 
     private func list(_ rest: [RankRow]) -> some View {
-        VStack(spacing: 0) {
+        // 下まで来たときだけ読み足すよう、行は見えるところまで作る
+        LazyVStack(spacing: 0) {
             ForEach(Array(rest.enumerated()), id: \.element.id) { i, r in
                 NavigationLink(value: route(r)) {
                     HStack(spacing: 12) {
-                        Text("\(i + 4)").font(AppFont.num(16)).foregroundStyle(Color.sub).frame(width: 22)
+                        // 100位まで出すので、3桁でも1行に収める
+                        Text("\(i + 4)").font(AppFont.num(16)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(Color.sub).frame(width: 30)
                         Dial(size: 44, length: r.song.length, start: r.clip ? r.start : -1, end: r.clip ? r.end : -1, art: r.song.artwork(100))
                         VStack(alignment: .leading, spacing: 1) {
                             Text(r.song.title).font(AppFont.jp(14)).lineLimit(1)
@@ -210,7 +240,12 @@ struct RankingView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
+                // 下まで来たら続きを読み足す（100位まで）
+                .onAppear { if i == rest.count - 1 { Task { await loadMore() } } }
                 if i < rest.count - 1 { Divider().padding(.leading, 90) }
+            }
+            if more[key] == true {
+                ProgressView().frame(maxWidth: .infinity).frame(height: 52)
             }
         }
         .background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -238,21 +273,50 @@ struct RankingView: View {
         RankRoute(songId: r.song.id, start: r.clip ? r.start : nil, end: r.clip ? r.end : nil, youtubeId: r.clip ? r.youtubeId : nil)
     }
 
+    /// サーバーから offset 番目から1ページ読む。返すのは並べる行・読んだ数・続きがあるか
+    private func fetch(offset: Int) async throws -> (rows: [RankRow], count: Int, hasMore: Bool) {
+        let (period, songs, kind) = (period, songs, kind)
+        if songs {
+            let r = try await API.rankSongs(period, kind, offset: offset)
+            return (r.list.map { s in
+                RankRow(id: s.song.id, song: s.song, start: s.sample?.seconds ?? 0, end: s.sample?.endSeconds ?? 0, sub: "切り抜き \(s.posts)", score: s.posts, clip: false)
+            }, r.list.count, r.hasMore)
+        }
+        let r = try await API.rankMoments(period, kind, offset: offset)
+        return (visible(r.list) { $0.authorKey }.map { m in
+            RankRow(id: String(m.id), song: m.song, start: m.seconds, end: m.endSeconds, sub: "\(m.kind.label)・\(clock(m.seconds))", score: period == "all" ? m.likes : (m.periodLikes ?? m.likes), clip: true, youtubeId: m.youtubeId)
+        }, r.list.count, r.hasMore)
+    }
+
+    /// 1ページ目から読み直す
     private func load() async {
-        let (k, period, songs, kind) = (key, period, songs, kind)
+        let k = key
         error = nil
         do {
-            if songs {
-                cache[k] = try await API.rankSongs(period, kind).map { s in
-                    RankRow(id: s.song.id, song: s.song, start: s.sample?.seconds ?? 0, end: s.sample?.endSeconds ?? 0, sub: "切り抜き \(s.posts)", score: s.posts, clip: false)
-                }
-            } else {
-                cache[k] = try await visible(API.rankMoments(period, kind)) { $0.authorKey }.map { m in
-                    RankRow(id: String(m.id), song: m.song, start: m.seconds, end: m.endSeconds, sub: "\(m.kind.label)・\(clock(m.seconds))", score: period == "all" ? m.likes : (m.periodLikes ?? m.likes), clip: true, youtubeId: m.youtubeId)
-                }
-            }
+            let r = try await fetch(offset: 0)
+            cache[k] = r.rows
+            served[k] = r.count
+            more[k] = r.hasMore && r.count < API.rankingMax
         } catch {
             if !Task.isCancelled, cache[k] == nil, k == key { self.error = error.localizedDescription }
+        }
+    }
+
+    /// 続きを読み足す。同じ行が重なって返ってきたら（並びが読むあいだに変わったとき）落とす
+    private func loadMore() async {
+        let k = key
+        guard more[k] == true, !loadingMore, let offset = served[k], offset < API.rankingMax else { return }
+        loadingMore = true
+        defer { loadingMore = false }
+        do {
+            let r = try await fetch(offset: offset)
+            guard k == key else { return }
+            let have = Set((cache[k] ?? []).map(\.id))
+            cache[k, default: []] += r.rows.filter { !have.contains($0.id) }
+            served[k] = offset + r.count
+            more[k] = r.hasMore && r.count > 0 && offset + r.count < API.rankingMax
+        } catch {
+            // 読めなかったら、次に下まで来たときにもう一度
         }
     }
 }
