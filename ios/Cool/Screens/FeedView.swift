@@ -4,7 +4,8 @@ struct FeedView: View {
     /// フィードのタブが見えているか。見えていないときはプレーヤーを止める
     var onScreen = true
     @State private var top = false
-    @State private var loaded: [FeedMoment]?
+    /// 新着と今週の人気を、読んだ分だけ持っておく（切り替えたときに先に出して、裏で読み直す）
+    @State private var lists: [Bool: [FeedMoment]] = [:]
     /// フィードのプレーヤーは1つだけ。切り抜きが変わっても作り直さず、次の動画を読み込む
     @StateObject private var player = PlayerController(publishesTime: false)
     @ObservedObject private var blocked = Stores.blocked
@@ -15,7 +16,7 @@ struct FeedView: View {
     /// 曲のページへ進んでいる間は、フィードの音を止める
     @State private var path = NavigationPath()
 
-    private var list: [FeedMoment]? { loaded.map { visible($0) { $0.authorKey } } }
+    private var list: [FeedMoment]? { lists[top].map { visible($0) { $0.authorKey } } }
 
     /// 1枚ぶん。同じ切り抜きが周ごとに出るので、周の番号と組にして区別する
     private struct Item: Identifiable {
@@ -132,8 +133,8 @@ struct FeedView: View {
             Logo(size: 22, waveColor: .white)
             Spacer()
             HStack(spacing: 2) {
-                seg("新着", !top) { top = false }
-                seg("今週の人気", top) { top = true }
+                seg("新着", !top) { pick(false) }
+                seg("今週の人気", top) { pick(true) }
             }
             .padding(4)
             .background(.white.opacity(0.85), in: Capsule())
@@ -154,15 +155,25 @@ struct FeedView: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
+    /// 新着と今週の人気を切り替える。前に読んだ並びがあれば、その先頭から先に出す
+    private func pick(_ t: Bool) {
+        guard t != top else { return }
+        top = t
+        active = lists[t]?.first.map { Item(round: 0, m: $0).id }
+    }
+
     private func load() async {
-        loaded = nil
+        let t = top
         error = nil
         do {
-            let l = top ? try await API.weeklyTop() : try await API.feed()
-            loaded = l
-            active = l.first.map { Item(round: 0, m: $0).id }
+            let l = t ? try await API.weeklyTop() : try await API.feed()
+            guard t == top else { return }
+            lists[t] = l
+            // 読み直して並びが変わっても、見ている切り抜きが残っていればそのまま
+            if active.flatMap({ index(of: $0) }) == nil { active = l.first.map { Item(round: 0, m: $0).id } }
         } catch {
-            self.error = error.localizedDescription
+            // 切り替えて読み込みが取り消されたときは出さない
+            if !Task.isCancelled, t == top, lists[t] == nil { self.error = error.localizedDescription }
         }
     }
 }

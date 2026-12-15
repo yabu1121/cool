@@ -22,8 +22,13 @@ struct RankingView: View {
     @State private var period = "week"
     @State private var songs = false
     @State private var kind: Kind?
-    @State private var rows: [RankRow]?
+    /// 読んだ並びを、期間・曲か切り抜きか・種類ごとに持っておく。切り替えたら先に出して、裏で読み直す
+    @State private var cache: [String: [RankRow]] = [:]
     @State private var error: String?
+    @Environment(\.tabActive) private var tabActive
+
+    private var key: String { "\(period)-\(songs)-\(kind?.rawValue ?? "all")" }
+    private var rows: [RankRow]? { cache[key] }
 
     private let periods = [("week", "今週"), ("month", "今月"), ("all", "全期間")]
 
@@ -47,7 +52,8 @@ struct RankingView: View {
             SongView(songId: r.songId, clip: r.start.flatMap { s in r.end.map { (s, $0) } }, video: r.youtubeId)
         }
         .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
-        .task(id: "\(period)-\(songs)-\(kind?.rawValue ?? "all")") { await load() }
+        .task(id: key) { await load() }
+        .onChange(of: tabActive) { _, on in if on { Task { await load() } } }
     }
 
     private var controls: some View {
@@ -89,9 +95,7 @@ struct RankingView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if let error {
-            Text(error).font(AppFont.jp(13)).foregroundStyle(.red)
-        } else if let rows {
+        if let rows {
             if rows.isEmpty {
                 VStack(spacing: 10) {
                     LogoDisc(size: 90, arc: true, spin: true)
@@ -125,6 +129,8 @@ struct RankingView: View {
                     }
                 }
             }
+        } else if let error {
+            Text(error).font(AppFont.jp(13)).foregroundStyle(.red)
         } else {
             ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
         }
@@ -162,20 +168,20 @@ struct RankingView: View {
     }
 
     private func load() async {
-        rows = nil
+        let (k, period, songs, kind) = (key, period, songs, kind)
         error = nil
         do {
             if songs {
-                rows = try await API.rankSongs(period, kind).map { s in
+                cache[k] = try await API.rankSongs(period, kind).map { s in
                     RankRow(id: s.song.id, song: s.song, start: s.sample?.seconds ?? 0, end: s.sample?.endSeconds ?? 0, sub: "切り抜き \(s.posts)", score: s.score, clip: false)
                 }
             } else {
-                rows = try await visible(API.rankMoments(period, kind)) { $0.authorKey }.map { m in
+                cache[k] = try await visible(API.rankMoments(period, kind)) { $0.authorKey }.map { m in
                     RankRow(id: String(m.id), song: m.song, start: m.seconds, end: m.endSeconds, sub: "\(m.kind.label) \(clock(m.seconds))", score: period == "all" ? m.likes : (m.periodLikes ?? m.likes), clip: true, youtubeId: m.youtubeId)
                 }
             }
         } catch {
-            self.error = error.localizedDescription
+            if !Task.isCancelled, cache[k] == nil, k == key { self.error = error.localizedDescription }
         }
     }
 }
