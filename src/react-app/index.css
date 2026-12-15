@@ -3264,6 +3264,11 @@ button.srow:hover,
 	font-weight: 700;
 }
 
+.sg-clip-rx {
+	flex-basis: 100%;
+	padding-left: 38px;
+}
+
 .sg-clips-sheet .sg-clips li {
 	margin-top: 8px;
 	padding: 12px;

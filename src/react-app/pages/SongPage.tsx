@@ -23,6 +23,7 @@ import Dial from "../ui/Dial";
 import { Back, Check, Chevron, NavIcon, Pause, Play, Share } from "../ui/Icons";
 import { NAV_ICONS } from "../ui/navIcons";
 import MomentMenu from "../ui/MomentMenu";
+import ReactionBar from "../ui/ReactionBar";
 import VideoPicker from "../ui/VideoPicker";
 import { track } from "../track";
 import LoginNudge from "../ui/LoginNudge";
@@ -746,6 +747,10 @@ const SongPage = () => {
 									</div>
 								</div>
 								<MomentMenu moment={m} song={song} mine={mine} onDelete={mine ? () => removeMoment(m) : undefined} />
+								{/* リアクションは iOS と同じく、この曲の切り抜きの一覧でも付けられる（自分の切り抜きには付けない） */}
+								<div className="sg-clip-rx">
+									<ReactionBar momentId={m.id} counts={m.reactions} disabled={mine} />
+								</div>
 							</li>
 						);
 					})}
