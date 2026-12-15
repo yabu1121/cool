@@ -13,6 +13,9 @@ import PrivacyPage from "./pages/PrivacyPage";
 import RankingPage from "./pages/RankingPage";
 import DeleteAccountPage from "./pages/DeleteAccountPage";
 import SettingsPage from "./pages/SettingsPage";
+import AccountPane from "./pages/settings/AccountPane";
+import NoticesPane from "./pages/settings/NoticesPane";
+import { ContactPane, HiddenPane, LicensesPane, NotifyPane, PlayPane, ReleasesPane } from "./pages/settings/panes";
 import SongPage from "./pages/SongPage";
 import TermsPage from "./pages/TermsPage";
 import { entryOf, track } from "./track";
@@ -29,9 +32,24 @@ const router = createBrowserRouter([
 			{ path: "/ranking", element: <RankingPage /> },
 			{ path: "/ranking/:kind", loader: ({ params }) => redirect(`/ranking?kind=${encodeURIComponent(params.kind ?? "")}`) },
 			{ path: "/me", element: <CollectionPage /> },
-			{ path: "/settings", element: <SettingsPage /> },
+			{
+				path: "/settings",
+				element: <SettingsPage />,
+				children: [
+					// PC では一覧の右にアカウントを出す（スマホは一覧だけ）
+					{ index: true, element: <AccountPane /> },
+					{ path: "account", element: <AccountPane /> },
+					{ path: "notices", element: <NoticesPane /> },
+					{ path: "notify", element: <NotifyPane /> },
+					{ path: "play", element: <PlayPane /> },
+					{ path: "hidden", element: <HiddenPane /> },
+					{ path: "contact", element: <ContactPane /> },
+					{ path: "releases", element: <ReleasesPane /> },
+					{ path: "licenses", element: <LicensesPane /> },
+				],
+			},
 			{ path: "/settings/delete", element: <DeleteAccountPage /> },
-			{ path: "/contact", loader: () => redirect("/settings") },
+			{ path: "/contact", loader: () => redirect("/settings/contact") },
 			{ path: "/terms", element: <TermsPage /> },
 			{ path: "/privacy", element: <PrivacyPage /> },
 			{ path: "/admin", element: <AdminPage /> },

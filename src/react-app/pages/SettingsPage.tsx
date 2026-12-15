@@ -1,113 +1,81 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Link, useLocation } from "react-router";
-import { api } from "../api";
-import Account from "../ui/Account";
-import Consent from "../ui/Consent";
-import { useAgreed } from "../ui/agreements";
+import { Bell, ChevronLeft, ChevronRight, Copyright, EyeOff, FileText, Mail, Megaphone, Shield, Sparkles, SquarePlay } from "lucide-react";
+import { Link, Outlet, useMatch } from "react-router";
+import { authClient } from "../auth";
+import { Face, Group, RowLink, RowPlain } from "./settings/parts";
+import { useProvider } from "./settings/provider";
 import { autoNext, blockedAuthors } from "../ui/store";
+import { useUnread } from "../ui/unread";
 
+// 設定。PC は左に一覧、右に中身の2列。スマホは一覧から奥へ進む（中身のときは一覧を隠す）
 const SettingsPage = () => {
-	const agreedPrivacy = useAgreed("privacy");
+	const atList = useMatch("/settings") !== null;
+	const { data: session } = authClient.useSession();
+	const user = session?.user;
+	const provider = useProvider(user?.id);
+	const unread = useUnread();
 	const blocked = blockedAuthors.use();
 	const advance = autoNext.use();
-	const [body, setBody] = useState("");
-	const [replyTo, setReplyTo] = useState("");
-	const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
-	const [error, setError] = useState<string | null>(null);
-	const { hash } = useLocation();
-
-	useEffect(() => {
-		if (hash === "#contact" || hash === "#account") document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "smooth" });
-	}, [hash]);
-
-	const submit = async (e: FormEvent) => {
-		e.preventDefault();
-		setState("sending");
-		setError(null);
-		try {
-			await api.contact(body, replyTo);
-			setState("sent");
-		} catch (err) {
-			setError((err as Error).message);
-			setState("idle");
-		}
-	};
 
 	return (
-		<div className="wrap stack" style={{ maxWidth: 760 }}>
-			<div className="page-head">
-				<h1 className="page-title">その他</h1>
+		<div className={`wrap settings ${atList ? "at-list" : "at-pane"}`}>
+			<div className="settings-top">
+				{atList ? (
+					<Link to="/" className="back-link sp-only">
+						<ChevronLeft size={18} aria-hidden="true" />
+						フィード
+					</Link>
+				) : (
+					<Link to="/settings" className="back-link sp-only">
+						<ChevronLeft size={18} aria-hidden="true" />
+						設定
+					</Link>
+				)}
+				<h1 className="page-title settings-title">設定</h1>
 			</div>
 
-			<section id="account" className="card stack boom" style={{ scrollMarginTop: 20 }}>
-				<h2 className="section-title">アカウント</h2>
-				<Account />
-			</section>
+			<div className="settings-grid">
+				<nav className="settings-list" aria-label="設定の一覧">
+					<Link to="/settings/account" className="profile-card">
+						{user ? (
+							<>
+								<Face name={user.name} image={user.image} size={44} />
+								<span className="profile-text">
+									<span className="title ellipsis">{user.name}</span>
+									<span className="sub small">{provider ? `${provider} でサインイン中` : "ログイン中"}</span>
+								</span>
+							</>
+						) : (
+							<span className="profile-text">
+								<span className="title">ログイン</span>
+								<span className="sub small">別の端末でも、自分の切り抜きとコレクションが見られます</span>
+							</span>
+						)}
+						<ChevronRight className="srow-chevron" size={16} aria-hidden="true" />
+					</Link>
 
-			<section className="card row boom" style={{ justifyContent: "space-between" }}>
-				<div>
-					<h2 className="section-title">フィードの自動送り</h2>
-					<p className="muted" style={{ margin: "2px 0 0" }}>
-						{advance ? "流し終えたら次の切り抜きへ進みます" : "同じ切り抜きをくり返します"}
-					</p>
+					<Group>
+						<RowLink to="/settings/notices" icon={Bell} label="お知らせ" badge={unread} />
+						<RowLink to="/settings/notify" icon={Megaphone} label="通知" value="アプリだけ" />
+					</Group>
+					<Group>
+						<RowLink to="/settings/play" icon={SquarePlay} label="再生" value={advance ? "自動送り" : "くり返す"} />
+						<RowLink to="/settings/hidden" icon={EyeOff} label="見えなくした人" value={`${blocked.length}人`} />
+					</Group>
+					<Group title="サポート">
+						<RowLink to="/settings/contact" icon={Mail} label="問い合わせ" />
+					</Group>
+					<Group title="cool について">
+						<RowLink to="/settings/releases" icon={Sparkles} label="新しくなったこと" />
+						<RowPlain to="/terms" icon={FileText} label="利用規約" />
+						<RowPlain to="/privacy" icon={Shield} label="プライバシーポリシー" />
+						<RowLink to="/settings/licenses" icon={Copyright} label="ライセンスとほかの規約" />
+					</Group>
+				</nav>
+
+				<div className="settings-pane">
+					<Outlet />
 				</div>
-				<button type="button" className="switch" role="switch" aria-checked={advance} aria-label="フィードの自動送り" onClick={() => autoNext.set(!advance)} />
-			</section>
-
-			<section className="card row boom" style={{ justifyContent: "space-between" }}>
-				<div>
-					<h2 className="section-title">見えなくした人</h2>
-					<p className="muted" style={{ margin: "2px 0 0" }}>
-						{blocked.length > 0 ? `${blocked.length}人の切り抜きを見えなくしています` : "いません"}
-					</p>
-				</div>
-				<button type="button" className="btn small" disabled={blocked.length === 0} onClick={() => blockedAuthors.clear()}>
-					全部戻す
-				</button>
-			</section>
-
-			<section id="contact" className="card boom" style={{ animationDelay: "0.08s", scrollMarginTop: 20 }}>
-				<h2 className="section-title">問い合わせ</h2>
-				{state === "sent" ? (
-					<p style={{ fontWeight: 700 }}>送りました</p>
-				) : (
-					<form className="stack" style={{ marginTop: 10 }} onSubmit={submit}>
-						<p className="muted" style={{ margin: 0 }}>
-							不具合や投稿についての連絡はこちら。
-						</p>
-						<label className="field">
-							内容
-							<textarea className="textarea" rows={5} maxLength={1000} value={body} onChange={(e) => setBody(e.target.value)} required />
-						</label>
-						<label className="field">
-							返事がほしいときの連絡先（なくてもいい）
-							<input className="input" maxLength={100} placeholder="メールアドレスや X の ID" value={replyTo} onChange={(e) => setReplyTo(e.target.value)} />
-						</label>
-						{error && <p className="error">{error}</p>}
-						<Consent scope="privacy" left />
-						<button type="submit" className="btn dark" style={{ alignSelf: "flex-start" }} disabled={state === "sending" || !agreedPrivacy}>
-							{state === "sending" ? "送っています…" : "送る"}
-						</button>
-					</form>
-				)}
-			</section>
-
-			<section className="card boom" style={{ animationDelay: "0.16s" }}>
-				<h2 className="section-title">cool について</h2>
-				<ul className="muted" style={{ margin: "8px 0 0", paddingLeft: 18, lineHeight: 1.9 }}>
-					<li>再生は YouTube の埋め込み</li>
-					<li>曲の情報とジャケット画像は Apple から</li>
-					<li>歌詞は載せていません</li>
-					<li>ログインなしでも使えます</li>
-				</ul>
-				<div className="legal-links" style={{ marginTop: 14 }}>
-					<Link to="/terms">利用規約</Link>
-					<Link to="/privacy">プライバシーポリシー</Link>
-					<a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">
-						YouTube 利用規約
-					</a>
-				</div>
-			</section>
+			</div>
 		</div>
 	);
 };
