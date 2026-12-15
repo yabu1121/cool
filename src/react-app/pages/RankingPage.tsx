@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, clock, KINDS, kindOf, songLength, type Kind, type MomentRanking, type Period, type Song, type SongRanking } from "../api";
-import { useCached } from "../cache";
+import { rememberSongs, useCached } from "../cache";
 import Dial from "../ui/Dial";
 import { blockedAuthors, visibleTo } from "../ui/store";
 import EmptyArt from "../ui/EmptyArt";
@@ -26,7 +26,10 @@ const RankingPage = () => {
 	const blocked = blockedAuthors.use();
 	// 「切り抜き・今週・すべて」はフィードの「今週の人気」と同じものなので、置き場も同じ
 	const fetched = useCached<MomentRanking | SongRanking>(`rank:${type}:${period}:${kind}`, () =>
-		type === "moments" ? api.rankMoments(period, kind) : api.rankSongs(period, kind),
+		(type === "moments" ? api.rankMoments(period, kind) : api.rankSongs(period, kind)).then((r) => {
+			rememberSongs("moments" in r ? r.moments.map((m) => m.song) : r.songs.map((s) => s.song));
+			return r;
+		}),
 	);
 	const rows = useMemo((): Row[] | null => {
 		const r = fetched.data;
