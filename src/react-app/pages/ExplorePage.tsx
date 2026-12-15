@@ -1,11 +1,13 @@
-import { ChevronRight, Link2, Scissors, Search, CircleX } from "lucide-react";
+import { ChevronRight, Link2, MicVocal, Scissors, Search, CircleX } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, clock, isYoutubeLink, KINDS, kindOf, songLength, type Kind, type Song, type SongSummary } from "../api";
 import { rememberSongs, useCached } from "../cache";
+import { artistSongsItunes } from "../itunes";
 import { oneEach, useSongSearch } from "../searchSongs";
 import { LinkResolver } from "../SongSearch";
 import Dial from "../ui/Dial";
+import { Back } from "../ui/Icons";
 import SettingsButton from "../ui/SettingsButton";
 import { useWide } from "../ui/useWide";
 
@@ -68,7 +70,63 @@ const NotYetRow = ({ song }: { song: Song }) => (
 
 const AppleNote = () => <p className="sub small ex-apple">曲の情報は Apple Music から</p>;
 
-// 打ったとき：曲・cool で切り抜かれた → 曲・まだ切り抜かれていない
+// アーティストの曲：cool にある曲が先、そのあと Apple Music にあるまだの曲
+const ArtistView = ({ id, name, onBack }: { id: string; name: string; onBack: () => void }) => {
+	const cool = useCached(`artist:${id}`, () => api.artist(id));
+	const apple = useCached(`artist-apple:${id}`, () => artistSongsItunes(id).catch(() => [] as Song[]));
+	const clipped = cool.data?.songs ?? [];
+	const inCool = new Set([...clipped.map((s) => s.song.id)]);
+	const rest = oneEach([...(cool.data?.others ?? []), ...(apple.data ?? [])].filter((s) => !inCool.has(s.id)));
+	const seen = new Set<string>();
+	const notYet = rest.filter((s) => (seen.has(s.id) ? false : (seen.add(s.id), true)));
+	return (
+		<section className="ex-artist" aria-label={`${name} の曲`}>
+			<div className="ex-artist-head">
+				<button type="button" className="icon-btn ex-back" aria-label="戻る" onClick={onBack}>
+					<Back size={16} />
+				</button>
+				<div style={{ minWidth: 0 }}>
+					<h2 className="ex-artist-name ellipsis">{name}</h2>
+					<div className="sub small">
+						cool に <span className="num">{clipped.length}</span>曲
+						{apple.data && (
+							<>
+								・まだ <span className="num">{notYet.length}</span>曲
+							</>
+						)}
+					</div>
+				</div>
+			</div>
+			{cool.error && <p className="error">{cool.error}</p>}
+			{!cool.data && !cool.error && <p className="muted">読み込み中…</p>}
+			{clipped.length > 0 && (
+				<>
+					<h3 className="ex-sec">曲・cool で切り抜かれた</h3>
+					<ul className="ex-card">
+						{clipped.map((s) => (
+							<SongRow key={s.song.id} s={s} />
+						))}
+					</ul>
+				</>
+			)}
+			{notYet.length > 0 && (
+				<>
+					<h3 className="ex-sec">曲・まだ切り抜かれていない</h3>
+					<ul className="ex-card">
+						{notYet.map((s) => (
+							<NotYetRow key={s.id} song={s} />
+						))}
+					</ul>
+				</>
+			)}
+			<AppleNote />
+		</section>
+	);
+};
+
+type Tab = "all" | "songs" | "artists";
+
+// 打ったとき：アーティスト → 曲・cool で切り抜かれた → 曲・まだ切り抜かれていない
 const Results = ({
 	term,
 	songs,
@@ -76,6 +134,7 @@ const Results = ({
 	error,
 	searching,
 	wide,
+	onArtist,
 }: {
 	term: string;
 	songs: Song[];
@@ -83,7 +142,9 @@ const Results = ({
 	error: string | null;
 	searching: boolean;
 	wide: boolean;
+	onArtist: (id: string, name: string) => void;
 }) => {
+	const [tab, setTab] = useState<Tab>("all");
 	const q = norm(term);
 	const byId = new Map(all.map((s) => [s.song.id, s]));
 	const found = oneEach(songs);
@@ -94,17 +155,61 @@ const Results = ({
 		if (sum && !clipped.includes(sum)) clipped.push(sum);
 	}
 	const notYet = found.filter((s) => !byId.has(s.id));
-	const left = clipped.length > 0 && (
+	// アーティスト名が合う人だけ。cool の曲の数と、結果に出たまだの曲の数を添える
+	const artists = new Map<string, { id: string; name: string; cool: number; more: number }>();
+	for (const s of [...clipped.map((c) => c.song), ...notYet]) {
+		if (!norm(s.artistName).includes(q)) continue;
+		const a = artists.get(s.artistId) ?? { id: s.artistId, name: s.artistName, cool: all.filter((x) => x.song.artistId === s.artistId).length, more: 0 };
+		if (!byId.has(s.id)) a.more += 1;
+		artists.set(s.artistId, a);
+	}
+	const artistList = [...artists.values()].slice(0, 3);
+	const showArtists = tab !== "songs" && artistList.length > 0;
+	const showSongs = tab !== "artists";
+
+	const left = (
 		<>
-			<h3 className="ex-sec">曲・cool で切り抜かれた</h3>
-			<ul className="ex-card">
-				{clipped.slice(0, 10).map((s) => (
-					<SongRow key={s.song.id} s={s} />
-				))}
-			</ul>
+			{showArtists && (
+				<>
+					<h3 className="ex-sec">アーティスト</h3>
+					<ul className="ex-card">
+						{artistList.map((a) => (
+							<li key={a.id}>
+								<button type="button" className="ex-row ex-artist-row" onClick={() => onArtist(a.id, a.name)}>
+									<span className="ex-avatar">
+										<MicVocal size={20} aria-hidden="true" />
+									</span>
+									<span className="ex-row-main">
+										<span className="ex-row-title ellipsis">{a.name}</span>
+										<span className="sub small">
+											cool に <span className="num">{a.cool}</span>曲
+											{a.more > 0 && (
+												<>
+													・まだ <span className="num">{a.more}</span>曲
+												</>
+											)}
+										</span>
+									</span>
+									<ChevronRight size={16} className="ex-chev" aria-hidden="true" />
+								</button>
+							</li>
+						))}
+					</ul>
+				</>
+			)}
+			{showSongs && clipped.length > 0 && (
+				<>
+					<h3 className="ex-sec">曲・cool で切り抜かれた</h3>
+					<ul className="ex-card">
+						{clipped.slice(0, 10).map((s) => (
+							<SongRow key={s.song.id} s={s} />
+						))}
+					</ul>
+				</>
+			)}
 		</>
 	);
-	const right = notYet.length > 0 && (
+	const right = showSongs && notYet.length > 0 && (
 		<>
 			<h3 className="ex-sec">曲・まだ切り抜かれていない</h3>
 			<ul className="ex-card">
@@ -118,6 +223,19 @@ const Results = ({
 
 	return (
 		<div className="ex-results">
+			<div className="seg ex-tabs" role="group" aria-label="探すもの">
+				{(
+					[
+						["all", "すべて"],
+						["songs", "曲"],
+						["artists", "アーティスト"],
+					] as const
+				).map(([id, label]) => (
+					<button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}>
+						{label}
+					</button>
+				))}
+			</div>
 			{searching && (
 				<p className="muted" role="status">
 					探しています…
@@ -146,6 +264,8 @@ const ExplorePage = () => {
 	const sort = params.get("sort") === "popular" ? "popular" : "new";
 	const kindParam = params.get("kind");
 	const kind = isKind(kindParam) ? kindParam : undefined;
+	const artistId = params.get("artist");
+	const artistName = params.get("an") ?? "";
 	const [q, setQ] = useState("");
 	const composing = useRef(false);
 	const term = q.trim();
@@ -174,6 +294,19 @@ const ExplorePage = () => {
 		else next.set(name, value);
 		setParams(next, { replace: true });
 	};
+	const openArtist = (id: string, name: string) => {
+		const next = new URLSearchParams(params);
+		next.set("artist", id);
+		next.set("an", name);
+		setParams(next);
+	};
+	const closeArtist = () => {
+		const next = new URLSearchParams(params);
+		next.delete("artist");
+		next.delete("an");
+		setParams(next, { replace: true });
+	};
+
 	const search = (
 		<label className="search ex-search">
 			{isYoutubeLink(term) ? <Link2 size={18} aria-hidden="true" /> : <Search />}
@@ -184,6 +317,7 @@ const ExplorePage = () => {
 				value={q}
 				onChange={(e) => {
 					setQ(e.target.value);
+					if (artistId) closeArtist();
 				}}
 				onCompositionStart={() => {
 					composing.current = true;
@@ -249,12 +383,14 @@ const ExplorePage = () => {
 		</section>
 	);
 
-	const body = isLink ? (
+	const body = artistId ? (
+		<ArtistView id={artistId} name={artistName} onBack={closeArtist} />
+	) : isLink ? (
 		<div className="ex-link">
 			<LinkResolver url={term} known={known} />
 		</div>
 	) : term ? (
-		<Results term={term} songs={current?.songs ?? []} all={all} error={current?.error ?? null} searching={searching} wide={wide} />
+		<Results term={term} songs={current?.songs ?? []} all={all} error={current?.error ?? null} searching={searching} wide={wide} onArtist={openArtist} />
 	) : wide ? (
 		<div className="ex-browse">
 			<div className="ex-side">
