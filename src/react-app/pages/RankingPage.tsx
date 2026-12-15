@@ -1,5 +1,5 @@
 import { Crown, Scissors, Zap } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, clock, KINDS, kindOf, songLength, type Kind, type MomentRanking, type Period, type Song, type SongRanking } from "../api";
 import { rememberSongs, useCached } from "../cache";
@@ -42,14 +42,35 @@ const RankingPage = () => {
 	const type = params.get("type") === "songs" ? "songs" : "moments";
 	const blocked = blockedAuthors.use();
 	// 「切り抜き・今週・すべて」はフィードの「今週の人気」と同じものなので、置き場も同じ
-	const fetched = useCached<MomentRanking | SongRanking>(`rank:${type}:${period}:${kind}`, () =>
-		(type === "moments" ? api.rankMoments(period, kind) : api.rankSongs(period, kind)).then((r) => {
+	const rankKey = `rank:${type}:${period}:${kind}`;
+	const load = (offset: number) =>
+		(type === "moments" ? api.rankMoments(period, kind, offset) : api.rankSongs(period, kind, offset)).then((r) => {
 			rememberSongs("moments" in r ? r.moments.map((m) => m.song) : r.songs.map((s) => s.song));
 			return r;
-		}),
-	);
-	const rows = useMemo((): Row[] | null => {
+		});
+	const fetched = useCached<MomentRanking | SongRanking>(rankKey, () => load(0));
+	// 下までスクロールしたら、続き（100位まで）を読み足す。最初の分は置き場に持ち、続きはこの画面の中だけで持つ
+	const [more, setMore] = useState<{ key: string; pages: (MomentRanking | SongRanking)[]; loading: boolean }>({ key: rankKey, pages: [], loading: false });
+	const extra = more.key === rankKey ? more : { key: rankKey, pages: [], loading: false };
+	const last = extra.pages.length > 0 ? extra.pages[extra.pages.length - 1] : fetched.data;
+	const hasMore = !!last?.hasMore;
+	const all = useMemo((): MomentRanking | SongRanking | undefined => {
 		const r = fetched.data;
+		if (!r) return undefined;
+		if ("moments" in r) return { ...r, moments: [...r.moments, ...extra.pages.flatMap((p) => ("moments" in p ? p.moments : []))] };
+		return { ...r, songs: [...r.songs, ...extra.pages.flatMap((p) => ("songs" in p ? p.songs : []))] };
+	}, [fetched.data, extra.pages]);
+	const count = all ? ("moments" in all ? all.moments.length : all.songs.length) : 0;
+	const loadMore = () => {
+		if (!hasMore || extra.loading) return;
+		setMore({ ...extra, loading: true });
+		load(count)
+			// 読んでいるあいだに期間や種類を変えたら、届いた分は捨てる
+			.then((r) => setMore((m) => (m.key === rankKey ? { key: rankKey, pages: [...m.pages, r], loading: false } : m)))
+			.catch(() => setMore((m) => (m.key === rankKey ? { ...m, loading: false } : m)));
+	};
+	const rows = useMemo((): Row[] | null => {
+		const r = all;
 		if (!r) return null;
 		if ("moments" in r)
 			return visibleTo(r.moments, blocked).map((m) => ({
@@ -71,7 +92,7 @@ const RankingPage = () => {
 			sub: s.song.artistName,
 			score: s.posts,
 		}));
-	}, [fetched.data, blocked, period]);
+	}, [all, blocked, period]);
 	const periodLabel = PERIODS.find((p) => p.id === period)?.label ?? "";
 
 	const setParam = (name: string, value: string | null) => {
@@ -82,7 +103,24 @@ const RankingPage = () => {
 	};
 
 	const podium = rows?.slice(0, 3) ?? [];
-	const rest = rows?.slice(3, wide ? 10 : 8) ?? [];
+	const rest = rows?.slice(3) ?? [];
+	// 一覧の下の印が見えたら続きを読む。PC は一覧の中をスクロールするので、その中で見る
+	const listBox = useRef<HTMLOListElement>(null);
+	const sentinel = useRef<HTMLLIElement>(null);
+	const loadMoreRef = useRef(loadMore);
+	useEffect(() => {
+		loadMoreRef.current = loadMore;
+	});
+	useEffect(() => {
+		const el = sentinel.current;
+		if (!el) return;
+		const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && loadMoreRef.current(), {
+			root: wide ? listBox.current : null,
+			rootMargin: "200px",
+		});
+		io.observe(el);
+		return () => io.disconnect();
+	}, [wide, hasMore, rest.length]);
 	const empty = rows !== null && rows.length === 0;
 	const kindLabel = kind === "all" ? null : kindOf(kind).label;
 
@@ -209,7 +247,7 @@ const RankingPage = () => {
 					) : (
 						rest.length > 0 && (
 							<section className="rk-list">
-								<ol>
+								<ol ref={listBox}>
 									{rest.map((r, i) => (
 										<li key={r.key}>
 											<Link to={r.to} className="rk-row">
@@ -223,6 +261,11 @@ const RankingPage = () => {
 											</Link>
 										</li>
 									))}
+									{hasMore && (
+										<li ref={sentinel} className="rk-more">
+											<span className="sub small">{extra.loading ? "読み込み中…" : ""}</span>
+										</li>
+									)}
 								</ol>
 							</section>
 						)
