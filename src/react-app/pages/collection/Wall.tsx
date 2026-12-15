@@ -1,5 +1,5 @@
-import { Plus } from "lucide-react";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { Ellipsis, Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { songLength, type Shelf } from "../../api";
 import LoginButtons from "../../ui/LoginButtons";
 import { bigArt, type Rec } from "./records";
@@ -15,6 +15,8 @@ type Props = {
 	/** 自分の棚の盤（棚の id ごと） */
 	shelfRecs: Map<string, Rec[]>;
 	onCreate: (name: string) => Promise<unknown>;
+	onRename: (id: string, name: string) => Promise<unknown>;
+	onDelete: (id: string) => Promise<unknown>;
 	error: string | null;
 };
 
@@ -35,6 +37,77 @@ const Rows = ({ items, per }: { items: ReactNode[]; per: number }) => {
 				</div>
 			))}
 		</>
+	);
+};
+
+const ShelfMenu = ({ shelf, onRename, onDelete }: { shelf: Shelf; onRename: () => void; onDelete: () => void }) => {
+	const [open, setOpen] = useState(false);
+	const [confirm, setConfirm] = useState(false);
+	const box = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (!open) return;
+		const close = (e: PointerEvent) => {
+			if (!box.current?.contains(e.target as Node)) {
+				setOpen(false);
+				setConfirm(false);
+			}
+		};
+		const esc = (e: KeyboardEvent) => {
+			if (e.key === "Escape") {
+				setOpen(false);
+				setConfirm(false);
+			}
+		};
+		document.addEventListener("pointerdown", close);
+		document.addEventListener("keydown", esc);
+		return () => {
+			document.removeEventListener("pointerdown", close);
+			document.removeEventListener("keydown", esc);
+		};
+	}, [open]);
+	return (
+		<div className="wall-menu" ref={box}>
+			<button type="button" className="wall-menu-btn" aria-label={`${shelf.name} のメニュー`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+				<Ellipsis size={18} aria-hidden="true" />
+			</button>
+			{open && (
+				<div className="wall-pop" role="menu" aria-label={`${shelf.name} のメニュー`}>
+					{confirm ? (
+						<>
+							<p className="wall-pop-note">
+								「{shelf.name}」を消しますか？
+								<br />
+								<span className="sub small">中の盤は、月の棚に残ります</span>
+							</p>
+							<button type="button" role="menuitem" className="wall-pop-item danger" onClick={onDelete}>
+								<Trash2 size={16} aria-hidden="true" />
+								消す
+							</button>
+							<button type="button" role="menuitem" className="wall-pop-item" onClick={() => setConfirm(false)}>
+								やめる
+							</button>
+						</>
+					) : (
+						<>
+							<button
+								type="button"
+								role="menuitem"
+								className="wall-pop-item"
+								onClick={() => {
+									setOpen(false);
+									onRename();
+								}}
+							>
+								名前を変える
+							</button>
+							<button type="button" role="menuitem" className="wall-pop-item danger" onClick={() => setConfirm(true)}>
+								棚を消す
+							</button>
+						</>
+					)}
+				</div>
+			)}
+		</div>
 	);
 };
 
@@ -84,9 +157,10 @@ const NameForm = ({
 };
 
 // 棚に並べる：いちばん上に自分の棚（名前を付けて作る）、その下に月ごとの棚。
-const Wall = ({ recs, wide, onPick, shelves, shelfRecs, onCreate, error }: Props) => {
+const Wall = ({ recs, wide, onPick, shelves, shelfRecs, onCreate, onRename, onDelete, error }: Props) => {
 	const per = wide ? 8 : 4;
 	const [creating, setCreating] = useState(false);
+	const [renaming, setRenaming] = useState<string | null>(null);
 	const months: { key: string; label: string; recs: Rec[] }[] = [];
 	for (const r of recs) {
 		const last = months[months.length - 1];
@@ -159,10 +233,25 @@ const Wall = ({ recs, wide, onPick, shelves, shelfRecs, onCreate, error }: Props
 							const list = shelfRecs.get(sh.id) ?? [];
 							return (
 								<section key={sh.id} className="wall-month wall-shelf" aria-label={sh.name}>
-									<h3 className="wall-head">
-										<span className="wall-tag">{sh.name}</span>
-										<span className="sub wall-count">{list.length}枚</span>
-									</h3>
+									{renaming === sh.id ? (
+										<NameForm
+											initial={sh.name}
+											label="棚の名前"
+											submit="変える"
+											onDone={async (name) => {
+												if (name !== null && name !== sh.name) await onRename(sh.id, name);
+												setRenaming(null);
+											}}
+										/>
+									) : (
+										<div className="wall-head-row">
+											<h3 className="wall-head">
+												<span className="wall-tag">{sh.name}</span>
+												<span className="sub wall-count">{list.length}枚</span>
+											</h3>
+											<ShelfMenu shelf={sh} onRename={() => setRenaming(sh.id)} onDelete={() => onDelete(sh.id)} />
+										</div>
+									)}
 									{list.length === 0 ? (
 										<div className="wall-empty-shelf">
 											<p className="sub small">{wide ? "ジャケットをここへ引いて置く" : "ジャケットを長押しして、ここへ置く"}</p>

@@ -6361,6 +6361,17 @@ button.srow:hover,
 	font-size: 17px;
 }
 
+.wall-head-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.wall-head-row .wall-head {
+	padding-bottom: 8px;
+}
+
 /* 棚の名前は、仕切り札と同じ黄色い札に */
 .wall-tag {
 	display: inline-flex;
@@ -6431,6 +6442,68 @@ button.srow:hover,
 
 .wall-login .consent {
 	justify-content: flex-start;
+}
+
+.wall-menu {
+	position: relative;
+}
+
+.wall-menu-btn {
+	display: grid;
+	place-items: center;
+	width: 34px;
+	height: 34px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.85);
+	color: var(--ink);
+	cursor: pointer;
+}
+
+.wall-pop {
+	position: absolute;
+	right: 0;
+	top: 40px;
+	z-index: 20;
+	display: flex;
+	flex-direction: column;
+	min-width: 200px;
+	padding: 6px;
+	border-radius: 16px;
+	background: var(--white);
+	box-shadow: 0 10px 24px rgba(42, 50, 61, 0.18);
+}
+
+.wall-pop-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 12px;
+	border: 0;
+	border-radius: 10px;
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	font-size: 14px;
+	font-weight: 700;
+	text-align: left;
+	cursor: pointer;
+}
+
+.wall-pop-item:hover {
+	background: var(--gray);
+}
+
+.wall-pop-item.danger {
+	color: #c0392b;
+}
+
+.wall-pop-note {
+	margin: 0;
+	padding: 8px 12px;
+	font-size: 14px;
+	font-weight: 700;
 }
 
 /* プレーヤーの棚：自分の棚の区切りは、棚の名前を縦書きで */

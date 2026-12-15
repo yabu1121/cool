@@ -290,6 +290,24 @@ const CollectionPage = () => {
 			setShelfError((e as Error).message);
 		}
 	};
+	const renameShelf = async (id: string, name: string) => {
+		setShelfError(null);
+		try {
+			const { shelf } = await api.renameShelf(id, name);
+			shelfFetch.update({ shelves: (shelves ?? []).map((sh) => (sh.id === id ? shelf : sh)) });
+		} catch (e) {
+			setShelfError((e as Error).message);
+		}
+	};
+	const deleteShelf = async (id: string) => {
+		setShelfError(null);
+		try {
+			await api.deleteShelf(id);
+			shelfFetch.update({ shelves: (shelves ?? []).filter((sh) => sh.id !== id) });
+		} catch (e) {
+			setShelfError((e as Error).message);
+		}
+	};
 	const nothingAtAll = me && me.reacted.length === 0 && me.mine.length === 0;
 
 	return (
@@ -318,7 +336,18 @@ const CollectionPage = () => {
 				(empty && !signedIn ? (
 					<Empty tab={tab} />
 				) : (
-					<Wall key={tab} recs={recs} wide={wide} onPick={pickFromWall} shelves={shelves} shelfRecs={shelfRecs} onCreate={createShelf} error={shelfError} />
+					<Wall
+						key={tab}
+						recs={recs}
+						wide={wide}
+						onPick={pickFromWall}
+						shelves={shelves}
+						shelfRecs={shelfRecs}
+						onCreate={createShelf}
+						onRename={renameShelf}
+						onDelete={deleteShelf}
+						error={shelfError}
+					/>
 				))}
 
 			{me && view === "player" && (
