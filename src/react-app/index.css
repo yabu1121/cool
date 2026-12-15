@@ -6347,3 +6347,20 @@ button.srow:hover,
 		flex: none;
 	}
 }
+
+/* プレーヤーの棚：自分の棚の区切りは、棚の名前を縦書きで */
+.crate-shelf-name {
+	max-height: 132px;
+	overflow: hidden;
+	writing-mode: vertical-rl;
+	text-orientation: upright;
+	letter-spacing: 0.05em;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+@media (min-width: 900px) {
+	.crate-shelf-name {
+		max-height: 180px;
+	}
+}

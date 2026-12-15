@@ -1,7 +1,7 @@
 import { Disc3, LayoutGrid, Pointer, Radio, Scissors, Undo2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { api, type Me } from "../api";
+import { api, type Me, type Shelf } from "../api";
 import { useCached } from "../cache";
 import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import LoginButtons from "../ui/LoginButtons";
@@ -10,7 +10,7 @@ import { useWide } from "../ui/useWide";
 import Crate from "./collection/Crate";
 import Deck from "./collection/Deck";
 import { fly, useReduced } from "./collection/motion";
-import { monthSummary, toRecords, type Rec, type Tab } from "./collection/records";
+import { monthSummary, shelfRecords, toRecords, type Rec, type Tab } from "./collection/records";
 import Tracks from "./collection/Tracks";
 import Wall from "./collection/Wall";
 
@@ -70,8 +70,18 @@ const CollectionPage = () => {
 
 	const recs = useMemo(() => (me ? toRecords(tab === "mine" ? me.mine : me.reacted, tab) : []), [me, tab]);
 	const summary = useMemo(() => monthSummary(me?.reacted ?? [], now), [me, now]);
+
+	// 自分の棚（ログインしている人だけ）
+	const signedIn = !!me?.user;
+	const shelfFetch = useCached<{ shelves: Shelf[] }>(signedIn ? "shelves" : "shelves:none", () =>
+		signedIn ? api.shelves() : Promise.resolve({ shelves: [] }),
+	);
+	const shelves = useMemo(() => (signedIn ? (shelfFetch.data?.shelves ?? []) : null), [signedIn, shelfFetch.data]);
+	const myShelfRecs = useMemo(() => (me && shelves ? shelfRecords(shelves, me) : []), [me, shelves]);
+	// プレーヤーの見せ方の棚は、自分の棚（棚の名前の札で区切る）のあとに月の棚
+	const crateRecs = useMemo(() => [...myShelfRecs, ...recs], [myShelfRecs, recs]);
 	const [focus, setFocus] = useState(0);
-	const focused = recs[Math.min(focus, recs.length - 1)] ?? null;
+	const focused = crateRecs[Math.min(focus, crateRecs.length - 1)] ?? null;
 
 	// プレーヤーに乗っている盤と、その動き
 	const [placed, setPlaced] = useState<Rec | null>(null);
@@ -132,7 +142,7 @@ const CollectionPage = () => {
 		setArmDown(false);
 		setShowTracks(false);
 		player.current?.pause();
-		const index = recs.findIndex((r) => r.key === rec.key);
+		const index = crateRecs.findIndex((r) => r.key === rec.key);
 		if (index >= 0) setFocus(index);
 		const done = () => {
 			const src = deckDisc.current?.parentElement?.querySelector<HTMLElement>(".vinyl");
@@ -167,7 +177,7 @@ const CollectionPage = () => {
 
 	// 棚で押した盤は、プレーヤーに切り替えてから乗せる
 	const pickFromWall = (rec: Rec, disc: HTMLElement) => {
-		const index = recs.findIndex((r) => r.key === rec.key);
+		const index = crateRecs.findIndex((r) => r.key === rec.key);
 		if (index >= 0) setFocus(index);
 		setView("player");
 		put(rec, disc);
@@ -250,11 +260,11 @@ const CollectionPage = () => {
 		</div>
 	);
 
-	const crate = recs.length > 0 && (
+	const crate = crateRecs.length > 0 && (
 		<Crate
-			recs={recs}
+			recs={crateRecs}
 			wide={wide}
-			focus={Math.min(focus, recs.length - 1)}
+			focus={Math.min(focus, crateRecs.length - 1)}
 			onFocus={setFocus}
 			onPut={put}
 			hiddenKey={hiddenKey}
@@ -263,7 +273,7 @@ const CollectionPage = () => {
 			dim={!!placed}
 		/>
 	);
-	const empty = me && recs.length === 0;
+	const empty = me && crateRecs.length === 0;
 	const nothingAtAll = me && me.reacted.length === 0 && me.mine.length === 0;
 
 	return (
