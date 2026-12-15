@@ -81,15 +81,69 @@ export const autoNext = {
 		),
 };
 
+// localStorage に置く1つの値。変わったら使っている部品に知らせる
+const createValue = <T>(key: string, read: (raw: string | null) => T, write: (v: T) => string) => {
+	const listeners = new Set<() => void>();
+	const load = () => {
+		try {
+			return read(localStorage.getItem(key));
+		} catch {
+			return read(null);
+		}
+	};
+	let snapshot = load();
+	return {
+		get: () => snapshot,
+		set: (v: T) => {
+			snapshot = v;
+			try {
+				localStorage.setItem(key, write(v));
+			} catch {
+				// 保存できなくても、開いている間は効かせる
+			}
+			for (const l of listeners) l();
+		},
+		use: () =>
+			useSyncExternalStore(
+				(l) => {
+					listeners.add(l);
+					return () => {
+						listeners.delete(l);
+					};
+				},
+				() => snapshot,
+			),
+	};
+};
+
+// 区間を何回流してから次の切り抜きへ進むか（1〜3）
+export const repeatCount = createValue(
+	"cool:repeat",
+	(raw) => {
+		const n = Number(raw);
+		return n === 2 || n === 3 ? n : 1;
+	},
+	String,
+);
+
+// 音を出して始めるか。切ると、音を消して始める
+export const soundOnStart = createValue(
+	"cool:sound",
+	(raw) => raw !== "off",
+	(on) => (on ? "on" : "off"),
+);
+
 // 開発中（vite の開発サーバーと E2E）は、裏で音が鳴らないように音を消して始める。
 // 音つきで確かめたいときは localStorage に cool:dev-sound=1 を入れる
 export const startsMuted = () => {
-	if (!import.meta.env.DEV) return false;
-	try {
-		return localStorage.getItem("cool:dev-sound") !== "1";
-	} catch {
-		return true;
+	if (import.meta.env.DEV) {
+		try {
+			if (localStorage.getItem("cool:dev-sound") !== "1") return true;
+		} catch {
+			return true;
+		}
 	}
+	return !soundOnStart.get();
 };
 
 export const canSetVolume = () =>
