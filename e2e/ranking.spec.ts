@@ -36,3 +36,16 @@ test("絞った種類にまだないときは、表彰台の形を残して、�
 	await expect(page.getByText(/今週の「ベース」の切り抜きは/)).toBeVisible();
 	await expect(page.getByRole("link", { name: "ベースで切り抜く" })).toHaveAttribute("href", "/post");
 });
+
+test("ランキングの API は offset と limit で続きを返し、100位までで止まる", async ({ request }) => {
+	const ok = await request.get("/api/ranking?type=moments&period=all&offset=0&limit=50");
+	expect(ok.status()).toBe(200);
+	const body = (await ok.json()) as { moments: unknown[]; hasMore: boolean };
+	expect(body.moments.length).toBeLessThanOrEqual(50);
+	expect(typeof body.hasMore).toBe("boolean");
+	// 99位から50件を頼んでも、100位までしか返さず、続きはない
+	const tail = (await (await request.get("/api/ranking?type=songs&period=all&offset=99&limit=50")).json()) as { songs: unknown[]; hasMore: boolean };
+	expect(tail.songs.length).toBeLessThanOrEqual(1);
+	expect(tail.hasMore).toBe(false);
+	for (const q of ["offset=100", "offset=-1", "limit=0", "limit=51", "offset=1.5"]) expect((await request.get(`/api/ranking?${q}`)).status()).toBe(400);
+});

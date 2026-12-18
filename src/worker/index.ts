@@ -156,7 +156,10 @@ const BODY_MAX = 200;
 const RANGE_MAX = 60;
 const FEED_SIZE = 30;
 const SONG_MOMENTS_MAX = 500;
+// ランキングは100位まで。一度に返すのは limit 件（既定30、最大50）で、続きは offset を付けて読む
 const RANKING_SIZE = 30;
+const RANKING_MAX = 100;
+const RANKING_PAGE_MAX = 50;
 const SONG_ID = /^\d{1,20}$/;
 const MOMENT_ID = /^\d{1,12}$/;
 const ANON = "名無し";
@@ -915,25 +918,42 @@ app.get("/api/ranking", async (c) => {
 	}
 	const kind = isKind(kindParam) ? kindParam : null;
 	const type = c.req.query("type") === "songs" ? "songs" : "moments";
+	const offsetParam = c.req.query("offset");
+	const limitParam = c.req.query("limit");
+	const offset = offsetParam === undefined ? 0 : Number(offsetParam);
+	const asked = limitParam === undefined ? RANKING_SIZE : Number(limitParam);
+	if (!Number.isInteger(offset) || offset < 0 || offset >= RANKING_MAX) return c.json({ error: "offset が正しくありません" }, 400);
+	if (!Number.isInteger(asked) || asked < 1 || asked > RANKING_PAGE_MAX) return c.json({ error: "limit が正しくありません" }, 400);
+	// 100位より先は返さない
+	const limit = Math.min(asked, RANKING_MAX - offset);
+	// 1件多く読んで、続きがあるかを決める（100位に着いたら続きはない）
+	const more = <T>(rows: T[]) => ({ rows: rows.slice(0, limit), hasMore: rows.length > limit && offset + limit < RANKING_MAX });
 	const since = periodStart(period);
 	const kindFilter = kind ? eq(moments.kind, kind) : undefined;
 
 	if (type === "moments") {
 		const n = since ? sql<number>`count(${likes.id})` : moments.likes;
 		const base = db(c.env).select({ moment: publicMoment, song: songs, n }).from(moments).innerJoin(songs, eq(moments.songId, songs.id));
-		const rows = since
+		const read = since
 			? await base
 					.innerJoin(likes, eq(likes.momentId, moments.id))
 					.where(and(visible, kindFilter, sql`${likes.createdAt} >= ${Math.floor(since.getTime() / 1000)}`))
 					.groupBy(moments.id)
-					.orderBy(desc(n), desc(moments.createdAt))
-					.limit(RANKING_SIZE)
-			: await base.where(and(visible, kindFilter)).orderBy(desc(moments.likes), desc(moments.createdAt)).limit(RANKING_SIZE);
+					.orderBy(desc(n), desc(moments.createdAt), desc(moments.id))
+					.limit(limit + 1)
+					.offset(offset)
+			: await base
+					.where(and(visible, kindFilter))
+					.orderBy(desc(moments.likes), desc(moments.createdAt), desc(moments.id))
+					.limit(limit + 1)
+					.offset(offset);
+		const { rows, hasMore } = more(read);
 		return c.json({
 			period,
 			kind,
 			type,
 			since,
+			hasMore,
 			moments: await withReactions(
 				c.env,
 				rows.map((r) => ({ ...r.moment, song: r.song, periodLikes: Number(r.n) })),
@@ -958,11 +978,14 @@ app.get("/api/ranking", async (c) => {
 	const score = new Map<string, { posts: number; likes: number }>();
 	for (const r of posted) score.set(r.songId, { posts: r.n, likes: 0 });
 	for (const r of liked) score.set(r.songId, { posts: score.get(r.songId)?.posts ?? 0, likes: r.n });
-	const ranked = [...score.entries()]
-		.map(([songId, v]) => ({ songId, ...v, score: v.posts + v.likes }))
-		.sort((a, b) => b.score - a.score)
-		.slice(0, RANKING_SIZE);
-	if (ranked.length === 0) return c.json({ period, kind, type, since, songs: [] });
+	const { rows: ranked, hasMore } = more(
+		[...score.entries()]
+			.map(([songId, v]) => ({ songId, ...v, score: v.posts + v.likes }))
+			// 同じ点のときも並びが変わらないように（続きを読んだときに重なったり抜けたりしないように）
+			.sort((a, b) => b.score - a.score || (a.songId < b.songId ? -1 : a.songId > b.songId ? 1 : 0))
+			.slice(offset, offset + limit + 1),
+	);
+	if (ranked.length === 0) return c.json({ period, kind, type, since, hasMore: false, songs: [] });
 
 	const ids = ranked.map((r) => r.songId);
 	const [songRows, momentRows] = await Promise.all([
@@ -982,6 +1005,7 @@ app.get("/api/ranking", async (c) => {
 		kind,
 		type,
 		since,
+		hasMore,
 		songs: ranked.flatMap((r) => {
 			const song = songById.get(r.songId);
 			return song ? [{ song, posts: r.posts, likes: r.likes, score: r.score, sample: topMoment.get(r.songId) ?? null }] : [];
