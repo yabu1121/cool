@@ -6,6 +6,7 @@ import { fetchCached, forget } from "./cache";
 import { myReactions } from "./ui/store";
 import { BottomNav, SideRail } from "./ui/Nav";
 import Sky from "./ui/Sky";
+import Welcome from "./ui/Welcome";
 
 const Layout = () => {
 	const { pathname } = useLocation();
@@ -18,7 +19,7 @@ const Layout = () => {
 	useEffect(() => {
 		if (lastUser.current === userId) return;
 		lastUser.current = userId;
-		forget("me", "song:");
+		forget("me", "song:", "notices:");
 	}, [userId]);
 
 	useEffect(() => {
@@ -42,6 +43,7 @@ const Layout = () => {
 				<Outlet />
 			</main>
 			{pathname !== "/post" && <BottomNav />}
+			<Welcome />
 		</div>
 	);
 };

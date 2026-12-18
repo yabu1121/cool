@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { api, clock, KINDS, kindOf, songLength, type Kind, type MomentRanking, type Period, type Song, type SongRanking } from "../api";
 import { rememberSongs, useCached } from "../cache";
 import Dial from "../ui/Dial";
+import SettingsButton from "../ui/SettingsButton";
 import { blockedAuthors, visibleTo } from "../ui/store";
 import EmptyArt from "../ui/EmptyArt";
 
@@ -75,6 +76,9 @@ const RankingPage = () => {
 					<h1 className="page-title">{periodLabel}のランキング</h1>
 					<div className="sub small">{type === "moments" ? "リアクションが多い切り抜き" : "切り抜きが多い曲"}</div>
 				</div>
+				<span className="sp-only">
+					<SettingsButton />
+				</span>
 			</div>
 
 			<div className="row" style={{ flexWrap: "wrap" }}>
