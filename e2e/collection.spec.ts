@@ -118,6 +118,40 @@ test("動きを減らす設定では、回転・3D を止める", async ({ page 
 	await expect(page.locator(".deck-spin.spinning")).toHaveCount(0);
 });
 
+test("見せ方を棚に切り替えると、月ごとの棚板に並ぶ。押すとプレーヤーに切り替わって乗る", async ({ page, isMobile }) => {
+	await mockMe(page);
+	await page.goto("/me");
+	const views = page.getByRole("group", { name: "見せ方" });
+	await expect(views.getByRole("button", { name: "プレーヤー" })).toHaveAttribute("aria-pressed", "true");
+	await views.getByRole("button", { name: "棚" }).click();
+	await expect(page).toHaveURL(/view=shelf/);
+	const dec = page.getByRole("region", { name: /^\d+月$/ }).first();
+	await expect(dec.getByRole("heading")).toContainText("5枚");
+	// スマホは1段4枚、PC は1段8枚
+	await expect(dec.locator(".wall-row")).toHaveCount(isMobile ? 2 : 1);
+	await expect(dec.locator(".wall-row").first().locator(".wall-item")).toHaveCount(isMobile ? 4 : 5);
+	// 数はジャケットの外に
+	await expect(dec.getByText("×4")).toBeVisible();
+	await dec.getByRole("button", { name: /^ライラック .*をプレーヤーに乗せる$/ }).click();
+	await expect(page).not.toHaveURL(/view=shelf/);
+	await expect(page.getByRole("heading", { name: "ライラック" })).toBeVisible();
+	await expect(page.getByRole("list", { name: "収録曲" }).getByRole("button")).toHaveCount(1);
+	await expect(page.locator(".arm-swing.down")).toHaveCount(1);
+});
+
+test("棚の見せ方でも、動きを減らす設定ではばねで立たせない", async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await mockMe(page);
+	await page.goto("/me?view=shelf");
+	await expect(page.locator(".wall-item").first()).toBeVisible();
+	expect(
+		await page
+			.locator(".wall-item")
+			.first()
+			.evaluate((el) => getComputedStyle(el).animationName),
+	).toBe("none");
+});
+
 test("盤は流れているあいだ毎フレーム回り、止めるとその角度のまま止まる", async ({ page }) => {
 	await mockMe(page);
 	await page.goto("/me");

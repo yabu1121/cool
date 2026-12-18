@@ -1,4 +1,4 @@
-import { Pointer, Radio, Scissors, Undo2, VolumeX } from "lucide-react";
+import { Disc3, LayoutGrid, Pointer, Radio, Scissors, Undo2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, type Me } from "../api";
@@ -12,6 +12,7 @@ import Deck from "./collection/Deck";
 import { fly, useReduced } from "./collection/motion";
 import { monthSummary, toRecords, type Rec, type Tab } from "./collection/records";
 import Tracks from "./collection/Tracks";
+import Wall from "./collection/Wall";
 
 // 乗せる動きの間（iOS の試作と同じ）：盤が飛ぶ → 0.45秒でアームが降りる → 0.5秒で収録曲が出る
 const ARM_AT = 450;
@@ -59,6 +60,8 @@ const LoginCard = () => (
 const CollectionPage = () => {
 	const [params, setParams] = useSearchParams();
 	const tab: Tab = params.get("tab") === "mine" ? "mine" : "reacted";
+	// 見せ方：プレーヤー（ターンテーブルとめくる棚）か、棚（月ごとの棚板に並べる）
+	const view = params.get("view") === "shelf" ? "shelf" : "player";
 	const wide = useWide();
 	const reduced = useReduced();
 	const fetched = useCached<Me>("me", api.me);
@@ -145,6 +148,29 @@ const CollectionPage = () => {
 		};
 		if (reduced) done();
 		else later(done, ARM_UP);
+	};
+
+	// 棚の見せ方へ切り替えるときは、乗っている盤をそのまま下ろす
+	const setView = (v: "player" | "shelf") => {
+		const next = new URLSearchParams(params);
+		if (v === "shelf") {
+			next.set("view", "shelf");
+			timers.current.forEach(clearTimeout);
+			timers.current = [];
+			setPlaced(null);
+			setArmDown(false);
+			setShowTracks(false);
+			setHiddenKey(null);
+		} else next.delete("view");
+		setParams(next, { replace: true });
+	};
+
+	// 棚で押した盤は、プレーヤーに切り替えてから乗せる
+	const pickFromWall = (rec: Rec, disc: HTMLElement) => {
+		const index = recs.findIndex((r) => r.key === rec.key);
+		if (index >= 0) setFocus(index);
+		setView("player");
+		put(rec, disc);
 	};
 
 	// 次の切り抜きへ。同じ動画なら、その場で区間の頭へ
@@ -241,9 +267,17 @@ const CollectionPage = () => {
 	const nothingAtAll = me && me.reacted.length === 0 && me.mine.length === 0;
 
 	return (
-		<div className={`col ${placed ? "placed" : ""}`}>
+		<div className={`col ${placed ? "placed" : ""} ${view}`}>
 			<div className="col-head">
 				<h1 className="page-title">コレクション</h1>
+				<div className="seg col-view" role="group" aria-label="見せ方">
+					<button type="button" aria-label="プレーヤー" aria-pressed={view === "player"} onClick={() => setView("player")}>
+						<Disc3 size={wide ? 20 : 18} aria-hidden="true" />
+					</button>
+					<button type="button" aria-label="棚" aria-pressed={view === "shelf"} onClick={() => setView("shelf")}>
+						<LayoutGrid size={wide ? 20 : 18} aria-hidden="true" />
+					</button>
+				</div>
 				<span className="sp-only">
 					<SettingsButton />
 				</span>
@@ -253,7 +287,9 @@ const CollectionPage = () => {
 			{fetched.error && <p className="error">{fetched.error}</p>}
 			{!me && !fetched.error && <p className="muted">読み込み中…</p>}
 
-			{me && (
+			{me && view === "shelf" && (empty ? <Empty tab={tab} /> : <Wall key={tab} recs={recs} wide={wide} onPick={pickFromWall} />)}
+
+			{me && view === "player" && (
 				<>
 					<div className="col-top">
 						<Deck
