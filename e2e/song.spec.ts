@@ -43,6 +43,8 @@ test("スマホは、この曲の切り抜きを上のボタンからシート�
 	await page.getByRole("button", { name: /この曲の切り抜き/ }).click();
 	const sheet = page.getByRole("dialog", { name: "この曲の切り抜き" });
 	await expect(sheet).toBeVisible();
+	// リアクションは iOS と同じく、一覧からも付けられる
+	await expect(sheet.getByRole("group", { name: "リアクション" }).first()).toBeVisible();
 	await sheet
 		.getByRole("button", { name: /から再生/ })
 		.first()
@@ -63,6 +65,7 @@ test("PC は、この曲の切り抜きを動画の下に出し、右のパネ�
 	test.skip(info.project.name !== "desktop", "PC だけ");
 	await openSong(page);
 	await expect(page.getByRole("heading", { name: /この曲の切り抜き|この動画の切り抜き/ })).toBeVisible();
+	await expect(page.locator(".sg-clips-card").getByRole("group", { name: "リアクション" }).first()).toBeVisible();
 	const panel = page.getByRole("region", { name: "切り抜く" });
 	await expect(panel.getByRole("button", { name: "ここから" })).toBeVisible();
 	await expect(panel.getByText("スペースキーでも「ここから」「ここまで」")).toBeVisible();

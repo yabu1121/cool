@@ -23,6 +23,7 @@ import Dial from "../ui/Dial";
 import { Back, Check, Chevron, NavIcon, Pause, Play, Share } from "../ui/Icons";
 import { NAV_ICONS } from "../ui/navIcons";
 import MomentMenu from "../ui/MomentMenu";
+import ReactionBar from "../ui/ReactionBar";
 import VideoPicker from "../ui/VideoPicker";
 import { track } from "../track";
 import LoginNudge from "../ui/LoginNudge";
@@ -267,7 +268,7 @@ const SongPage = () => {
 	const { song } = detail;
 	const videos = detail.videos ?? [];
 	const fallback = startAt !== undefined || videos.length <= 1 ? (song.youtubeId ?? videos[0]?.youtubeId ?? null) : null;
-	const current = choosing || broken ? null : (picked ?? fallback);
+	const current = broken ? null : (picked ?? fallback);
 	const currentVideo = videos.find((v) => v.youtubeId === current) ?? null;
 	const duration = currentVideo?.seconds ?? songLength(song);
 	const forVideo = current ? sorted.filter((m) => (m.youtubeId ?? song.youtubeId) === current) : sorted;
@@ -454,7 +455,7 @@ const SongPage = () => {
 		}
 	};
 
-	const changeVideo = videos.length > 0 || current ? () => setChoosing(true) : undefined;
+	const changeVideo = () => setChoosing(true);
 	const togglePlay = () => player.current?.toggle();
 	const shownRange = clip ?? marking;
 	const playLabel = playing ? "一時停止" : "再生";
@@ -746,6 +747,10 @@ const SongPage = () => {
 									</div>
 								</div>
 								<MomentMenu moment={m} song={song} mine={mine} onDelete={mine ? () => removeMoment(m) : undefined} />
+								{/* リアクションは iOS と同じく、この曲の切り抜きの一覧でも付けられる（自分の切り抜きには付けない） */}
+								<div className="sg-clip-rx">
+									<ReactionBar momentId={m.id} counts={m.reactions} disabled={mine} />
+								</div>
 							</li>
 						);
 					})}
@@ -787,17 +792,24 @@ const SongPage = () => {
 		<VideoPicker songId={song.id} videos={videos} current={picked} onPick={pickVideo} />
 	);
 
+	// 動画を変える：PC は真ん中のダイアログ、スマホは下からのシート。流している動画はそのまま
+	const videoSheet = (
+		<Sheet open={choosing} onClose={() => setChoosing(false)} label="切り抜く動画" className="vp-sheet">
+			<VideoPicker songId={song.id} videos={videos} current={current} onPick={pickVideo} mode="change" />
+		</Sheet>
+	);
+
 	if (wide) {
 		return (
 			<div className="song-page sg">
 				<div className="sg-main">
 					<SongHead song={song}>
-						{song.storeUrl && (
+						{current && song.storeUrl && (
 							<a className="sg-pill link" href={song.storeUrl} target="_blank" rel="noopener noreferrer">
 								Apple Music で聴く
 							</a>
 						)}
-						{current && changeVideo && (
+						{current && (
 							<button type="button" className="sg-pill" onClick={changeVideo}>
 								<SquarePlay size={14} aria-hidden="true" />
 								動画を変える
@@ -805,7 +817,7 @@ const SongPage = () => {
 						)}
 					</SongHead>
 					{video}
-					<section className="sg-clips-card boom">{clipList()}</section>
+					{current && <section className="sg-clips-card boom">{clipList()}</section>}
 				</div>
 				<section className="sg-panel" aria-label="切り抜く">
 					{current ? (
@@ -823,6 +835,7 @@ const SongPage = () => {
 						</div>
 					)}
 				</section>
+				{videoSheet}
 			</div>
 		);
 	}
@@ -849,6 +862,7 @@ const SongPage = () => {
 			<Sheet open={clipsOpen} onClose={() => setClipsOpen(false)} label="この曲の切り抜き" className="sg-clips-sheet">
 				{clipList(() => setClipsOpen(false))}
 			</Sheet>
+			{videoSheet}
 		</div>
 	);
 };

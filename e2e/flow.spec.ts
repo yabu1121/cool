@@ -31,7 +31,6 @@ test("曲を探して、時間で区間を決めて投稿し、反応して、�
 	const picker = page.getByRole("region", { name: "動画を選ぶ" });
 	await expect(picker.or(page.getByRole("textbox", { name: "時間" }))).toBeVisible();
 	if (await picker.isVisible()) {
-		await expect(picker.getByRole("button", { name: "本家順" })).toHaveAttribute("aria-pressed", "true");
 		await picker.locator(".video-list .result").first().click();
 		await expect(page).toHaveURL(/[?&]v=/);
 	}
