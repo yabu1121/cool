@@ -71,3 +71,23 @@ test("棚は1人20個まで", async ({ request }) => {
 	for (let i = 0; i < 20; i++) expect((await request.post("/api/shelves", { headers: from(i), data: { name: `棚${i}` } })).status()).toBe(200);
 	expect((await request.post("/api/shelves", { headers: from(21), data: { name: "21個目" } })).status()).toBe(400);
 });
+
+test("同時に作っても、棚は20個を超えない", async ({ request }) => {
+	const me = makeUser();
+	const from = (i: number) => ({ ...me.headers, "CF-Connecting-IP": `10.40.${Math.floor(Math.random() * 250)}.${i}` });
+	const sent = await Promise.all(Array.from({ length: 25 }, (_, i) => request.post("/api/shelves", { headers: from(i), data: { name: `棚${i}` } })));
+	expect(sent.filter((r) => r.status() === 200)).toHaveLength(20);
+	const { shelves } = (await (await request.get("/api/shelves", { headers: me.headers })).json()) as { shelves: unknown[] };
+	expect(shelves).toHaveLength(20);
+});
+
+test("形のおかしい id や、ない棚は 404", async ({ request }) => {
+	const me = makeUser();
+	const missing = "00000000-0000-0000-0000-000000000000";
+	expect((await request.patch("/api/shelves/abc", { headers: me.headers, data: { name: "x" } })).status()).toBe(404);
+	expect((await request.put("/api/shelves/abc/songs", { headers: me.headers, data: { songIds: [] } })).status()).toBe(404);
+	expect((await request.delete(`/api/shelves/${missing}`, { headers: me.headers })).status()).toBe(404);
+	expect((await request.put(`/api/shelves/${missing}/songs`, { headers: me.headers, data: { songIds: [] } })).status()).toBe(404);
+	// ログインしていなければ、id の形より先に 401
+	expect((await request.delete("/api/shelves/abc")).status()).toBe(401);
+});
