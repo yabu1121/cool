@@ -1246,124 +1246,6 @@ select {
 	}
 }
 
-/* collection */
-
-.collection-grid {
-	display: flex;
-	flex-direction: column;
-	gap: 18px;
-}
-
-.stats {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 8px;
-	margin-top: 8px;
-}
-
-.rx-meter {
-	display: flex;
-	height: 10px;
-	margin-top: 14px;
-	border-radius: 999px;
-	overflow: hidden;
-	background: var(--gray);
-}
-
-.shelf {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 10px;
-	align-items: start;
-}
-
-.jacket {
-	position: relative;
-	aspect-ratio: 1 / 1;
-	padding: 0;
-	border: 0;
-	border-radius: 14px;
-	overflow: hidden;
-	background: var(--pale);
-}
-
-.jacket:nth-child(3n + 2) {
-	margin-top: 22px;
-}
-
-.jacket[aria-pressed="true"] {
-	outline: 3px solid var(--ink);
-	outline-offset: 2px;
-}
-
-.jacket img {
-	width: 100%;
-	height: 100%;
-	object-fit: cover;
-	display: block;
-}
-
-.jacket-empty {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	height: 100%;
-	padding: 8px;
-	font-size: 12px;
-	font-weight: 700;
-}
-
-.badge {
-	position: absolute;
-	right: 6px;
-	bottom: 6px;
-	min-width: 24px;
-	height: 24px;
-	padding: 0 7px;
-	border-radius: 999px;
-	background: rgba(255, 255, 255, 0.92);
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	font-size: 12px;
-}
-
-.badge.hot {
-	background: var(--yellow);
-}
-
-@media (min-width: 900px) {
-	.collection-grid {
-		flex-direction: row;
-		align-items: flex-start;
-		gap: 24px;
-	}
-
-	.collection-grid > aside {
-		flex: 0 0 320px;
-		position: sticky;
-		top: 24px;
-	}
-
-	.collection-grid > :last-child {
-		flex: 1;
-		min-width: 0;
-	}
-
-	.shelf {
-		grid-template-columns: repeat(5, minmax(0, 1fr));
-		gap: 14px;
-	}
-
-	.jacket:nth-child(3n + 2) {
-		margin-top: 0;
-	}
-
-	.jacket:nth-child(2n) {
-		margin-top: 26px;
-	}
-}
-
 /* post / shared */
 
 .post-page {
@@ -5168,4 +5050,1004 @@ button.srow:hover,
 /* 消すボタンはこちらで出すので、ブラウザの × は出さない */
 .ex-search input::-webkit-search-cancel-button {
 	display: none;
+}
+
+/* collection：プレーヤー（ターンテーブル）と棚（クレート） */
+
+.col {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	padding: 12px 14px 24px;
+}
+
+.col-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 0 2px;
+}
+
+.col-head .page-title {
+	flex: 1;
+	margin: 0;
+}
+
+.col-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.seg.col-tabs button {
+	min-height: 32px;
+	padding: 0 14px;
+	font-size: 13px;
+}
+
+/* プレーヤー */
+
+.deck {
+	position: relative;
+	z-index: 2;
+	flex: none;
+	height: 236px;
+	border-radius: 30px;
+	background: linear-gradient(180deg, #323b47, #232a33);
+	box-shadow: 0 8px 14px rgba(0, 0, 0, 0.25);
+}
+
+.platter {
+	position: absolute;
+	left: 16px;
+	top: 15px;
+	width: 206px;
+	height: 206px;
+	border-radius: 50%;
+	background: #1a2028;
+	display: grid;
+	place-items: center;
+}
+
+.deck-logo {
+	display: block;
+	width: 177px;
+	height: 177px;
+	animation: spin 9s linear infinite;
+}
+
+.deck-logo svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+.platter-btn {
+	position: relative;
+	display: grid;
+	place-items: center;
+	width: 100%;
+	height: 100%;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	cursor: pointer;
+}
+
+.deck-spin {
+	display: grid;
+	border-radius: 50%;
+}
+
+.deck-disc-anchor {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	transform: translate(-50%, -50%);
+	border-radius: 50%;
+	pointer-events: none;
+}
+
+.platter-state {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	display: grid;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	margin: -20px 0 0 -20px;
+	border-radius: 50%;
+	background: rgba(26, 32, 40, 0.72);
+	color: var(--white);
+	opacity: 0;
+	transition: opacity 0.2s;
+}
+
+.platter-btn:hover .platter-state,
+.platter-btn:focus-visible .platter-state,
+.platter-btn[aria-label="流す"] .platter-state {
+	opacity: 1;
+}
+
+/* トーンアーム。PC の大きさで組み、スマホは 0.8 倍にする */
+.arm {
+	position: absolute;
+	left: 236px;
+	top: 10px;
+	width: 62px;
+	height: 288px;
+	transform: scale(0.806);
+	transform-origin: 0 0;
+	pointer-events: none;
+}
+
+.arm span {
+	position: absolute;
+}
+
+.arm-base {
+	left: 0;
+	top: 10px;
+	width: 62px;
+	height: 62px;
+	border-radius: 50%;
+	background: radial-gradient(#56606d, #2e3640);
+	border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.arm-rest {
+	left: 42px;
+	top: 188px;
+	width: 12px;
+	height: 32px;
+	border-radius: 5px;
+	background: #4a5462;
+}
+
+.arm-swing {
+	left: 6px;
+	top: 2px;
+	width: 50px;
+	height: 238px;
+	transform-origin: 50% 17%;
+	transform: rotate(2deg);
+	transition: transform 0.3s ease-in-out;
+}
+
+.arm-swing.down {
+	transform: rotate(26deg);
+	transition-duration: 0.5s;
+}
+
+.arm-weight {
+	left: 11px;
+	top: 0;
+	width: 28px;
+	height: 25px;
+	border-radius: 4px;
+	background: linear-gradient(90deg, #5a6472, #3a434f, #5a6472);
+}
+
+.arm-pipe,
+.arm .arm-neck,
+.arm .arm-shell {
+	background: linear-gradient(90deg, #e4e9ed, #9aa5af, #d4dae0);
+	border-radius: 3px;
+}
+
+.arm-pipe {
+	left: 21px;
+	top: 38px;
+	width: 8px;
+	height: 170px;
+	box-shadow: 2px 2px 2px rgba(0, 0, 0, 0.35);
+}
+
+.arm-pivot {
+	left: 14px;
+	top: 26px;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	background: #2a323d;
+	border: 3px solid #c9d1d8;
+}
+
+.arm-head {
+	left: 14px;
+	top: 202px;
+	width: 22px;
+	transform-origin: 50% 0;
+	transform: rotate(-22deg);
+}
+
+.arm .arm-neck {
+	position: static;
+	display: block;
+	width: 8px;
+	height: 28px;
+	margin: 0 auto;
+}
+
+.arm .arm-shell {
+	position: relative;
+	display: block;
+	width: 22px;
+	height: 32px;
+}
+
+.arm-cart {
+	left: 4px;
+	bottom: -5px;
+	width: 15px;
+	height: 15px;
+	border-radius: 2px;
+	background: #1a2028;
+}
+
+.arm-needle {
+	left: 10px;
+	bottom: -12px;
+	width: 2px;
+	height: 8px;
+	background: var(--yellow);
+}
+
+.deck-stats {
+	position: absolute;
+	right: 16px;
+	bottom: 16px;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 6px;
+}
+
+.deck-total {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	margin-bottom: 4px;
+	color: var(--white);
+}
+
+.deck-small {
+	font-size: 10px;
+	font-weight: 700;
+	opacity: 0.6;
+}
+
+.deck-big {
+	font-size: 24px;
+	line-height: 1.1;
+}
+
+.deck-rx {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	font-size: 12px;
+}
+
+/* レコード盤 */
+
+.vinyl {
+	position: relative;
+	display: block;
+	flex: none;
+	border-radius: 50%;
+}
+
+.vinyl-disc {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+
+.vinyl-label {
+	position: absolute;
+	left: 22%;
+	top: 22%;
+	width: 56%;
+	height: 56%;
+	border-radius: 50%;
+	object-fit: cover;
+}
+
+.vinyl-label.blank {
+	background: #2a323d;
+}
+
+.vinyl-hole {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 5%;
+	height: 5%;
+	border-radius: 50%;
+	background: var(--paper);
+	transform: translate(-50%, -50%);
+}
+
+.vinyl-sheen {
+	position: absolute;
+	inset: 0;
+	border-radius: 50%;
+	background: conic-gradient(transparent, rgba(255, 255, 255, 0.1), transparent 25%, transparent 50%, rgba(255, 255, 255, 0.07), transparent 75%);
+}
+
+/* 棚（クレート） */
+
+.crate {
+	--step: 112px;
+	--anchor: calc(50% - 70px);
+	display: flex;
+	height: 186px;
+	margin: 0 -14px;
+	padding: 20px calc(100% - var(--anchor) - var(--step)) 0 var(--anchor);
+	overflow-x: auto;
+	overflow-y: hidden;
+	scroll-snap-type: x mandatory;
+	scroll-padding-left: var(--anchor);
+	scrollbar-width: none;
+	position: relative;
+	transition: opacity 0.35s;
+}
+
+.crate::-webkit-scrollbar {
+	display: none;
+}
+
+.crate.dim {
+	opacity: 0.45;
+}
+
+.crate-slot {
+	position: relative;
+	flex: none;
+	width: var(--step);
+	height: 154px;
+	scroll-snap-align: start;
+}
+
+.crate-slot.first {
+	margin-left: 42px;
+}
+
+.crate-slot:first-child.first {
+	margin-left: 0;
+}
+
+.sleeve {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 180px;
+	height: 154px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	transform-origin: 75px 50%;
+	will-change: transform;
+	cursor: pointer;
+}
+
+.sleeve-disc {
+	position: absolute;
+	top: 4px;
+	left: 14px;
+	/* 位置（left）を変えると、スクロールの吸い付きが配置の変化と見てめくりを止めるので、見た目だけ動かす */
+	transform: translateX(calc(13px * var(--f, 0)));
+}
+
+.sleeve-jacket {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 150px;
+	height: 150px;
+	border-radius: 6px;
+	overflow: hidden;
+	box-shadow: 2px 6px 8px rgba(0, 0, 0, 0.22);
+	border: 1px solid rgba(255, 255, 255, 0.5);
+	background: var(--ink);
+}
+
+.sleeve-jacket img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.sleeve-blank {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 100%;
+	padding: 10px;
+	color: var(--white);
+	font-size: 13px;
+	font-weight: 700;
+}
+
+.sleeve:focus-visible {
+	outline: none;
+}
+
+.sleeve:focus-visible .sleeve-jacket {
+	outline: 3px solid var(--ink);
+	outline-offset: 3px;
+}
+
+/* 自分の盤：ジャケットの上の縁からはみ出す付箋（絵にはかからない） */
+.my-cut {
+	position: absolute;
+	left: 76px;
+	top: -20px;
+	display: flex;
+	align-items: center;
+	height: 20px;
+	padding: 0 7px;
+	border-radius: 5px 5px 0 0;
+	background: var(--yellow);
+	font-size: 10px;
+	white-space: nowrap;
+}
+
+/* 月の仕切り札。縦書きで、数字は横のまま1つ、その下に「月」 */
+.crate-divider {
+	position: absolute;
+	left: -42px;
+	top: 3px;
+	width: 28px;
+	height: 144px;
+	border-radius: 6px;
+	background: var(--yellow);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 1px;
+	font-size: 12px;
+	font-weight: 700;
+}
+
+.crate-divider .num {
+	font-size: 13px;
+}
+
+.crate-slot:first-child .crate-divider {
+	left: -42px;
+}
+
+.col-caption {
+	text-align: center;
+	animation: col-rise 0.25s ease-out;
+}
+
+.col-caption-title {
+	font-size: 24px;
+	font-weight: 700;
+	line-height: 1.35;
+}
+
+.col-caption-sub {
+	font-size: 14px;
+}
+
+.col-caption-hint {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	margin-top: 4px;
+	font-size: 12px;
+}
+
+@keyframes col-rise {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+}
+
+/* 乗せたあと：曲名・棚に戻す・動画・収録曲 */
+
+.col-now {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	opacity: 0;
+	transform: translateY(10px);
+	transition:
+		opacity 0.35s ease-out,
+		transform 0.35s ease-out;
+}
+
+.col-now.shown {
+	opacity: 1;
+	transform: none;
+}
+
+.col-now-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.col-now-head > div {
+	flex: 1;
+}
+
+.col-now-title {
+	margin: 0;
+	font-size: 26px;
+	line-height: 1.3;
+}
+
+.col-now-artist {
+	font-size: 14px;
+}
+
+.btn.col-back {
+	flex: none;
+	gap: 6px;
+	min-height: 32px;
+	padding: 0 12px;
+	background: rgba(255, 255, 255, 0.85);
+	font-size: 12px;
+}
+
+.col-video {
+	position: relative;
+	aspect-ratio: 16 / 9;
+	min-height: 200px;
+	border-radius: 18px;
+	overflow: hidden;
+	background: #1a2028;
+}
+
+.col-video .player,
+.col-video iframe {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	border: 0;
+}
+
+.btn.col-unmute {
+	position: absolute;
+	left: 10px;
+	bottom: 10px;
+	gap: 6px;
+	min-height: 34px;
+	padding: 0 14px;
+	font-size: 13px;
+}
+
+.col-video-none {
+	display: grid;
+	place-items: center;
+	height: 100%;
+	margin: 0;
+	padding: 16px;
+	color: rgba(255, 255, 255, 0.7);
+	font-size: 13px;
+	text-align: center;
+}
+
+.tracks {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border-radius: 18px;
+	overflow: hidden;
+	background: var(--white);
+}
+
+.tracks li + li {
+	border-top: 1px solid #eef4f8;
+}
+
+.track {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	height: 50px;
+	padding: 0 12px;
+	border: 0;
+	background: transparent;
+	color: var(--ink);
+	text-align: left;
+	cursor: pointer;
+	transition: background 0.2s;
+}
+
+.track:hover {
+	background: var(--gray);
+}
+
+.track.on {
+	background: rgba(255, 216, 77, 0.18);
+}
+
+.track-side {
+	width: 30px;
+	flex: none;
+	color: var(--sub);
+	font-size: 12px;
+}
+
+.track.on .track-side {
+	color: var(--ink);
+}
+
+.track-range {
+	flex: none;
+	font-size: 15px;
+}
+
+.track-kind {
+	min-width: 0;
+	overflow: hidden;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: #eef4f8;
+	font-size: 11px;
+	font-weight: 700;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.track-gap {
+	flex: 1;
+}
+
+.eq {
+	display: flex;
+	align-items: flex-end;
+	gap: 2px;
+	height: 14px;
+	flex: none;
+}
+
+.eq span {
+	width: 3px;
+	height: 14px;
+	background: #3f86b5;
+	transform-origin: bottom;
+	animation: eq 0.6s ease-in-out infinite;
+}
+
+.eq span:nth-child(2) {
+	animation-duration: 0.7s;
+}
+
+.eq span:nth-child(3) {
+	animation-duration: 0.8s;
+}
+
+.eq span:nth-child(4) {
+	animation-duration: 0.9s;
+}
+
+.eq.still span {
+	animation-play-state: paused;
+}
+
+@keyframes eq {
+	0%,
+	100% {
+		transform: scaleY(0.4);
+	}
+	50% {
+		transform: scaleY(1);
+	}
+}
+
+.track-rx {
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	flex: none;
+	border-radius: 50%;
+}
+
+.track-likes {
+	display: flex;
+	align-items: center;
+	gap: 3px;
+	color: var(--sub);
+	font-size: 13px;
+}
+
+/* まだないとき */
+
+.col-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	padding: 22px 0 8px;
+	text-align: center;
+}
+
+.col-empty-boxes {
+	display: flex;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+
+.col-empty-boxes span {
+	width: 96px;
+	height: 96px;
+	border: 1.5px dashed rgba(42, 50, 61, 0.25);
+	border-radius: 6px;
+}
+
+.col-empty-title {
+	margin: 0;
+	font-size: 15px;
+	font-weight: 700;
+}
+
+.col-empty-text {
+	margin: 0;
+	font-size: 12px;
+}
+
+.btn.col-empty-btn {
+	gap: 6px;
+	min-height: 42px;
+	margin-top: 4px;
+	padding: 0 18px;
+}
+
+.col-login {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 16px;
+	border-radius: 22px;
+	background: var(--white);
+}
+
+.col-login p {
+	margin: 0;
+}
+
+.col-login-title {
+	font-weight: 700;
+}
+
+.col-login .consent {
+	justify-content: flex-start;
+}
+
+@media (min-width: 900px) {
+	.col {
+		width: min(1180px, 100% - 64px);
+		margin: 0 auto;
+		gap: 22px;
+		padding: 32px 0;
+	}
+
+	.seg.col-tabs button {
+		min-height: 36px;
+		padding: 0 18px;
+		font-size: 15px;
+	}
+
+	.col-top {
+		display: flex;
+		align-items: center;
+		gap: 40px;
+	}
+
+	.deck {
+		width: 520px;
+		height: 340px;
+	}
+
+	.platter {
+		left: 20px;
+		top: 20px;
+		width: 300px;
+		height: 300px;
+	}
+
+	.deck-logo {
+		width: 258px;
+		height: 258px;
+	}
+
+	.arm {
+		left: 338px;
+		top: 12px;
+		transform: none;
+	}
+
+	.deck-stats {
+		right: 20px;
+		bottom: 20px;
+	}
+
+	.deck-small {
+		font-size: 12px;
+	}
+
+	.deck-big {
+		font-size: 30px;
+	}
+
+	.deck-rx {
+		font-size: 15px;
+	}
+
+	.col-side {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 18px;
+		min-height: 340px;
+	}
+
+	.col.placed .col-top {
+		align-items: flex-start;
+	}
+
+	.col.placed .col-side {
+		align-items: stretch;
+		justify-content: flex-start;
+	}
+
+	.col-caption {
+		max-width: 100%;
+	}
+
+	.col-caption-title {
+		font-size: 32px;
+	}
+
+	.col-caption-sub {
+		font-size: 19px;
+	}
+
+	.col-caption-hint {
+		font-size: 15px;
+	}
+
+	.crate {
+		--step: 150px;
+		--anchor: 41%;
+		height: 236px;
+		margin: 0;
+	}
+
+	.crate-slot {
+		height: 204px;
+	}
+
+	.crate-slot.first {
+		margin-left: 54px;
+	}
+
+	.sleeve {
+		width: 240px;
+		height: 204px;
+		transform-origin: 100px 50%;
+	}
+
+	.sleeve-disc {
+		top: 6px;
+		left: 18px;
+		transform: translateX(calc(18px * var(--f, 0)));
+	}
+
+	.sleeve-jacket {
+		width: 200px;
+		height: 200px;
+	}
+
+	.my-cut {
+		left: 124px;
+		font-size: 11px;
+	}
+
+	.crate-divider,
+	.crate-slot:first-child .crate-divider {
+		left: -54px;
+		width: 36px;
+		height: 194px;
+		font-size: 16px;
+	}
+
+	.crate-divider .num {
+		font-size: 17px;
+	}
+
+	.col-now-title {
+		font-size: 31px;
+	}
+
+	.col-now-artist {
+		font-size: 17px;
+	}
+
+	.btn.col-back {
+		min-height: 38px;
+		font-size: 14px;
+	}
+
+	/* PC は動画を横長の画面にする（動画そのものは 16:9 のまま、高さ 200px より大きく出る） */
+	.col-video {
+		aspect-ratio: auto;
+		height: 220px;
+	}
+
+	.track {
+		height: 60px;
+	}
+
+	.track-side {
+		font-size: 14px;
+	}
+
+	.track-range {
+		font-size: 18px;
+	}
+
+	.track-kind {
+		font-size: 13px;
+	}
+
+	.track-rx {
+		width: 31px;
+		height: 31px;
+	}
+
+	.col-empty-boxes span {
+		width: 116px;
+		height: 116px;
+	}
+
+	.col-empty-title {
+		font-size: 17px;
+	}
+
+	.col-empty-text {
+		font-size: 13px;
+	}
+
+	.col-login {
+		flex-direction: row;
+		align-items: center;
+		justify-content: space-between;
+		padding: 18px 22px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.deck-logo,
+	.eq span,
+	.col-caption {
+		animation: none;
+	}
+
+	.arm-swing,
+	.col-now,
+	.crate {
+		transition: none;
+	}
 }
