@@ -15,11 +15,10 @@ test("フィードを開くと、来たことと見た切り抜きが記録に�
 	expect(events.find((e) => e.name === "feed_view")?.momentId).toBeGreaterThan(0);
 });
 
-test("管理ページを開いた端末は記録を送らない", async ({ page }) => {
-	await page.goto("/admin");
-	await page.evaluate(() => localStorage.setItem("cool:admin", "e2e"));
-	await page.reload();
+test("?notrack を付けて開いた端末は記録を送らず、URL から印が消える", async ({ page }) => {
+	await page.goto("/songs?notrack");
 	await expect.poll(() => page.evaluate(() => localStorage.getItem("cool:no-track"))).toBe("1");
+	expect(new URL(page.url()).search).toBe("");
 	let posted = false;
 	page.on("request", (r) => {
 		if (r.url().endsWith("/api/events")) posted = true;
