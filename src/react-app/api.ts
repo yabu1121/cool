@@ -88,6 +88,9 @@ export type SongSummary = {
 
 export type MeMoment = FeedMoment & { kinds?: Reaction[]; at?: string };
 
+// コレクションの「自分の棚」（ログインしている人だけ）
+export type Shelf = { id: string; name: string; songs: Song[] };
+
 export type Me = {
 	user: { name: string; email: string; image: string | null } | null;
 	deletion: { purgeAt: string } | null;
@@ -161,6 +164,12 @@ const sendJson = (method: string, body: unknown): RequestInit => ({
 });
 
 export const api = {
+	shelves: () => request<{ shelves: Shelf[] }>("/api/shelves"),
+	createShelf: (name: string) => request<{ shelf: Shelf }>("/api/shelves", sendJson("POST", { name })),
+	renameShelf: (id: string, name: string) => request<{ shelf: Shelf }>(`/api/shelves/${id}`, sendJson("PATCH", { name })),
+	deleteShelf: (id: string) => request<{ ok: true }>(`/api/shelves/${id}`, { method: "DELETE" }),
+	// 中身と並びを丸ごと置き換える（置く・並べ替える・外す）
+	setShelfSongs: (id: string, songIds: string[]) => request<{ shelf: Shelf }>(`/api/shelves/${id}/songs`, sendJson("PUT", { songIds })),
 	search: async (q: string, signal?: AbortSignal) => {
 		try {
 			return { songs: await searchItunes(q, signal) };

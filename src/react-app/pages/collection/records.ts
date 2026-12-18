@@ -1,4 +1,4 @@
-import type { MeMoment, Reaction, Song } from "../../api";
+import type { Me, MeMoment, Reaction, Shelf, Song } from "../../api";
 
 export type Tab = "reacted" | "mine";
 
@@ -14,6 +14,8 @@ export type Rec = {
 	/** 下の行に出す「反応 N」。反応した＝反応した切り抜きの数、切り抜いた＝自分の切り抜きに来た反応の数 */
 	count: number;
 	mine: boolean;
+	/** 自分の棚に置いた盤のとき、その棚。month と monthLabel には棚の id と名前が入る（区切りの札に使う） */
+	shelf?: { id: string; name: string };
 };
 
 const when = (m: MeMoment) => m.at ?? m.createdAt;
@@ -63,3 +65,35 @@ export const monthSummary = (reacted: MeMoment[], now: Date) => {
 
 // ジャケットは大きく出すので、600px の絵を頼む（Apple の絵の URL は大きさを名前に持つ）
 export const bigArt = (url: string | null | undefined) => url?.replace("300x300bb", "600x600bb") ?? null;
+
+// 自分の棚に置いた曲の盤。収録曲は、その曲で反応した・切り抜いた切り抜きを全部（月は問わない）。
+// 切り抜きがもう残っていない曲（消した・見えなくなった）は出さない
+export const shelfRecords = (shelves: Shelf[], me: Me): Rec[] => {
+	const bySong = new Map<string, MeMoment[]>();
+	const seen = new Set<number>();
+	for (const m of [...me.reacted, ...me.mine]) {
+		if (seen.has(m.id)) continue;
+		seen.add(m.id);
+		bySong.set(m.song.id, [...(bySong.get(m.song.id) ?? []), m]);
+	}
+	const mine = new Set(me.mine.map((m) => m.song.id));
+	return shelves.flatMap((sh) =>
+		sh.songs.flatMap((song): Rec[] => {
+			const tracks = [...(bySong.get(song.id) ?? [])].sort((a, b) => likesOf(b) - likesOf(a) || a.seconds - b.seconds);
+			if (tracks.length === 0) return [];
+			return [
+				{
+					key: `shelf:${sh.id}:${song.id}`,
+					month: `shelf:${sh.id}`,
+					monthLabel: sh.name,
+					song: tracks[0].song,
+					tracks,
+					top: tracks[0],
+					count: tracks.length,
+					mine: mine.has(song.id),
+					shelf: { id: sh.id, name: sh.name },
+				},
+			];
+		}),
+	);
+};
