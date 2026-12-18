@@ -818,6 +818,8 @@ const purgeUser = (env: Env, userId: string) => {
 		env.DB.prepare("DELETE FROM pending_deletions WHERE user_id = ?1").bind(userId),
 		env.DB.prepare("DELETE FROM notice_reads WHERE reader_key = ?1").bind(userKey),
 		env.DB.prepare("DELETE FROM notices WHERE recipient = ?1").bind(userKey),
+		env.DB.prepare("DELETE FROM shelf_items WHERE shelf_id IN (SELECT id FROM shelves WHERE owner_key = ?1)").bind(userKey),
+		env.DB.prepare("DELETE FROM shelves WHERE owner_key = ?1").bind(userKey),
 	]);
 };
 

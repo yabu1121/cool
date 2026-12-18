@@ -120,6 +120,13 @@
       "when": 1797178138058,
       "tag": "0016_notices",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797240163125,
+      "tag": "0017_shelves",
+      "breakpoints": true
     }
   ]
 }

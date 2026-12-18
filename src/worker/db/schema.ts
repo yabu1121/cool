@@ -219,3 +219,32 @@ export const releases = sqliteTable("releases", {
 });
 
 export * from "./auth-schema";
+
+// コレクションの「自分の棚」。ログインしている人が名前を付けて作り、曲（ジャケット）を並べる。
+// owner_key は user:<id>（ログインしている人だけが持てる）
+export const shelves = sqliteTable(
+	"shelves",
+	{
+		id: text("id").primaryKey(),
+		ownerKey: text("owner_key").notNull(),
+		name: text("name").notNull(),
+		position: integer("position").notNull(),
+		createdAt: integer("created_at", { mode: "timestamp" })
+			.notNull()
+			.default(sql`(unixepoch())`),
+	},
+	(t) => [index("shelves_owner_idx").on(t.ownerKey, t.position)],
+);
+
+// 棚に置いた曲。1つの棚に同じ曲は1回だけ。別の棚には何回でも置ける
+export const shelfItems = sqliteTable(
+	"shelf_items",
+	{
+		shelfId: text("shelf_id")
+			.notNull()
+			.references(() => shelves.id, { onDelete: "cascade" }),
+		songId: text("song_id").notNull(),
+		position: integer("position").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.shelfId, t.songId] }), index("shelf_items_shelf_idx").on(t.shelfId, t.position)],
+);
