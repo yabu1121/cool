@@ -13,6 +13,8 @@ import {
 	moments,
 	REACTIONS,
 	reports,
+	shelfItems,
+	shelves,
 	type EventName,
 	songs,
 	songVideos,
@@ -910,6 +912,145 @@ app.get("/api/me", async (c) => {
 		mine: mineRows.map((r) => ({ ...r.moment, song: r.song })),
 	});
 });
+
+// コレクションの「自分の棚」。ログインしている人だけが持てる（web と iOS で同じもの）
+const SHELF_MAX = 20;
+const SHELF_SONGS_MAX = 100;
+const SHELF_NAME_MAX = 20;
+const SHELF_ID = /^[0-9a-f-]{36}$/;
+
+const shelfName = (v: unknown) => {
+	if (typeof v !== "string") return null;
+	const name = v.trim().replace(/\s+/g, " ");
+	const len = [...name].length;
+	return len >= 1 && len <= SHELF_NAME_MAX ? name : null;
+};
+
+// 棚（並び順）と、その中の曲（並び順）
+const shelvesOf = async (env: Env, owner: string, only?: string) => {
+	const list = await db(env)
+		.select({ id: shelves.id, name: shelves.name })
+		.from(shelves)
+		.where(only ? and(eq(shelves.ownerKey, owner), eq(shelves.id, only)) : eq(shelves.ownerKey, owner))
+		.orderBy(shelves.position, shelves.createdAt);
+	if (list.length === 0) return [];
+	const items = await db(env)
+		.select({ shelfId: shelfItems.shelfId, song: songs })
+		.from(shelfItems)
+		.innerJoin(songs, eq(shelfItems.songId, songs.id))
+		.where(
+			inArray(
+				shelfItems.shelfId,
+				list.map((s) => s.id),
+			),
+		)
+		.orderBy(shelfItems.position);
+	return list.map((s) => ({ ...s, songs: items.filter((i) => i.shelfId === s.id).map((i) => i.song) }));
+};
+
+const LOGIN_FIRST = { error: "ログインすると、自分の棚を作れます" } as const;
+const NOT_FOUND = { error: "見つかりません" } as const;
+const NAME_RULE = { error: `棚の名前は1〜${SHELF_NAME_MAX}文字にしてください` } as const;
+
+// 棚の API はここにまとめ、ログインの確認を1か所で挟む（足した API が確認を書き忘れて素通りしないように）
+const shelvesApi = new Hono<{ Bindings: Bindings; Variables: { owner: string } }>();
+
+shelvesApi.use("*", async (c, next) => {
+	const u = await currentUser(c.env, c.req.raw.headers);
+	if (!u) return c.json(LOGIN_FIRST, 401);
+	c.set("owner", `user:${u.id}`);
+	await next();
+});
+
+// :id の付く API（/:id と /:id/songs）。形がおかしい id は、あるかどうかも見せずに 404
+shelvesApi.use("/:id/*", async (c, next) => {
+	if (!SHELF_ID.test(c.req.param("id"))) return c.json(NOT_FOUND, 404);
+	await next();
+});
+
+shelvesApi.get("/", async (c) => c.json({ shelves: await shelvesOf(c.env, c.get("owner")) }));
+
+shelvesApi.post("/", async (c) => {
+	const owner = c.get("owner");
+	const input = await c.req.json<{ name?: unknown }>().catch(() => null);
+	const name = shelfName(input?.name);
+	if (!name) return c.json(NAME_RULE, 400);
+	const id = crypto.randomUUID();
+	// 数える・いちばん下の位置を決める・足すを1つの文で行う（同時に作られても20個を超えないように）
+	const done = await c.env.DB.prepare(
+		`INSERT INTO shelves (id, owner_key, name, position)
+		SELECT ?1, ?2, ?3, (SELECT coalesce(max(position), -1) + 1 FROM shelves WHERE owner_key = ?2)
+		WHERE (SELECT count(*) FROM shelves WHERE owner_key = ?2) < ?4`,
+	)
+		.bind(id, owner, name, SHELF_MAX)
+		.run();
+	if (done.meta.changes === 0) return c.json({ error: `棚は${SHELF_MAX}個までです` }, 400);
+	return c.json({ shelf: { id, name, songs: [] } });
+});
+
+shelvesApi.patch("/:id", async (c) => {
+	const owner = c.get("owner");
+	const id = c.req.param("id");
+	const input = await c.req.json<{ name?: unknown }>().catch(() => null);
+	const name = shelfName(input?.name);
+	if (!name) return c.json(NAME_RULE, 400);
+	const done = await db(c.env)
+		.update(shelves)
+		.set({ name })
+		.where(and(eq(shelves.id, id), eq(shelves.ownerKey, owner)))
+		.returning({ id: shelves.id });
+	if (done.length === 0) return c.json(NOT_FOUND, 404);
+	const [shelf] = await shelvesOf(c.env, owner, id);
+	return c.json({ shelf });
+});
+
+// 消す文そのものに持ち主の条件を付ける（確かめてから消すまでの間に何が起きても、ほかの人の棚は消えない）
+shelvesApi.delete("/:id", async (c) => {
+	const owner = c.get("owner");
+	const id = c.req.param("id");
+	const [, done] = await c.env.DB.batch([
+		c.env.DB.prepare("DELETE FROM shelf_items WHERE shelf_id = ?1 AND EXISTS (SELECT 1 FROM shelves WHERE id = ?1 AND owner_key = ?2)").bind(id, owner),
+		c.env.DB.prepare("DELETE FROM shelves WHERE id = ?1 AND owner_key = ?2").bind(id, owner),
+	]);
+	if (done.meta.changes === 0) return c.json(NOT_FOUND, 404);
+	return c.json({ ok: true });
+});
+
+// 中身と並びをまるごと置き換える（置く・並べ替える・外すを1つで扱う）
+shelvesApi.put("/:id/songs", async (c) => {
+	const owner = c.get("owner");
+	const id = c.req.param("id");
+	const input = await c.req.json<{ songIds?: unknown }>().catch(() => null);
+	const ids = input?.songIds;
+	if (!Array.isArray(ids) || !ids.every((v): v is string => typeof v === "string" && v.length > 0 && v.length <= 64)) {
+		return c.json({ error: "曲の並びが正しくありません" }, 400);
+	}
+	if (new Set(ids).size !== ids.length) return c.json({ error: "同じ曲は1つの棚に1回だけ置けます" }, 400);
+	if (ids.length > SHELF_SONGS_MAX) return c.json({ error: `1つの棚に置けるのは${SHELF_SONGS_MAX}曲までです` }, 400);
+	const [found] = await db(c.env)
+		.select({ id: shelves.id })
+		.from(shelves)
+		.where(and(eq(shelves.id, id), eq(shelves.ownerKey, owner)))
+		.limit(1);
+	if (!found) return c.json(NOT_FOUND, 404);
+	if (ids.length > 0) {
+		const known = await db(c.env).select({ id: songs.id }).from(songs).where(inArray(songs.id, ids));
+		if (known.length !== ids.length) return c.json({ error: "知らない曲が入っています" }, 400);
+	}
+	// 書く文にも持ち主の条件を付ける（確かめた後に棚が消されていたら、何も書かずに 404 になる）
+	const mine = "EXISTS (SELECT 1 FROM shelves WHERE id = ?1 AND owner_key = ?2)";
+	await c.env.DB.batch([
+		c.env.DB.prepare(`DELETE FROM shelf_items WHERE shelf_id = ?1 AND ${mine}`).bind(id, owner),
+		...ids.map((songId, i) =>
+			c.env.DB.prepare(`INSERT INTO shelf_items (shelf_id, song_id, position) SELECT ?1, ?3, ?4 WHERE ${mine}`).bind(id, owner, songId, i),
+		),
+	]);
+	const [shelf] = await shelvesOf(c.env, owner, id);
+	if (!shelf) return c.json(NOT_FOUND, 404);
+	return c.json({ shelf });
+});
+
+app.route("/api/shelves", shelvesApi);
 
 app.get("/api/ranking", async (c) => {
 	const periodParam = c.req.query("period");
