@@ -46,7 +46,7 @@ const Layout = () => {
 			</main>
 			{pathname !== "/post" && !song && <BottomNav />}
 			{/* フィードでは、案内の代わりに「フィードの見かた」を出す（FeedPage） */}
-			{!pathname.startsWith("/admin") && !full && <Welcome />}
+			{!full && <Welcome />}
 		</div>
 	);
 };

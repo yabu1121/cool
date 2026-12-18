@@ -86,14 +86,6 @@ export type SongSummary = {
 	marks: { seconds: number; endSeconds: number; kind: Kind }[];
 };
 
-export type ReportItem = Moment & {
-	hidden: boolean;
-	song: Song;
-	reports: number;
-	lastReportAt: string;
-	reasons: Record<string, number>;
-};
-
 export type MeMoment = FeedMoment & { kinds?: Reaction[]; at?: string };
 
 export type Me = {
@@ -122,8 +114,6 @@ export type Notice = {
 };
 
 export type Release = { version: string; title: string; items: string[]; publishedAt: string };
-
-export type Contact = { id: number; body: string; replyTo: string; done: boolean; createdAt: string };
 
 export const REPORT_REASONS = ["関係ない内容", "悪口・嫌がらせ", "歌詞の書き写し", "宣伝・スパム", "その他"] as const;
 
@@ -222,31 +212,6 @@ export const api = {
 	songs: (sort: "new" | "popular", kind?: Kind) => request<{ songs: SongSummary[] }>(`/api/songs?sort=${sort}${kind ? `&kind=${kind}` : ""}`),
 	report: (momentId: number, reason: string) => request<{ ok: true }>(`/api/moments/${momentId}/report`, sendJson("POST", { reason })),
 	contact: (body: string, replyTo: string) => request<{ ok: true }>("/api/contact", sendJson("POST", { body, replyTo })),
-	adminContacts: (token: string) => request<{ items: Contact[] }>("/api/admin/contacts", { headers: { Authorization: `Bearer ${token}` } }),
-	adminContactDone: (token: string, id: number, done: boolean) =>
-		request<{ id: number; done: boolean }>(`/api/admin/contacts/${id}`, {
-			...sendJson("POST", { done }),
-			headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-		}),
-	adminNotices: (token: string) => request<{ items: Notice[] }>("/api/admin/notices", { headers: { Authorization: `Bearer ${token}` } }),
-	adminPostNotice: (token: string, title: string, body: string) =>
-		request<{ item: Notice }>("/api/admin/notices", {
-			...sendJson("POST", { title, body }),
-			headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-		}),
-	adminDeleteNotice: (token: string, id: number) =>
-		request<{ ok: true }>(`/api/admin/notices/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }),
-	adminPostRelease: (token: string, version: string, title: string, items: string[]) =>
-		request<{ ok: true }>("/api/admin/releases", {
-			...sendJson("POST", { version, title, items }),
-			headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-		}),
-	adminReports: (token: string) => request<{ items: ReportItem[] }>("/api/admin/reports", { headers: { Authorization: `Bearer ${token}` } }),
-	adminHide: (token: string, momentId: number, hidden: boolean) =>
-		request<{ id: number; hidden: boolean }>(`/api/admin/moments/${momentId}`, {
-			...sendJson("POST", { hidden }),
-			headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-		}),
 };
 
 export const clock = (seconds: number) => {
