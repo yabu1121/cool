@@ -67,3 +67,39 @@ test("PC は、この曲の切り抜きを動画の下に出し、右のパネ�
 	await expect(panel.getByRole("button", { name: "ここから" })).toBeVisible();
 	await expect(panel.getByText("スペースキーでも「ここから」「ここまで」")).toBeVisible();
 });
+
+test("シークバーのつまみと円盤の針は、位置が届くあいだも毎フレームなめらかに動き、止めるとその場で止まる", async ({ page }) => {
+	await openSong(page);
+	await expect.poll(() => page.evaluate(() => (window as unknown as { __ytPlayer: { state: number } }).__ytPlayer.state)).toBe(1);
+	// 位置は 0.2 秒ごとにしか届かないが、つまみはその間も動く（0.5 秒で 10 回見て、ほとんど毎回ちがう位置）
+	const sample = () =>
+		page.evaluate(async () => {
+			const seen: string[] = [];
+			for (let i = 0; i < 10; i++) {
+				await new Promise((r) => setTimeout(r, 50));
+				seen.push(
+					`${(document.querySelector(".scrub-now") as HTMLElement).style.left}|${(document.querySelector(".dial .head.live") as SVGElement | null)?.style.transform ?? ""}`,
+				);
+			}
+			return seen;
+		});
+	const moving = await sample();
+	expect(new Set(moving.map((s) => s.split("|")[0])).size).toBeGreaterThanOrEqual(7);
+	expect(new Set(moving.map((s) => s.split("|")[1])).size).toBeGreaterThanOrEqual(7);
+	// 読み込んで間もないうちに止めると、自動再生が止められたと見て流し直すので、少し待ってから止める
+	await page.waitForTimeout(1300);
+	await page.getByRole("button", { name: "一時停止" }).click();
+	await page.waitForTimeout(300);
+	const still = await sample();
+	expect(new Set(still).size).toBe(1);
+});
+
+test("開いてすぐ一時停止しても、自動再生の流し直しでまた流れ出さない", async ({ page }) => {
+	await openSong(page);
+	await page.getByRole("button", { name: "一時停止" }).click();
+	await expect(page.getByRole("button", { name: "再生", exact: true })).toBeVisible();
+	// 自動再生が止められたかを見る 1.2 秒を過ぎても、止まったまま
+	await page.waitForTimeout(1800);
+	expect(await page.evaluate(() => (window as unknown as { __ytPlayer: { state: number } }).__ytPlayer.state)).toBe(2);
+	await expect(page.getByRole("button", { name: "再生", exact: true })).toBeVisible();
+});

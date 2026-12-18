@@ -135,6 +135,8 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 	const watchAutoplay = (p: YTPlayer, wait = AUTOPLAY_GRACE_MS) => {
 		clearTimeout(graceTimer.current);
 		graceTimer.current = setTimeout(() => {
+			// 人が止めたものは、止められたと見なして流し直さない
+			if (userPaused.current) return;
 			const state = p.getPlayerState();
 			if (state === PLAYING || state === BUFFERING) return;
 			debug("autoplay blocked, muting", { state });
@@ -286,13 +288,17 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 		},
 		pause: () => {
 			if (!player.current || !ready.current) return;
+			userPaused.current = true;
+			clearTimeout(graceTimer.current);
 			player.current.pauseVideo();
 		},
 		toggle: () => {
 			if (!player.current || !ready.current) return;
 			userPaused.current = player.current.getPlayerState() === PLAYING;
-			if (userPaused.current) player.current.pauseVideo();
-			else player.current.playVideo();
+			if (userPaused.current) {
+				clearTimeout(graceTimer.current);
+				player.current.pauseVideo();
+			} else player.current.playVideo();
 		},
 		load: (id, start) => {
 			if (!player.current || !ready.current) return;
