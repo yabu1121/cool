@@ -20,7 +20,7 @@ const off = () => {
 	}
 };
 
-// 管理ページを開いた端末は、自分の操作を数えないようにする
+// ?notrack を付けて開いた端末は、自分の操作を数えないようにする
 export const stopTracking = () => {
 	try {
 		localStorage.setItem(NO_TRACK_KEY, "1");
