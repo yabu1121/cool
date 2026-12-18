@@ -36,3 +36,6 @@ const get = async (path: string, params: Record<string, string>, signal?: AbortS
 export const searchItunes = (term: string, signal?: AbortSignal) => get("search", { term, entity: "song", limit: "20" }, signal);
 
 export const lookupItunes = async (id: string) => (await get("lookup", { id }))[0] ?? null;
+
+// アーティストの曲（Apple Music にあるもの）。最初の1件はアーティストそのものなので、曲だけ残る
+export const artistSongsItunes = (artistId: string, signal?: AbortSignal) => get("lookup", { id: artistId, entity: "song", limit: "200" }, signal);

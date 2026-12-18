@@ -209,6 +209,8 @@ export const api = {
 	me: () => request<Me>(`/api/me?deviceId=${encodeURIComponent(deviceId())}`),
 	rankMoments: (period: Period, kind: Kind | "all") => request<MomentRanking>(`/api/ranking?type=moments&period=${period}&kind=${kind}`),
 	rankSongs: (period: Period, kind: Kind | "all") => request<SongRanking>(`/api/ranking?type=songs&period=${period}&kind=${kind}`),
+	artist: (id: string) =>
+		request<{ artist: { id: string; name: string } | null; songs: SongSummary[]; others: Song[] }>(`/api/artists/${encodeURIComponent(id)}`),
 	songs: (sort: "new" | "popular", kind?: Kind) => request<{ songs: SongSummary[] }>(`/api/songs?sort=${sort}${kind ? `&kind=${kind}` : ""}`),
 	report: (momentId: number, reason: string) => request<{ ok: true }>(`/api/moments/${momentId}/report`, sendJson("POST", { reason })),
 	contact: (body: string, replyTo: string) => request<{ ok: true }>("/api/contact", sendJson("POST", { body, replyTo })),
