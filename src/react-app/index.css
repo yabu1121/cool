@@ -6318,3 +6318,32 @@ button.srow:hover,
 		transition: none;
 	}
 }
+
+/* ランキングの続き（100位まで）。一覧の下まで来たら読み足す */
+
+.rk-more {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 44px;
+}
+
+@media (min-width: 900px) {
+	/* PC は一覧を表彰台と同じ高さにして、その中をスクロールする */
+	.rk-list {
+		position: relative;
+		min-height: 420px;
+	}
+
+	.rk-list ol {
+		position: absolute;
+		inset: 8px 10px;
+		overflow-y: auto;
+		scrollbar-width: thin;
+	}
+
+	.rk-list li,
+	.rk-list li.rk-more {
+		flex: none;
+	}
+}

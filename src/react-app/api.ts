@@ -119,10 +119,11 @@ export const REPORT_REASONS = ["関係ない内容", "悪口・嫌がらせ", "�
 
 export type Period = "week" | "month" | "all";
 
-export type MomentRanking = { since: string | null; moments: (FeedMoment & { periodLikes: number })[] };
+export type MomentRanking = { since: string | null; hasMore?: boolean; moments: (FeedMoment & { periodLikes: number })[] };
 
 export type SongRanking = {
 	since: string | null;
+	hasMore?: boolean;
 	songs: { song: Song; posts: number; likes: number; score: number; sample: Moment | null }[];
 };
 
@@ -207,8 +208,11 @@ export const api = {
 		request<{ reactions: ReactionCounts }>(`/api/moments/${momentId}/reactions`, sendJson(on ? "POST" : "DELETE", { deviceId: deviceId(), kind })),
 	moment: (momentId: string) => request<{ moment: Moment; song: Song }>(`/api/moments/${momentId}`),
 	me: () => request<Me>(`/api/me?deviceId=${encodeURIComponent(deviceId())}`),
-	rankMoments: (period: Period, kind: Kind | "all") => request<MomentRanking>(`/api/ranking?type=moments&period=${period}&kind=${kind}`),
-	rankSongs: (period: Period, kind: Kind | "all") => request<SongRanking>(`/api/ranking?type=songs&period=${period}&kind=${kind}`),
+	// offset を付けると、その順位から続きを読む（100位まで）
+	rankMoments: (period: Period, kind: Kind | "all", offset = 0) =>
+		request<MomentRanking>(`/api/ranking?type=moments&period=${period}&kind=${kind}${offset ? `&offset=${offset}` : ""}`),
+	rankSongs: (period: Period, kind: Kind | "all", offset = 0) =>
+		request<SongRanking>(`/api/ranking?type=songs&period=${period}&kind=${kind}${offset ? `&offset=${offset}` : ""}`),
 	artist: (id: string) =>
 		request<{ artist: { id: string; name: string } | null; songs: SongSummary[]; others: Song[] }>(`/api/artists/${encodeURIComponent(id)}`),
 	songs: (sort: "new" | "popular", kind?: Kind) => request<{ songs: SongSummary[] }>(`/api/songs?sort=${sort}${kind ? `&kind=${kind}` : ""}`),
