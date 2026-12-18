@@ -38,7 +38,8 @@ https://cool.y4bu.net
 - **共有カードにジャケットは使わない。** ジャケットは Apple の検索から借りているもので、cool の外（X など）に加工して出すと借りる条件から外れるため。柄は切り抜きの番号で10枚から決まり（`src/worker/cards.ts`）、柄を変えたら `CARD_VERSION` を上げて X などに取り直させる
 - **切り抜きと曲のページは、サーバーが HTML を書き換えて返す。** SPA のままだと X や LINE が title や og を読めないため。HTMLRewriter で title・説明・canonical・og・JSON-LD を入れる
 - **YouTube のプレーヤーは隠さない。** 規約どおり、タイトルとロゴは残し、字幕とマウスを乗せたときの操作だけ出さない
-- **お知らせは、リアクションを1時間に1回まとめて届ける。** 1つ付くたびに届けると多すぎるため。毎時0分の cron で、その前の1時間の分を切り抜きごとに1件にする。ランキング（今週の切り抜き10位以内）は1週に1回。運営からのお知らせと新しくなったことは /admin で書く（新しくなったことを出すと、運営からにも1件流れる）
+- **運営の操作は admin.y4bu.net でする。cool に管理の画面は置かない。** 画面に入口があると、URL が知られたときに叩かれるため。admin（Cloudflare Access の後ろ）がサーバーの中から `/api/admin/*` を `ADMIN_TOKEN` 付きで呼ぶ。自分の端末を使われ方に数えないときは、一度 `?notrack` を付けて開く
+- **リアクションのお知らせは、付いたその場で届け、1つの切り抜きにつき未読は1件にまとめる。** まだ読まれていないお知らせがあれば数を足して一番上へ上げ、読んだ・消したあとに付いたら新しく1件作る。1時間ごとにまとめると遅れるうえ、cron が重なると2件でき、飛ぶと届かないため。取り消されても数は減らさない。ランキング（今週の切り抜き10位以内）は1週に1回。運営からのお知らせと新しくなったことは admin.y4bu.net で書く（新しくなったことを出すと、運営からにも1件流れる）
 - **web ではブラウザ通知を出さない。** 届いたものはお知らせに並べ、設定の入口に赤い点を付けるだけ。通知はアプリで届ける
 - **開発中は動画の音を消して始める。** vite の開発サーバーと E2E で、裏で音が鳴らないように。音つきで確かめるときは localStorage に `cool:dev-sound=1` を入れる
 
@@ -72,6 +73,6 @@ npm run lint         # oxlint
 npm run format       # oxfmt で整形
 ```
 
-`.dev.vars` に `YOUTUBE_API_KEY`、`ADMIN_TOKEN`、`BETTER_AUTH_SECRET`、`BETTER_AUTH_URL`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET` を置く。なくても動くが、動画の自動検索・管理ページ・ログインが使えない。web で Apple でサインインを出すには、さらに `APPLE_SERVICE_ID`・`APPLE_TEAM_ID`・`APPLE_KEY_ID`・`APPLE_PRIVATE_KEY`（.p8 の中身。改行は `\n` でもいい）を置く。アプリからの Apple でサインインは、これがなくても受けられる（確かめる相手はバンドル ID `net.y4bu.cool`）。
+`.dev.vars` に `YOUTUBE_API_KEY`、`ADMIN_TOKEN`、`BETTER_AUTH_SECRET`、`BETTER_AUTH_URL`、`GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET` を置く。なくても動くが、動画の自動検索・管理用の API（admin.y4bu.net から呼ぶ）・ログインが使えない。web で Apple でサインインを出すには、さらに `APPLE_SERVICE_ID`・`APPLE_TEAM_ID`・`APPLE_KEY_ID`・`APPLE_PRIVATE_KEY`（.p8 の中身。改行は `\n` でもいい）を置く。アプリからの Apple でサインインは、これがなくても受けられる（確かめる相手はバンドル ID `net.y4bu.cool`）。
 
 スキーマを変えたら `npm run db:generate` でマイグレーションを作り、`npm run db:migrate` で当てる。本番は `npm run build && npx wrangler deploy`。

@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, redirect, RouterProvider } from "react-router";
 import "./index.css";
 import Layout from "./Layout";
-import AdminPage from "./pages/AdminPage";
 import CollectionPage from "./pages/CollectionPage";
 import ExplorePage from "./pages/ExplorePage";
 import FeedPage from "./pages/FeedPage";
@@ -18,7 +17,7 @@ import NoticesPane from "./pages/settings/NoticesPane";
 import { ContactPane, HelpPane, HiddenPane, LicensesPane, NotifyPane, PlayPane, ReleasesPane } from "./pages/settings/panes";
 import SongPage from "./pages/SongPage";
 import TermsPage from "./pages/TermsPage";
-import { entryOf, track } from "./track";
+import { entryOf, stopTracking, track } from "./track";
 
 const router = createBrowserRouter([
 	{
@@ -53,13 +52,20 @@ const router = createBrowserRouter([
 			{ path: "/contact", loader: () => redirect("/settings/contact") },
 			{ path: "/terms", element: <TermsPage /> },
 			{ path: "/privacy", element: <PrivacyPage /> },
-			{ path: "/admin", element: <AdminPage /> },
 			{ path: "*", element: <NotFoundPage /> },
 		],
 	},
 ]);
 
-if (!location.pathname.startsWith("/admin")) track("visit", { detail: entryOf(location.pathname) });
+// 自分の端末を数えないようにするときは、一度 ?notrack を付けて開く（付けた印は URL から消す）
+const params = new URLSearchParams(location.search);
+if (params.has("notrack")) {
+	stopTracking();
+	params.delete("notrack");
+	const rest = params.toString();
+	history.replaceState(history.state, "", `${location.pathname}${rest ? `?${rest}` : ""}${location.hash}`);
+}
+track("visit", { detail: entryOf(location.pathname) });
 
 createRoot(document.getElementById("root")!).render(
 	<StrictMode>
