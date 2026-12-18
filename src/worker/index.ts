@@ -1047,6 +1047,56 @@ app.get("/api/songs", async (c) => {
 	});
 });
 
+// アーティストの曲。cool にある曲を、切り抜きの多い順に返す（切り抜きのない曲は others）。web と iOS の「曲を探す」で使う
+const ARTIST_ID = /^\d{1,20}$/;
+app.get("/api/artists/:id", async (c) => {
+	const id = c.req.param("id");
+	if (!ARTIST_ID.test(id)) return c.json({ error: "見つかりません" }, 404);
+	const songRows = await db(c.env).select().from(songs).where(eq(songs.artistId, id)).limit(200);
+	if (songRows.length === 0) return c.json({ artist: null, songs: [], others: [] });
+	const rows = await db(c.env)
+		.select(publicMoment)
+		.from(moments)
+		.where(
+			and(
+				visible,
+				inArray(
+					moments.songId,
+					songRows.map((s) => s.id),
+				),
+			),
+		)
+		.limit(INDEX_SCAN);
+	type Entry = {
+		total: number;
+		score: number;
+		kinds: Partial<Record<MomentKind, number>>;
+		top: (typeof rows)[number];
+		marks: { seconds: number; endSeconds: number; kind: MomentKind }[];
+	};
+	const bySong = new Map<string, Entry>();
+	for (const m of rows) {
+		const e = bySong.get(m.songId) ?? { total: 0, score: 0, kinds: {}, top: m, marks: [] };
+		e.total += 1;
+		e.score += 1 + m.likes;
+		e.kinds[m.kind] = (e.kinds[m.kind] ?? 0) + 1;
+		if (m.likes > e.top.likes) e.top = m;
+		e.marks.push({ seconds: m.seconds, endSeconds: m.endSeconds, kind: m.kind });
+		bySong.set(m.songId, e);
+	}
+	const clipped = songRows
+		.flatMap((song) => {
+			const e = bySong.get(song.id);
+			return e ? [{ song, total: e.total, score: e.score, kinds: e.kinds, top: e.top, marks: e.marks }] : [];
+		})
+		.sort((a, b) => b.total - a.total || b.score - a.score);
+	return c.json({
+		artist: { id, name: songRows[0].artistName },
+		songs: clipped,
+		others: songRows.filter((s) => !bySong.has(s.id)),
+	});
+});
+
 app.post("/api/moments/:id/report", async (c) => {
 	const id = c.req.param("id");
 	if (!MOMENT_ID.test(id)) return c.json({ error: "見つかりません" }, 404);
