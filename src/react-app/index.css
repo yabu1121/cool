@@ -1290,96 +1290,6 @@ select {
 	}
 }
 
-/* ranking */
-
-.rank-grid {
-	display: flex;
-	flex-direction: column;
-	gap: 14px;
-}
-
-.podium {
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	grid-template-areas: "p1 p1" "p2 p3";
-	gap: 8px 12px;
-	padding: 18px 10px;
-	border-radius: 36px;
-	background: rgba(255, 255, 255, 0.55);
-}
-
-.podium-item {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 6px;
-	color: var(--ink);
-	text-align: center;
-	min-width: 0;
-}
-
-.podium-item.p1 {
-	grid-area: p1;
-}
-.podium-item.p2 {
-	grid-area: p2;
-	margin-top: 4px;
-}
-.podium-item.p3 {
-	grid-area: p3;
-	margin-top: 26px;
-}
-
-.podium-rank {
-	font-size: 15px;
-	padding: 2px 12px;
-	border-radius: 999px;
-	background: var(--white);
-}
-
-.p1 .podium-rank {
-	background: var(--ink);
-	color: var(--white);
-	font-size: 17px;
-}
-
-.score {
-	padding: 2px 14px;
-	border-radius: 999px;
-	background: var(--white);
-	font-size: 14px;
-}
-
-.p1 .score {
-	background: var(--yellow);
-}
-
-@media (min-width: 900px) {
-	.rank-grid {
-		flex-direction: row;
-		align-items: flex-start;
-		gap: 24px;
-	}
-
-	.podium {
-		flex: 1 1 560px;
-		min-height: 470px;
-		grid-template-columns: 1fr 1.4fr 1fr;
-		grid-template-areas: "p2 p1 p3";
-		align-items: end;
-		padding: 28px 18px;
-	}
-
-	.podium-item.p1 {
-		align-self: start;
-	}
-
-	.rank-grid > .card {
-		flex: 1 1 360px;
-		max-width: 460px;
-	}
-}
-
 /* collection */
 
 .collection-grid {
@@ -4399,5 +4309,396 @@ button.srow:hover,
 @media (prefers-reduced-motion: reduce) {
 	.guide {
 		animation: none;
+	}
+}
+
+/* ランキング。スマホは縦に、PC は幅 1180 のかたまりを画面の真ん中に置き、左に表彰台・右に4位から */
+.rk {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 14px 14px 0;
+}
+
+.rk-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.rk-title .page-title {
+	margin: 0;
+	font-size: 26px;
+}
+
+.rk-switches {
+	display: flex;
+	flex-basis: 100%;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.rk-switches .seg button {
+	min-height: 34px;
+	padding: 0 14px;
+	white-space: nowrap;
+}
+
+.rk-kinds {
+	display: flex;
+	gap: 6px;
+	margin: 0 -14px;
+	padding: 0 14px;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.rk-kinds::-webkit-scrollbar {
+	display: none;
+}
+
+.rk-kinds button {
+	flex: none;
+	height: 34px;
+	padding: 0 14px;
+	border: 0;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.85);
+	color: var(--ink);
+	font-size: 14px;
+	font-weight: 700;
+}
+
+/* 選んでいる種類は青の地に白い字（期間の切り替えの黒と分ける） */
+.rk-kinds button[aria-pressed="true"] {
+	background: #3f86b5;
+	color: var(--white);
+}
+
+.rk-body {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.rk-podium {
+	padding: 16px 10px 18px;
+	border-radius: 28px;
+	background: var(--white);
+}
+
+.rk-stands {
+	display: grid;
+	grid-template-columns: 1fr 1.35fr 1fr;
+	align-items: end;
+	gap: 4px;
+}
+
+.rk-stand {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	color: var(--ink);
+	text-align: center;
+}
+
+/* 円盤は列の幅に収める（狭い画面で隣とぶつからないように） */
+.rk-stand .dial {
+	max-width: 100%;
+	height: auto;
+}
+
+.rk-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 3px 10px;
+	border-radius: 999px;
+	background: var(--yellow);
+	color: var(--ink);
+	font-size: 13px;
+	font-weight: 700;
+}
+
+.rk-badge.r2 {
+	background: #9aa5af;
+	color: var(--white);
+}
+
+.rk-badge.r3 {
+	background: #c08457;
+	color: var(--white);
+}
+
+.rk-name {
+	max-width: 100%;
+	margin-top: 6px;
+	font-size: 14px;
+	font-weight: 700;
+}
+
+.rk-stand.r1 .rk-name {
+	font-size: 16px;
+}
+
+.rk-sub {
+	max-width: 100%;
+}
+
+.rk-none {
+	margin-top: 6px;
+	font-size: 12px;
+	font-weight: 700;
+}
+
+.rk-score {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 3px 10px;
+	border-radius: 999px;
+	background: var(--gray);
+	font-size: 13px;
+}
+
+.rk-score.big {
+	background: var(--yellow);
+	font-size: 16px;
+}
+
+.rk-list {
+	padding: 2px 14px;
+	border-radius: 24px;
+	background: var(--white);
+}
+
+.rk-list ol {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.rk-list li + li {
+	border-top: 1px solid var(--gray);
+}
+
+.rk-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 0;
+	color: var(--ink);
+}
+
+.rk-no {
+	flex: none;
+	width: 22px;
+	text-align: center;
+	font-size: 18px;
+	color: var(--sub);
+}
+
+.rk-row-main {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.rk-row-title {
+	font-size: 15px;
+	font-weight: 700;
+}
+
+.rk-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	padding: 22px 12px;
+	text-align: center;
+}
+
+.rk-empty p {
+	margin: 0;
+}
+
+.rk-empty-title {
+	font-size: 17px;
+	font-weight: 700;
+	line-height: 1.6;
+}
+
+.btn.rk-empty-btn {
+	margin-top: 10px;
+	gap: 8px;
+	padding: 0 28px;
+	font-size: 17px;
+}
+
+@media (min-width: 900px) {
+	.rk {
+		width: min(1180px, 100% - 64px);
+		min-height: calc(100dvh - 56px);
+		margin: 0 auto;
+		justify-content: center;
+		gap: 16px;
+		padding: 32px 0 0;
+	}
+
+	.rk-head {
+		flex-wrap: nowrap;
+		align-items: flex-end;
+	}
+
+	.rk-title .page-title {
+		font-size: 34px;
+	}
+
+	.rk-switches {
+		flex-basis: auto;
+		gap: 16px;
+	}
+
+	.rk-switches .seg button {
+		min-height: 40px;
+		padding: 0 20px;
+		font-size: 16px;
+	}
+
+	.rk-kinds {
+		flex-wrap: wrap;
+		margin: 0;
+		padding: 0;
+		overflow: visible;
+	}
+
+	.rk-kinds button {
+		height: 38px;
+		padding: 0 15px;
+		font-size: 15px;
+	}
+
+	.rk-body {
+		flex-direction: row;
+		align-items: stretch;
+		gap: 24px;
+	}
+
+	.rk-podium {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+		padding: 24px 28px 0;
+		overflow: hidden;
+	}
+
+	.rk-stands {
+		gap: 16px;
+	}
+
+	.rk-badge {
+		gap: 4px;
+		padding: 4px 13px;
+		font-size: 16px;
+	}
+
+	.rk-name {
+		font-size: 18px;
+	}
+
+	.rk-stand.r1 .rk-name {
+		font-size: 20px;
+	}
+
+	.rk-score {
+		font-size: 15px;
+	}
+
+	.rk-score.big {
+		font-size: 19px;
+	}
+
+	.rk-steps {
+		display: grid;
+		grid-template-columns: 1fr 1.35fr 1fr;
+		align-items: end;
+		gap: 16px;
+		margin-top: 18px;
+	}
+
+	.rk-step {
+		display: flex;
+		justify-content: center;
+		padding-top: 12px;
+		border-radius: 20px 20px 0 0;
+		font-size: 34px;
+	}
+
+	.rk-step.r1 {
+		height: 120px;
+		background: #fff1b8;
+		color: #c9a000;
+	}
+
+	.rk-step.r2 {
+		height: 86px;
+		background: #e8ecef;
+		color: #9aa5af;
+	}
+
+	.rk-step.r3 {
+		height: 60px;
+		background: #f3e2d5;
+		color: #c08457;
+	}
+
+	.rk-list {
+		flex: none;
+		width: 520px;
+		display: flex;
+		flex-direction: column;
+		padding: 8px 10px;
+	}
+
+	.rk-list ol {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+	}
+
+	.rk-list li {
+		flex: 1;
+		min-height: 68px;
+		max-height: 84px;
+		display: flex;
+	}
+
+	.rk-row {
+		width: 100%;
+		padding: 0 16px;
+	}
+
+	.rk-no {
+		width: 28px;
+		font-size: 20px;
+	}
+
+	.rk-row-title {
+		font-size: 18px;
+	}
+
+	.rk-list-empty {
+		justify-content: center;
+	}
+
+	.rk-empty-title {
+		font-size: 19px;
 	}
 }
