@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Search } from "./ui/Icons";
-import { api, clock, isYoutubeLink, momentPath, type Resolved, type Song } from "./api";
+import { api, clock, momentPath, type Resolved, type Song } from "./api";
+import { oneEach, useSongSearch } from "./searchSongs";
 
 const LinkResolver = ({ url }: { url: string }) => {
 	const navigate = useNavigate();
@@ -62,59 +63,12 @@ const LinkResolver = ({ url }: { url: string }) => {
 	);
 };
 
-const VERSION = /\s*[(（[［【][^)）\]］】]*[)）\]］】]\s*$/;
-
-const titleKey = (title: string) => (title.replace(VERSION, "").trim() || title).normalize("NFKC").toLowerCase().replace(/\s+/g, "");
-
-const oneEach = (songs: Song[]) => {
-	const groups = new Map<string, Song[]>();
-	for (const s of songs) {
-		const key = `${s.artistId}:${titleKey(s.title)}`;
-		groups.set(key, [...(groups.get(key) ?? []), s]);
-	}
-	return [...groups.values()].map((list) => list.find((s) => !VERSION.test(s.title)) ?? list[0]);
-};
-
-// Apple は同じ回線から検索が続くと数分断るので、打ち終わってから送る。
-// 変換中（「でk」「よあ」など）はまだ打っている途中なので長めに待つ。確定しないまま待つ人もいるので、止めはしない。
-// 待っている間は「探しています…」を出し、反応がないように見せない。
-const TYPING_PAUSE_MS = 500;
-const COMPOSING_PAUSE_MS = 700;
-
 const SongSearch = ({ placeholder = "曲名・アーティスト名、または YouTube のリンクを貼る" }: { placeholder?: string }) => {
 	const [q, setQ] = useState("");
 	// 待つ長さを決めるだけに使う。確定しても語が同じなら、送った問い合わせはそのまま生かす
 	const composing = useRef(false);
-	const [found, setFound] = useState<{ term: string; songs: Song[]; error: string | null }>({
-		term: "",
-		songs: [],
-		error: null,
-	});
 	const term = q.trim();
-	const isLink = isYoutubeLink(term);
-
-	useEffect(() => {
-		if (term.length === 0 || isLink) return;
-		const ctrl = new AbortController();
-		const timer = setTimeout(
-			() => {
-				api
-					.search(term, ctrl.signal)
-					.then((r) => setFound({ term, songs: r.songs, error: null }))
-					.catch((e: Error) => {
-						if (e.name !== "AbortError") setFound({ term, songs: [], error: e.message });
-					});
-			},
-			composing.current ? COMPOSING_PAUSE_MS : TYPING_PAUSE_MS,
-		);
-		return () => {
-			clearTimeout(timer);
-			ctrl.abort();
-		};
-	}, [term, isLink]);
-
-	const current = term.length > 0 && !isLink && found.term === term ? found : null;
-	const searching = term.length > 0 && !isLink && !current;
+	const { isLink, current, searching } = useSongSearch(term, composing);
 
 	return (
 		<section>
