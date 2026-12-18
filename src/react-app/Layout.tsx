@@ -45,7 +45,7 @@ const Layout = () => {
 				<Outlet />
 			</main>
 			{pathname !== "/post" && !song && <BottomNav />}
-			{!pathname.startsWith("/admin") && <Welcome />}
+			<Welcome />
 		</div>
 	);
 };
