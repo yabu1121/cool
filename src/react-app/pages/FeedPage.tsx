@@ -1,11 +1,13 @@
-import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ChevronRight, Crown, Ellipsis, Quote, Scissors, Share } from "lucide-react";
+import { type PointerEvent as RPE, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useParams } from "react-router";
 import { api, clock, kindOf, songLength, type FeedMoment, type Moment } from "../api";
 import { fetchCached, peek, rememberSongs, useCached } from "../cache";
 import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
-import { Chevron, Play, Wave } from "../ui/Icons";
-import MomentMenu from "../ui/MomentMenu";
+import { Chevron, Play } from "../ui/Icons";
+import FeedGuide from "../ui/FeedGuide";
+import MomentActions from "../ui/MomentActions";
 import SettingsButton from "../ui/SettingsButton";
 import Logo from "../ui/Logo";
 import ReactionBar from "../ui/ReactionBar";
@@ -13,6 +15,8 @@ import { autoNext, blockedAuthors, repeatCount, visibleTo, volume } from "../ui/
 import VolumeControl from "../ui/VolumeControl";
 import EmptyArt from "../ui/EmptyArt";
 import { track } from "../track";
+import { useSmoothTime } from "../ui/useSmoothTime";
+import { useWide } from "../ui/useWide";
 
 type Tab = "new" | "top";
 
@@ -40,8 +44,99 @@ const refreshed = (old: FeedMoment[], fresh: FeedMoment[]) => {
 	return old.map((m) => byId.get(m.id) ?? m);
 };
 const OTHERS_MAX = 3;
+// PC の「このあと」に並べる数
+const UPCOMING = 8;
 
 const videoOf = (m: FeedMoment) => m.youtubeId ?? m.song.youtubeId ?? null;
+
+// 今の再生位置と、流れているか。プレーヤーから 0.2 秒ごとに届くので、ページ全体ではなく進みの行だけを描き直す。
+// jumps は押したりなぞったりして動かした回数（進みの行をなめらかにせず、すぐその位置へ合わせるため）
+const playhead = (() => {
+	let t = 0;
+	let playing = false;
+	let jumps = 0;
+	const listeners = new Set<() => void>();
+	const emit = () => {
+		for (const l of listeners) l();
+	};
+	return {
+		get: () => t,
+		playing: () => playing,
+		jumps: () => jumps,
+		set: (v: number, p = playing) => {
+			t = v;
+			playing = p;
+			emit();
+		},
+		seek: (v: number) => {
+			t = v;
+			jumps += 1;
+			emit();
+		},
+		subscribe: (l: () => void) => {
+			listeners.add(l);
+			return () => {
+				listeners.delete(l);
+			};
+		},
+	};
+})();
+
+// 進みの行：切り抜きの区間の中での進み。左に始まり、右に終わり。押す・なぞると区間の中の位置へ動かす
+const Progress = ({ m, live, rank, onSeek }: { m: FeedMoment; live: boolean; rank: number | null; onSeek: (t: number) => void }) => {
+	const raw = useSyncExternalStore(playhead.subscribe, playhead.get);
+	const playing = useSyncExternalStore(playhead.subscribe, playhead.playing);
+	const jumps = useSyncExternalStore(playhead.subscribe, playhead.jumps);
+	// 位置は間をあけて届くので、流れている間はつまみを毎フレームなめらかに動かす（止めたとき・動かしたときはすぐその位置へ）
+	const t = useSmoothTime(raw, live && playing, jumps);
+	const bar = useRef<HTMLDivElement>(null);
+	const len = Math.max(1, m.endSeconds - m.seconds);
+	const now = live ? Math.min(m.endSeconds, Math.max(m.seconds, t)) : m.seconds;
+	const pct = ((now - m.seconds) / len) * 100;
+	const at = (e: RPE<HTMLDivElement>) => {
+		const r = bar.current?.getBoundingClientRect();
+		if (!r) return m.seconds;
+		return Math.round(m.seconds + Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * len);
+	};
+	return (
+		<div className="fd-progress">
+			{rank !== null && (
+				<span className="fd-rank">
+					<Crown size={13} aria-hidden="true" />
+					今週 <span className="num">{rank}</span>位
+				</span>
+			)}
+			<span className="num fd-edge">{clock(m.seconds)}</span>
+			<div
+				ref={bar}
+				className="fd-bar"
+				role="slider"
+				tabIndex={live ? 0 : -1}
+				aria-label="区間の中の再生位置"
+				aria-valuemin={m.seconds}
+				aria-valuemax={m.endSeconds}
+				aria-valuenow={Math.floor(now)}
+				aria-valuetext={clock(now)}
+				onPointerDown={(e) => {
+					if (!live) return;
+					e.currentTarget.setPointerCapture(e.pointerId);
+					onSeek(at(e));
+				}}
+				onPointerMove={(e) => {
+					if (live && e.currentTarget.hasPointerCapture(e.pointerId)) onSeek(at(e));
+				}}
+				onKeyDown={(e) => {
+					if (e.key === "ArrowRight") onSeek(Math.min(m.endSeconds, Math.floor(now) + 1));
+					if (e.key === "ArrowLeft") onSeek(Math.max(m.seconds, Math.floor(now) - 1));
+				}}
+			>
+				<span className="fd-bar-fill" style={{ width: `${pct}%` }} />
+				<span className="fd-bar-knob" style={{ left: `${pct}%` }} />
+			</div>
+			<span className="num fd-edge">{clock(m.endSeconds)}</span>
+		</div>
+	);
+};
 
 // 切り抜きごとの動画の枠。今の1枚は空けておき、上に重ねたプレーヤー（Stage）が入る
 const SlideVideo = ({ m, active }: { m: FeedMoment; active: boolean }) => {
@@ -78,9 +173,9 @@ type StageProps = {
 // フィードのプレーヤーは1つだけ。切り抜きが変わっても作り直さず、次の動画を読み込む。
 // 作り直すと iPhone では切り抜きごとにタップが要り、裏のタブでは古いプレーヤーの音が残ることがあるため
 const Stage = ({ m, stage, player, muted, onMuted, onEnd, onSkip }: StageProps) => {
-	const [now, setNow] = useState(m.seconds);
 	const range = useMemo(() => ({ start: m.seconds, end: m.endSeconds }), [m.seconds, m.endSeconds]);
 	const level = volume.use();
+	// 埋め込みの上には何も重ねない。音なしのときは、操作の行の音量ボタンを黒くして知らせる
 	return (
 		<div ref={stage} className="video tappable feed-stage" onClick={() => (muted ? player.current?.unmute() : player.current?.toggle())}>
 			<YouTubePlayer
@@ -88,26 +183,52 @@ const Stage = ({ m, stage, player, muted, onMuted, onEnd, onSkip }: StageProps) 
 				videoId={videoOf(m)!}
 				startAt={m.seconds}
 				loop={range}
-				onTick={(t) => setNow(t)}
+				onTick={(t, p) => playhead.set(t, p)}
 				onMuted={onMuted}
 				onUnplayable={() => onSkip?.()}
 				onLoopEnd={onEnd}
 				volume={level}
 			/>
-			{muted && (
-				<button
-					type="button"
-					className="btn white unmute"
-					onClick={(e) => {
-						e.stopPropagation();
-						player.current?.unmute();
-					}}
-				>
-					タップで音を出す
-				</button>
-			)}
-			<span className="sr-only">{clock(now)}</span>
 		</div>
+	);
+};
+
+// PC の「このあと」。パネルに収まるぶんだけ並べる（はみ出した行が前後のボタンに重ならないように）
+const ROW = 70;
+const Upcoming = ({ items, onGo }: { items: { at: number; m: FeedMoment }[]; onGo: (i: number) => void }) => {
+	const box = useRef<HTMLUListElement>(null);
+	const [fit, setFit] = useState(UPCOMING);
+	useLayoutEffect(() => {
+		const el = box.current;
+		if (!el) return;
+		const measure = () => setFit(Math.max(1, Math.floor(el.clientHeight / ROW)));
+		measure();
+		const ro = new ResizeObserver(measure);
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, []);
+	return (
+		<ul className="fd-next" ref={box}>
+			{items.slice(0, fit).map(({ at, m: u }) => (
+				<li key={`${at}-${u.id}`}>
+					<button type="button" onClick={() => onGo(at)}>
+						<Dial size={46} len={songLength(u.song)} start={u.seconds} end={u.endSeconds} art={u.song.artworkUrl} playing={false} />
+						<span className="fd-next-main">
+							<span className="fd-next-line">
+								<span className="fd-next-title ellipsis">{u.song.title}</span>
+								<span className="sub small ellipsis">{u.song.artistName}</span>
+							</span>
+							<span className="fd-next-line">
+								<span className="num">
+									{clock(u.seconds)} – {clock(u.endSeconds)}
+								</span>
+								<span className="fd-chip">{kindOf(u.kind).label}</span>
+							</span>
+						</span>
+					</button>
+				</li>
+			))}
+		</ul>
 	);
 };
 
@@ -131,6 +252,9 @@ const FeedPage = () => {
 	const player = useRef<PlayerHandle>(null);
 	const stage = useRef<HTMLDivElement>(null);
 	const [videoMuted, setVideoMuted] = useState(false);
+	const wide = useWide();
+	// 「その他」を開いている切り抜き（スライドの番号）
+	const [menuAt, setMenuAt] = useState<number | null>(null);
 
 	// 出す一覧。見ている途中に読み直した一覧が届いても並びは変えない（今の1枚が別の切り抜きに入れ替わらないように）。先頭にいるときはそのまま差し替える
 	const [held, setHeld] = useState<{ key: string; from: FeedMoment[]; list: FeedMoment[] } | null>(null);
@@ -175,7 +299,9 @@ const FeedPage = () => {
 	const arrivedMomentId = tab === "new" ? arrived?.m?.id : undefined;
 	const looped = (list?.length ?? 0) > 1;
 	// 最後に近づいたら、同じ並びをもう一周ぶん後ろに足す（最初へ巻き戻さず、下へ流れ続ける）
-	const rounds = list && looped ? Math.floor((active + 2) / list.length) + 1 : 1;
+	// 「このあと」から先の1枚を選んだときは、そこまで足してから進む（reach）
+	const [reach, setReach] = useState(0);
+	const rounds = list && looped ? Math.floor((Math.max(active, reach) + 2) / list.length) + 1 : 1;
 	const shown = useMemo(() => {
 		if (!list) return null;
 		if (!looped) return list.map((m) => ({ m, round: 0 }));
@@ -216,8 +342,16 @@ const FeedPage = () => {
 
 	// 次へ進むのはスクロールを待たずに決める（タブが裏だと、見えている1枚の判定が届かないため）。
 	// 裏ではなめらかに動かさない。戻ったときに途中の切り抜きを通って、次々に読み込まないように
+	const pendingGo = useRef<number | null>(null);
 	const go = (i: number) => {
-		if (!slides.current[i]) return;
+		if (!slides.current[i]) {
+			// まだ並べていない先の1枚なら、並べてから進む（下の useLayoutEffect）
+			if (looped && i > active) {
+				pendingGo.current = i;
+				setReach(i);
+			}
+			return;
+		}
 		try {
 			if (localStorage.getItem("cool:debug-player") === "1") console.log("[cool-feed]", document.visibilityState, "go", i);
 		} catch {
@@ -226,6 +360,12 @@ const FeedPage = () => {
 		setActive(i);
 		slides.current[i]?.scrollIntoView({ behavior: document.visibilityState === "visible" ? "smooth" : "auto", block: "start" });
 	};
+	useLayoutEffect(() => {
+		const i = pendingGo.current;
+		if (i === null || !slides.current[i]) return;
+		pendingGo.current = null;
+		go(i);
+	});
 	// 区間を流し終えたら次の切り抜きへ（最後のあとは下に足した一周目が続く）。設定で切っているときと、1件しかないときはその区間をくり返す
 	const advance = autoNext.use();
 	const next = advance && looped ? () => go(active + 1) : undefined;
@@ -328,28 +468,32 @@ const FeedPage = () => {
 		return () => window.removeEventListener("keydown", onKey);
 	}, []);
 
+	const seek = (t: number) => {
+		playhead.seek(t);
+		player.current?.playFrom(t);
+	};
+
 	return (
 		<>
 			<header className="feed-head">
 				<Link to="/" className="feed-logo" aria-label="cool">
 					<Logo size={24} waveColor="#FFFFFF" />
 				</Link>
-				<div className="row" style={{ gap: 8 }}>
-					<VolumeControl videoMuted={videoMuted} onUnmuteVideo={() => player.current?.unmute()} />
-					<div className="seg light" role="tablist" aria-label="並び">
-						<button type="button" role="tab" aria-selected={tab === "new"} onClick={() => pickTab("new")}>
-							新着
-						</button>
-						<button type="button" role="tab" aria-selected={tab === "top"} onClick={() => pickTab("top")}>
-							今週の人気
-						</button>
-					</div>
-					<span className="sp-only">
-						<SettingsButton />
-					</span>
+				<div className="seg fd-tabs" role="tablist" aria-label="並び">
+					<button type="button" role="tab" aria-selected={tab === "new"} onClick={() => pickTab("new")}>
+						新着
+					</button>
+					<button type="button" role="tab" aria-selected={tab === "top"} onClick={() => pickTab("top")}>
+						今週の人気
+					</button>
 				</div>
+				<span className="fd-keys desk-only">↑ ↓ キーでも前後へ</span>
+				<span className="sp-only">
+					<SettingsButton />
+				</span>
 			</header>
 
+			<FeedGuide wide={wide} />
 			<div className="feedbox" ref={box} role="feed" aria-label="切り抜き" aria-busy={!list}>
 				{fetched.error && <p className="error slide">{fetched.error}</p>}
 				{!list && !fetched.error && <p className="muted slide">読み込み中…</p>}
@@ -367,6 +511,34 @@ const FeedPage = () => {
 					const k = kindOf(m.kind);
 					const len = songLength(m.song);
 					const isArrived = round === 0 && m.id === arrivedMomentId;
+					const isActive = i === active;
+					// 今週の人気は、並びの順がそのまま順位
+					const rank = tab === "top" && list ? (i % list.length) + 1 : null;
+					const songLink = `/songs/${m.song.id}${m.youtubeId ? `?v=${m.youtubeId}` : ""}`;
+					const reactions = <ReactionBar momentId={m.id} counts={m.reactions} variant="cards" />;
+					const actions = (
+						<div className="fd-actions">
+							<Link to={songLink} className="btn yellow fd-cut">
+								<Scissors size={18} aria-hidden="true" />
+								この曲で切り抜く
+							</Link>
+							<VolumeControl videoMuted={videoMuted} onUnmuteVideo={() => player.current?.unmute()} />
+							<button type="button" className="fd-round" aria-label="送る" onClick={() => setMenuAt(i)}>
+								<Share size={19} aria-hidden="true" />
+							</button>
+							<button type="button" className="fd-round" aria-label="その他" aria-expanded={menuAt === i} onClick={() => setMenuAt(menuAt === i ? null : i)}>
+								<Ellipsis size={20} aria-hidden="true" />
+							</button>
+							<MomentActions moment={m} song={m.song} open={menuAt === i} onClose={() => setMenuAt(null)} wide={wide} />
+						</div>
+					);
+					const upcoming =
+						wide && list && Math.abs(i - active) <= 1
+							? Array.from({ length: Math.min(UPCOMING, looped ? UPCOMING : list.length - 1 - i) }, (_, n) => {
+									const at = i + n + 1;
+									return { at, m: looped ? list[at % list.length] : list[at] };
+								}).filter((x) => x.m)
+							: [];
 					return (
 						<article
 							key={`${tab}-${round}-${m.id}`}
@@ -377,77 +549,90 @@ const FeedPage = () => {
 							}}
 							aria-label={`${isArrived ? "届いた切り抜き " : ""}${m.song.title} ${clock(m.seconds)}から`}
 						>
-							<div className="slide-video boom">
-								<SlideVideo m={m} active={i === active} />
+							<div className="fd-main">
+								<div className="slide-video">
+									<SlideVideo m={m} active={isActive} />
+								</div>
+								<Progress m={m} live={isActive} rank={rank} onSeek={seek} />
+
+								<section className={`slide-info fd-card ${isArrived ? "arrived" : ""}`}>
+									<div className="fd-top">
+										<Dial size={wide ? 212 : 148} len={len} start={m.seconds} end={m.endSeconds} art={m.song.artworkUrl} playing={isActive} />
+										<div className="fd-meta">
+											<div className="num fd-range">
+												{clock(m.seconds)} – {clock(m.endSeconds)}
+											</div>
+											<div className="fd-tags">
+												<span className="fd-chip">{k.label}</span>
+												<span className="num sub">{m.endSeconds - m.seconds}秒</span>
+												{isArrived && <span className="arrived-tag">届いた切り抜き</span>}
+											</div>
+											<Link to={`/songs/${m.song.id}`} className="fd-song">
+												<span className="title ellipsis">{m.song.title}</span>
+												<ChevronRight size={14} aria-hidden="true" />
+												<span className="sub small ellipsis fd-artist">{m.song.artistName}</span>
+											</Link>
+										</div>
+										{wide && m.body && (
+											<div className="fd-note">
+												<span className="sub small">一言</span>
+												<p className="slide-body">
+													<Quote size={20} aria-hidden="true" />
+													{m.body}
+												</p>
+											</div>
+										)}
+									</div>
+									{!wide && m.body && (
+										<p className="slide-body">
+											<Quote size={16} aria-hidden="true" />
+											{m.body}
+										</p>
+									)}
+									{!wide && reactions}
+									{!wide && actions}
+
+									{isArrived && arrived && arrived.others.length > 0 && (
+										<div className="arrived-others">
+											<span className="small sub">この曲のほかの切り抜き</span>
+											{arrived.others.map((o) => (
+												<Link
+													key={o.id}
+													to={`/c/${o.id}`}
+													className="chip"
+													onClick={() => {
+														// 別の届いた切り抜きへ移ったら、先頭から見せる
+														setActive(0);
+														box.current?.scrollTo({ top: 0 });
+													}}
+												>
+													{clock(o.seconds)}– {kindOf(o.kind).label}
+												</Link>
+											))}
+										</div>
+									)}
+								</section>
 							</div>
 
-							<section className={`card slide-info boom ${isArrived ? "arrived" : ""}`} style={{ animationDelay: "0.1s" }}>
-								<div className="row" style={{ gap: 16 }}>
-									<Dial size={120} len={len} start={m.seconds} end={m.endSeconds} art={m.song.artworkUrl} playing={i === active} />
-									<div className="stack" style={{ gap: 10, minWidth: 0 }}>
-										<div className="time-big">
-											{clock(m.seconds)}
-											<Wave width={22} />
-											{clock(m.endSeconds)}
-										</div>
-										<div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-											<span className="chip">{k.label}</span>
-											{isArrived && <span className="arrived-tag">届いた切り抜き</span>}
-										</div>
-										<Link to={`/songs/${m.song.id}`} style={{ color: "var(--ink)", minWidth: 0 }}>
-											<span className="title ellipsis">{m.song.title}</span>
-											<span className="sub small ellipsis" style={{ display: "block" }}>
-												{m.song.artistName}
-											</span>
-										</Link>
-									</div>
-								</div>
-
-								{m.body && <p className="slide-body">{m.body}</p>}
-
-								<ReactionBar momentId={m.id} counts={m.reactions} />
-
-								<div className="row">
-									<Link to={`/songs/${m.song.id}${m.youtubeId ? `?v=${m.youtubeId}` : ""}`} className="btn small yellow">
-										この曲で切り抜く
-									</Link>
-									<MomentMenu moment={m} song={m.song} />
-								</div>
-
-								{isArrived && arrived && arrived.others.length > 0 && (
-									<div className="arrived-others">
-										<span className="small sub">この曲のほかの切り抜き</span>
-										{arrived.others.map((o) => (
-											<Link
-												key={o.id}
-												to={`/c/${o.id}`}
-												className="chip"
-												onClick={() => {
-													// 別の届いた切り抜きへ移ったら、先頭から見せる
-													setActive(0);
-													box.current?.scrollTo({ top: 0 });
-												}}
-											>
-												{clock(o.seconds)}– {kindOf(o.kind).label}
-											</Link>
-										))}
-									</div>
-								)}
-
-								<nav className="slide-nav" aria-label="切り抜きの移動" style={{ marginTop: "auto" }}>
-									{i > 0 && (
-										<button type="button" className="icon-btn" style={{ background: "var(--gray)" }} aria-label="前の切り抜き" onClick={() => go(i - 1)}>
+							{wide && (
+								<aside className="fd-panel" aria-label="この切り抜きへの反応">
+									{reactions}
+									{actions}
+									<h2 className="fd-next-head">このあと</h2>
+									<Upcoming items={upcoming} onGo={go} />
+									<nav className="slide-nav" aria-label="切り抜きの移動">
+										<button type="button" className="fd-round fd-prev" aria-label="前の切り抜き" disabled={i === 0} onClick={() => go(i - 1)}>
 											<Chevron up />
 										</button>
-									)}
-									{looped && (
-										<button type="button" className="btn dark next" onClick={() => go(i + 1)}>
-											次の切り抜き
-											<Chevron />
-										</button>
-									)}
-								</nav>
-							</section>
+										{looped && (
+											<button type="button" className="btn dark next" onClick={() => go(i + 1)}>
+												次の切り抜き
+												<Chevron />
+											</button>
+										)}
+									</nav>
+								</aside>
+							)}
 						</article>
 					);
 				})}
