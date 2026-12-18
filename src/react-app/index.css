@@ -6347,3 +6347,295 @@ button.srow:hover,
 		flex: none;
 	}
 }
+
+/* 自分の棚（棚に並べるの、いちばん上） */
+
+.wall-mine {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.wall-title {
+	margin: 0;
+	font-size: 17px;
+}
+
+.wall-head-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.wall-head-row .wall-head {
+	padding-bottom: 8px;
+}
+
+/* 棚の名前は、仕切り札と同じ黄色い札に */
+.wall-tag {
+	display: inline-flex;
+	align-items: center;
+	height: 26px;
+	padding: 0 10px;
+	border-radius: 6px;
+	background: var(--yellow);
+	font-size: 14px;
+}
+
+.wall-shelf {
+	border-radius: 14px;
+	transition: background 0.2s;
+}
+
+.wall-shelf.over {
+	background: rgba(255, 216, 77, 0.16);
+	box-shadow: 0 0 0 2px rgba(255, 216, 77, 0.6);
+}
+
+.wall-empty-shelf {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.wall-empty-shelf p {
+	display: grid;
+	place-items: center;
+	height: 72px;
+	margin: 0;
+	border: 1.5px dashed rgba(42, 50, 61, 0.25);
+	border-radius: 8px;
+}
+
+.wall-item.drop-before::before,
+.wall-item.drop-after::after {
+	content: "";
+	position: absolute;
+	top: 10px;
+	bottom: -4px;
+	width: 4px;
+	border-radius: 2px;
+	background: var(--yellow);
+	box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+
+.wall-item.drop-before::before {
+	left: -6px;
+}
+
+.wall-item.drop-after::after {
+	right: -6px;
+}
+
+.wall-item.lifted {
+	opacity: 0.35;
+}
+
+.wall.dragging {
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+.wall-rec {
+	-webkit-touch-callout: none;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+/* 持ち上げたジャケット：少し大きく、影を付けて指（マウス）に付いてくる */
+.wall-ghost {
+	position: fixed;
+	z-index: 70;
+	pointer-events: none;
+	transform: scale(1.08) rotate(-3deg);
+	filter: drop-shadow(0 14px 18px rgba(42, 50, 61, 0.35));
+	animation: wall-lift 0.18s var(--ease-pop);
+}
+
+.wall-ghost.still {
+	transform: none;
+	animation: none;
+}
+
+.wall-ghost .wall-jacket {
+	position: static;
+	display: block;
+	width: 100%;
+	height: auto;
+	aspect-ratio: 1;
+}
+
+@keyframes wall-lift {
+	from {
+		transform: scale(1) rotate(0deg);
+	}
+}
+
+/* 自分の棚から持ち上げたときだけ出る「外す」置き場 */
+.wall-remove {
+	position: fixed;
+	left: 50%;
+	bottom: 116px;
+	z-index: 65;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 48px;
+	padding: 0 20px;
+	border-radius: 999px;
+	background: var(--white);
+	color: #c0392b;
+	font-size: 14px;
+	font-weight: 700;
+	box-shadow: 0 8px 20px rgba(42, 50, 61, 0.2);
+	transform: translateX(-50%);
+	transition:
+		background 0.15s,
+		color 0.15s;
+}
+
+.wall-remove.over {
+	background: #c0392b;
+	color: var(--white);
+}
+
+.btn.wall-add {
+	align-self: flex-start;
+	gap: 6px;
+	min-height: 38px;
+	padding: 0 16px;
+	font-size: 14px;
+}
+
+.wall-form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.wall-input {
+	flex: 1;
+	min-width: 180px;
+}
+
+.wall-login {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 16px;
+	border-radius: 20px;
+	background: var(--white);
+}
+
+.wall-login p {
+	margin: 0;
+}
+
+.wall-login-title {
+	font-weight: 700;
+}
+
+.wall-login .consent {
+	justify-content: flex-start;
+}
+
+.wall-menu {
+	position: relative;
+}
+
+.wall-menu-btn {
+	display: grid;
+	place-items: center;
+	width: 34px;
+	height: 34px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.85);
+	color: var(--ink);
+	cursor: pointer;
+}
+
+.wall-pop {
+	position: absolute;
+	right: 0;
+	top: 40px;
+	z-index: 20;
+	display: flex;
+	flex-direction: column;
+	min-width: 200px;
+	padding: 6px;
+	border-radius: 16px;
+	background: var(--white);
+	box-shadow: 0 10px 24px rgba(42, 50, 61, 0.18);
+}
+
+.wall-pop-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 12px;
+	border: 0;
+	border-radius: 10px;
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	font-size: 14px;
+	font-weight: 700;
+	text-align: left;
+	cursor: pointer;
+}
+
+.wall-pop-item:hover {
+	background: var(--gray);
+}
+
+.wall-pop-item.danger {
+	color: #c0392b;
+}
+
+.wall-pop-note {
+	margin: 0;
+	padding: 8px 12px;
+	font-size: 14px;
+	font-weight: 700;
+}
+
+/* プレーヤーの棚：自分の棚の区切りは、棚の名前を縦書きで */
+.crate-shelf-name {
+	max-height: 132px;
+	overflow: hidden;
+	writing-mode: vertical-rl;
+	text-orientation: upright;
+	letter-spacing: 0.05em;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+@media (min-width: 900px) {
+	.wall-title {
+		font-size: 20px;
+	}
+
+	.wall-remove {
+		bottom: 32px;
+	}
+
+	.crate-shelf-name {
+		max-height: 180px;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.wall-ghost {
+		transform: none;
+		animation: none;
+	}
+
+	.wall-shelf,
+	.wall-remove {
+		transition: none;
+	}
+}

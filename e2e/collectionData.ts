@@ -63,3 +63,41 @@ export const buildMe = ({ art = false, user = false, empty = false } = {}) => {
 };
 
 export const mockMe = (page: Page, opts?: Parameters<typeof buildMe>[0]) => page.route("**/api/me?**", (r) => r.fulfill({ json: buildMe(opts) }));
+
+type MockShelf = { id: string; name: string; songs: ReturnType<typeof buildMe>["reacted"][number]["song"][] };
+
+// 自分の棚の API の偽物。頼まれた中身をそのまま覚えて返す。PUT で送られた並びは puts に残す
+export const mockShelves = async (page: Page, initial: { name: string; songIds: string[] }[] = []) => {
+	const songs = new Map(buildMe().reacted.map((m) => [m.song.id, m.song]));
+	let n = 0;
+	const id = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
+	const shelves: MockShelf[] = initial.map((s) => ({ id: id(), name: s.name, songs: s.songIds.map((x) => songs.get(x)!) }));
+	const puts: { id: string; songIds: string[] }[] = [];
+	await page.route("**/api/shelves**", async (r) => {
+		const req = r.request();
+		const url = new URL(req.url());
+		const m = url.pathname.match(/^\/api\/shelves(?:\/([^/]+))?(\/songs)?$/);
+		const sid = m?.[1];
+		const body = req.postData() ? (JSON.parse(req.postData()!) as { name?: string; songIds?: string[] }) : {};
+		if (req.method() === "GET") return r.fulfill({ json: { shelves } });
+		if (req.method() === "POST") {
+			const shelf = { id: id(), name: body.name!.trim(), songs: [] };
+			shelves.push(shelf);
+			return r.fulfill({ json: { shelf } });
+		}
+		const shelf = shelves.find((s) => s.id === sid);
+		if (!shelf) return r.fulfill({ status: 404, json: { error: "見つかりません" } });
+		if (req.method() === "PATCH") {
+			shelf.name = body.name!.trim();
+			return r.fulfill({ json: { shelf } });
+		}
+		if (req.method() === "DELETE") {
+			shelves.splice(shelves.indexOf(shelf), 1);
+			return r.fulfill({ json: { ok: true } });
+		}
+		puts.push({ id: shelf.id, songIds: body.songIds! });
+		shelf.songs = body.songIds!.map((x) => songs.get(x)!);
+		return r.fulfill({ json: { shelf } });
+	});
+	return { shelves, puts };
+};
