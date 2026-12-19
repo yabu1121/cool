@@ -24,7 +24,7 @@ import {
 import { appleClientSecret, appleWebEnabled, createAuth, currentUser, googleEnabled } from "./auth";
 import { lookupSong, searchSongs } from "./itunes";
 import { makeRankingNotices, mountNotices, noteReaction } from "./notices";
-import { mountPush } from "./push";
+import { mountPush, sendPushes } from "./push";
 import { mountShare } from "./share";
 import {
 	checkPastedVideo,
@@ -47,6 +47,8 @@ type Bindings = Env & {
 	APPLE_KEY_ID?: string;
 	APPLE_PRIVATE_KEY?: string;
 	APPLE_APP_BUNDLE_ID?: string;
+	APNS_KEY_ID?: string;
+	APNS_PRIVATE_KEY?: string;
 };
 
 const app = new Hono<{ Bindings: Bindings }>();
@@ -1592,8 +1594,14 @@ mountShare(app as unknown as Parameters<typeof mountShare>[0]);
 export default {
 	fetch: app.fetch,
 	scheduled: async (_event: ScheduledController, env: Bindings, ctx: ExecutionContext) => {
-		// 毎時0分：今週のランキング入りを知らせる（リアクションは付いたその場で届けている）
-		ctx.waitUntil(makeRankingNotices(env, { weekStart: () => periodStart("week") as Date }).catch((e) => console.error("ranking notices", e)));
+		// 毎時0分：今週のランキング入りを知らせる（リアクションは付いたその場で届けている）。
+		// 作り終えてから、まだ送っていないお知らせをプッシュで届ける（リアクションもここで1時間ぶんまとまる）
+		ctx.waitUntil(
+			makeRankingNotices(env, { weekStart: () => periodStart("week") as Date })
+				.catch((e) => console.error("ranking notices", e))
+				.then(() => sendPushes(env))
+				.catch((e) => console.error("push", e)),
+		);
 		const due = await env.DB.prepare("SELECT user_id FROM pending_deletions WHERE purge_at <= ?1")
 			.bind(Math.floor(Date.now() / 1000))
 			.all<{ user_id: string }>();

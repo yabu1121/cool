@@ -24,12 +24,24 @@ export const appleClientSecret = async (env: AppleEnv) => {
 	if (!appleWebEnabled(env)) return "";
 	const now = Math.floor(Date.now() / 1000);
 	if (appleSecret && appleSecret.until > now + 600) return appleSecret.value;
-	const pem = (env.APPLE_PRIVATE_KEY as string).replace(/-----[^-]+-----/g, "").replace(/\\n|\s/g, "");
+	const value = await signEs256(env.APPLE_PRIVATE_KEY as string, env.APPLE_KEY_ID as string, {
+		iss: env.APPLE_TEAM_ID,
+		iat: now,
+		exp: now + SECRET_TTL_S,
+		aud: "https://appleid.apple.com",
+		sub: env.APPLE_SERVICE_ID,
+	});
+	appleSecret = { value, until: now + SECRET_TTL_S };
+	return appleSecret.value;
+};
+
+// .p8（PEM の PKCS#8）の鍵で ES256 の JWT を作る。Apple でサインインの client secret と、APNs の送信に使う
+export const signEs256 = async (privateKey: string, keyId: string, claims: Record<string, unknown>) => {
+	const pem = privateKey.replace(/-----[^-]+-----/g, "").replace(/\\n|\s/g, "");
 	const der = Uint8Array.from(atob(pem), (ch) => ch.charCodeAt(0));
 	const key = await crypto.subtle.importKey("pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
-	const head = jsonPart({ alg: "ES256", kid: env.APPLE_KEY_ID, typ: "JWT" });
-	const body = jsonPart({ iss: env.APPLE_TEAM_ID, iat: now, exp: now + SECRET_TTL_S, aud: "https://appleid.apple.com", sub: env.APPLE_SERVICE_ID });
+	const head = jsonPart({ alg: "ES256", kid: keyId, typ: "JWT" });
+	const body = jsonPart(claims);
 	const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(`${head}.${body}`));
-	appleSecret = { value: `${head}.${body}.${base64url(new Uint8Array(sig))}`, until: now + SECRET_TTL_S };
-	return appleSecret.value;
+	return `${head}.${body}.${base64url(new Uint8Array(sig))}`;
 };
