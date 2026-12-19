@@ -199,8 +199,74 @@ struct LoginForm: View {
             .buttonStyle(PillButtonStyle(fill: .pale, text: .ink))
             .disabled(auth.busy || !agreed)
             .opacity(auth.busy || !agreed ? 0.5 : 1)
-            if let e = auth.error { Text(e).font(AppFont.jp(12)).foregroundStyle(.red) }
+            // 審査用。サーバーが開けているときだけ出す
+            if auth.reviewOpen {
+                Button { emailOpen = true } label: {
+                    Text("メールでログイン").font(AppFont.jp(13)).foregroundStyle(Color.skyInk).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 2)
+                .disabled(auth.busy || !agreed)
+                .opacity(auth.busy || !agreed ? 0.5 : 1)
+            }
+            if let e = auth.error, !emailOpen { Text(e).font(AppFont.jp(12)).foregroundStyle(.red) }
         }
+        .task { await auth.loadReviewConfig() }
+        .sheet(isPresented: $emailOpen) { EmailLoginSheet() }
+    }
+
+    @State private var emailOpen = false
+}
+
+/// 審査用のメールとパスワードでログインする
+struct EmailLoginSheet: View {
+    @ObservedObject private var auth = AuthStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var email = ""
+    @State private var password = ""
+    @FocusState private var focus: Field?
+
+    private enum Field { case email, password }
+
+    var body: some View {
+        let ok = !email.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty && !auth.busy
+        CoolList(title: "メールでログイン") {
+            Section {
+                TextField("メールアドレス", text: $email)
+                    .textContentType(.username)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.next)
+                    .focused($focus, equals: .email)
+                    .onSubmit { focus = .password }
+                SecureField("パスワード", text: $password)
+                    .textContentType(.password)
+                    .submitLabel(.go)
+                    .focused($focus, equals: .password)
+                    .onSubmit { if ok { submit() } }
+            } footer: { Foot("App Store の審査のためのアカウントです。ふだんは Apple か Google でログインしてください。") }
+            Section {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let e = auth.error { Text(e).font(AppFont.jp(12)).foregroundStyle(.red) }
+                    Button { submit() } label: { Text(auth.busy ? "ログインしています…" : "ログイン").frame(maxWidth: .infinity) }
+                        .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
+                        .disabled(!ok)
+                        .opacity(ok ? 1 : 0.5)
+                }
+                .padding(.vertical, 6)
+            }
+        }
+        .font(AppFont.jp(15, bold: false))
+        .onAppear {
+            auth.error = nil
+            focus = .email
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func submit() {
+        Task { if await auth.signInWithEmail(email: email, password: password) { dismiss() } }
     }
 }
 
