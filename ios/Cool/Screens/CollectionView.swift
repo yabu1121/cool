@@ -4,6 +4,7 @@ import WidgetKit
 struct CollectionView: View {
     @ObservedObject private var auth = AuthStore.shared
     @ObservedObject private var tokens = Stores.tokens
+    @Environment(\.tabActive) private var tabActive
     @State private var me: API.MeResponse?
     @State private var error: String?
     @State private var tab = 0
@@ -69,17 +70,20 @@ struct CollectionView: View {
                 .presentationDragIndicator(.visible)
         }
         .task { await load() }
+        .onChange(of: tabActive) { _, on in if on { Task { await load() } } }
         .onChange(of: auth.user) { Task { await load() } }
         .onChange(of: auth.deletion) { Task { await load() } }
     }
 
+    /// 前に読んだ分は出したまま読み直す。ログインの状態も同じ1回の読み込みでそろえる（前は2回、順に待っていた）
     private func load() async {
-        await auth.refresh()
         do {
-            me = try await API.me()
+            let r = try await API.me()
+            auth.apply(r)
+            me = r
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            if !Task.isCancelled, me == nil { self.error = error.localizedDescription }
         }
     }
 
