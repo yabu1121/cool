@@ -127,6 +127,13 @@
       "when": 1797240163125,
       "tag": "0017_shelves",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1797680111579,
+      "tag": "0018_push_devices",
+      "breakpoints": true
     }
   ]
 }

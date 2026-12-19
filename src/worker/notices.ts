@@ -60,7 +60,7 @@ const hiddenBy = (keys: string[]) =>
 const readBy = (keys: string[]) =>
 	sql<number>`(exists (select 1 from ${noticeReads} r where r.notice_id = ${notices.id} and r.reader_key in ${keys}) or (${notices.recipient} is null and ${notices.createdAt} < ${Math.floor((Date.now() - BROADCAST_UNREAD_MS) / 1000)}))`;
 
-const unreadCount = async (env: Env, keys: string[]) => {
+export const unreadCount = async (env: Env, keys: string[]) => {
 	const [row] = await db(env)
 		.select({ n: sql<number>`count(*)` })
 		.from(notices)

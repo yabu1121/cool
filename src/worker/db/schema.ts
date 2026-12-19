@@ -248,3 +248,32 @@ export const shelfItems = sqliteTable(
 	},
 	(t) => [primaryKey({ columns: [t.shelfId, t.songId] }), index("shelf_items_shelf_idx").on(t.shelfId, t.position)],
 );
+
+// プッシュを受け取る端末。1端末に1行（APNs のトークンも1つの端末にだけ付く）。
+// author_key は端末から作った切り抜きの鍵、user_id は登録したときにログインしていた人。この2つあてのお知らせを送る
+export const PUSH_ENVIRONMENTS = ["sandbox", "production"] as const;
+
+export const pushDevices = sqliteTable(
+	"push_devices",
+	{
+		deviceId: text("device_id").primaryKey(),
+		token: text("token").notNull(),
+		environment: text("environment", { enum: PUSH_ENVIRONMENTS }).notNull(),
+		authorKey: text("author_key").notNull(),
+		userId: text("user_id"),
+		// 知らせること。端末の設定と同じ
+		reaction: integer("reaction", { mode: "boolean" }).notNull().default(true),
+		ranking: integer("ranking", { mode: "boolean" }).notNull().default(true),
+		admin: integer("admin", { mode: "boolean" }).notNull().default(true),
+		// 夜（日本時間 23:00〜8:00）は送らず、朝にまとめる
+		quiet: integer("quiet", { mode: "boolean" }).notNull().default(true),
+		// ここまでに出たお知らせは送り終えた（送らずに済ませたものも含む）
+		pushedAt: integer("pushed_at", { mode: "timestamp" })
+			.notNull()
+			.default(sql`(unixepoch())`),
+		updatedAt: integer("updated_at", { mode: "timestamp" })
+			.notNull()
+			.default(sql`(unixepoch())`),
+	},
+	(t) => [uniqueIndex("push_devices_token_idx").on(t.token), index("push_devices_user_idx").on(t.userId), index("push_devices_pushed_idx").on(t.pushedAt)],
+);
