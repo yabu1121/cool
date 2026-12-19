@@ -14,6 +14,9 @@ struct RootView: View {
     @State private var feedVersion = 0
     @State private var postPath = NavigationPath()
     @State private var collectionPath = NavigationPath()
+    @ObservedObject private var prefs = Prefs.shared
+    /// 更新して初めて開いたとき、一度だけ出す
+    @State private var release: Release?
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -22,16 +25,18 @@ struct RootView: View {
                     // 上に別の画面を出している間は、フィードの音を止める
                     FeedView(onScreen: tab == .feed && !posting && opened == nil && openedSong == nil).id(feedVersion)
                 }
-                page(.explore) { NavigationStack { ExploreView() } }
-                page(.ranking) { NavigationStack { RankingView() } }
-                page(.collection) { NavigationStack(path: $collectionPath) { CollectionView() } }
+                page(.explore) { NavigationStack { ExploreView().settingsDestinations() } }
+                page(.ranking) { NavigationStack { RankingView().settingsDestinations() } }
+                page(.collection) { NavigationStack(path: $collectionPath) { CollectionView().settingsDestinations() } }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             BottomNav(tab: $tab) { go(.post) }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 6)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 4)
         }
+        .sheet(item: $release) { ReleaseSheet(release: $0) }
+        .onAppear(perform: showRelease)
         .fullScreenCover(isPresented: $posting) {
             NavigationStack(path: $postPath) { PostView() }
                 .environment(\.navigate, go)
@@ -81,6 +86,13 @@ struct RootView: View {
                 .accessibilityHidden(!on)
                 .environment(\.tabActive, on)
         }
+    }
+
+    /// 前から使っている人が更新して初めて開いたとき
+    private func showRelease() {
+        guard prefs.onboarded, prefs.releaseSeen != Release.current, let r = Release.latest else { return }
+        prefs.releaseSeen = Release.current
+        release = r
     }
 
     /// 画面の奥からほかのタブや切り抜く画面へ移る
@@ -136,6 +148,7 @@ struct OpenedClip: Identifiable {
     let youtubeId: String?
 }
 
+/// 下のメニュー（独自）。高さ56、真ん中の「切り抜く」は62の丸。アイコンは SF Symbols
 struct BottomNav: View {
     @Binding var tab: Tab
     var onCut: () -> Void
@@ -145,35 +158,39 @@ struct BottomNav: View {
             item(.feed, "フィード", "dot.radiowaves.left.and.right")
             item(.explore, "曲を探す", "magnifyingglass")
             Button(action: onCut) {
-                Text("切り抜く")
-                    .font(AppFont.jp(15))
-                    .foregroundStyle(Color.ink)
-                    .frame(width: 78, height: 78)
-                    .background(Color.sun, in: Circle())
-                    .overlay(Circle().strokeBorder(Color.ink, style: StrokeStyle(lineWidth: 1.5, dash: [3, 4])).padding(6))
-                    .shadow(color: .black.opacity(0.08), radius: 8, y: 3)
+                VStack(spacing: 1) {
+                    Image(systemName: "scissors").font(.system(size: 18, weight: .bold))
+                    Text("切り抜く").font(AppFont.jp(10))
+                }
+                .foregroundStyle(Color.ink)
+                .frame(width: 62, height: 62)
+                .background(Color.sun, in: Circle())
+                .shadow(color: .black.opacity(0.1), radius: 6, y: 3)
             }
             .buttonStyle(.plain)
-            .offset(y: -16)
+            .offset(y: -14)
             .frame(maxWidth: .infinity)
+            .accessibilityLabel("切り抜く")
             item(.ranking, "ランキング", "chart.bar")
             item(.collection, "コレクション", "square.grid.2x2")
         }
-        .frame(height: 64)
-        .background(.white, in: Capsule())
-        .shadow(color: .black.opacity(0.06), radius: 10, y: 2)
+        .frame(height: 56)
+        .background(.white.opacity(0.95), in: Capsule())
+        .shadow(color: .black.opacity(0.07), radius: 10, y: 2)
+        .coolHaptic(trigger: tab)
     }
 
     private func item(_ t: Tab, _ label: String, _ icon: String) -> some View {
         Button { tab = t } label: {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 18, weight: .semibold))
+            VStack(spacing: 3) {
+                Image(systemName: icon).font(.system(size: 17, weight: .semibold))
                 Text(label).font(AppFont.jp(10))
             }
             .foregroundStyle(tab == t ? Color.skyInk : Color.sub)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(tab == t ? .isSelected : [])
     }
 }
 

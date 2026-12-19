@@ -37,9 +37,13 @@ struct RankingView: View {
             SkyBackground()
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(periods.first { $0.0 == period }?.1 ?? "")のランキング").font(AppFont.jp(28))
-                        Text(songs ? "切り抜きが多い曲" : "リアクションが多い切り抜き").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(periods.first { $0.0 == period }?.1 ?? "")のランキング").font(AppFont.jp(28))
+                            Text(songs ? "切り抜きが多い曲" : "リアクションが多い切り抜き").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+                        }
+                        Spacer()
+                        AccountButton()
                     }
                     controls
                     content

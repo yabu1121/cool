@@ -33,11 +33,7 @@ struct CollectionView: View {
                     HStack {
                         Text("コレクション").font(AppFont.jp(28))
                         Spacer()
-                        NavigationLink(value: AppScreen.settings) {
-                            Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold)).foregroundStyle(Color.ink)
-                                .frame(width: 40, height: 40).background(.white, in: Circle())
-                        }
-                        .accessibilityLabel("その他")
+                        AccountButton()
                     }
                     account
                     if let me { summary(me) }
@@ -54,12 +50,6 @@ struct CollectionView: View {
             }
         }
         .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
-        .navigationDestination(for: AppScreen.self) { screen in
-            switch screen {
-            case .settings: SettingsView()
-            case .deleteAccount: DeleteAccountView()
-            }
-        }
         .navigationDestination(item: $listen) { r in
             SongView(songId: r.songId, clip: r.start.map { ($0, r.end ?? $0 + 10) }, video: r.video)
         }
