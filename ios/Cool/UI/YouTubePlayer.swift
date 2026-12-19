@@ -8,13 +8,28 @@ final class PlayerController: ObservableObject {
     @Published var failed = false
     /// 区間の終わり（か動画の終わり）まで流れて頭に戻るたびに増える
     @Published var loopEnds = 0
+    /// 音を消して流しているか
+    @Published var muted = false
     fileprivate weak var webView: WKWebView?
     /// 流している位置を知らせるか。フィードは使わないので切って、0.25秒ごとに画面を作り直さないようにする
     let publishesTime: Bool
 
-    init(publishesTime: Bool = true) {
+    /// 音を消して始めるか
+    let startsMuted: Bool
+
+    init(publishesTime: Bool = true, startsMuted: Bool = false) {
         self.publishesTime = publishesTime
+        self.startsMuted = startsMuted || PlayerController.silent
     }
+
+    /// 開発中（DEBUG）は動画の音を鳴らさない。音を確かめたいときだけ COOL_SOUND=1 で起動する
+    static let silent: Bool = {
+        #if DEBUG
+        return ProcessInfo.processInfo.environment["COOL_SOUND"] != "1"
+        #else
+        return false
+        #endif
+    }()
 
     private func call(_ js: String) { webView?.evaluateJavaScript(js) }
 
@@ -30,6 +45,12 @@ final class PlayerController: ObservableObject {
     func playFrom(_ t: Double) { if t.isFinite { call("playFrom(\(t))") } }
 
     func toggle() { call("toggle()") }
+
+    /// 音を出す。開発中は出さない
+    func unmute() {
+        guard !PlayerController.silent else { return }
+        call("unmute()")
+    }
     func seek(_ t: Double) { if t.isFinite { call("seek(\(t))") } }
 
     fileprivate func receive(_ d: [String: Any]) {
@@ -42,6 +63,7 @@ final class PlayerController: ObservableObject {
             if playing { playing = false }
             return
         }
+        if let m = d["m"] as? Bool, m != muted { muted = m }
         if publishesTime, let t = d["t"] as? Double { time = t }
         if let s = d["s"] as? Int {
             let p = s == 1 || s == 3
@@ -88,7 +110,7 @@ final class PlayerController: ObservableObject {
         let web = PlayerHTML.makeWebView(handler: messageHandler(), background: .black)
         shared = web
         webView = web
-        web.loadHTMLString(PlayerHTML.page(idJSON: json, start: start, loop: (start, end)), baseURL: API.base)
+        web.loadHTMLString(PlayerHTML.page(idJSON: json, start: start, loop: (start, end), muted: startsMuted), baseURL: API.base)
         owner.map(attach)
     }
 
@@ -178,7 +200,9 @@ private enum PlayerHTML {
 
     /// load() で動画を差し替えたら、新しい動画が区間の中で流れ出すまで（armed になるまで）区間の終わりを見ない。
     /// 見ると、前の動画の位置が新しい区間の終わりを越えていて、すぐ次へ送ってしまう
-    static func page(idJSON: String, start: Double, loop: (Double, Double)?) -> String {
+    static func page(idJSON: String, start: Double, loop: (Double, Double)?, muted: Bool) -> String {
+        let muteVar = muted ? "mute:1," : ""
+        let muteJS = muted ? "player.mute();" : ""
         let startSec = max(0, Int(start.isFinite ? start : 0))
         let loopJS = loop.flatMap { $0.0.isFinite && $0.1.isFinite ? "loopS=\($0.0);loopE=\($0.1);" : nil } ?? ""
         return """
@@ -187,9 +211,9 @@ private enum PlayerHTML {
         <body><div id="p"></div><script src="https://www.youtube.com/iframe_api"></script><script>
         var player,ready=false,hold=false,pending=null,gen=0,want=\(idJSON),armed=true,loopS=null,loopE=null;\(loopJS)
         function msg(o){o.g=gen;try{window.webkit.messageHandlers.yt.postMessage(o)}catch(e){}}
-        function post(){msg({t:player.getCurrentTime?player.getCurrentTime():0,s:player.getPlayerState?player.getPlayerState():-1,a:armed})}
-        function onYouTubeIframeAPIReady(){player=new YT.Player('p',{videoId:\(idJSON),playerVars:{start:\(startSec),autoplay:1,playsinline:1,controls:0,rel:0,iv_load_policy:3,disablekb:1,cc_load_policy:0,fs:0},
-        events:{onReady:function(){ready=true;if(pending){var p=pending;pending=null;load(p[0],p[1],p[2],p[3],p[4]);}else if(!hold){player.playVideo();}},onStateChange:post,onError:function(){msg({e:1})}}});
+        function post(){msg({t:player.getCurrentTime?player.getCurrentTime():0,s:player.getPlayerState?player.getPlayerState():-1,a:armed,m:player.isMuted?player.isMuted():false})}
+        function onYouTubeIframeAPIReady(){player=new YT.Player('p',{videoId:\(idJSON),playerVars:{start:\(startSec),autoplay:1,\(muteVar)playsinline:1,controls:0,rel:0,iv_load_policy:3,disablekb:1,cc_load_policy:0,fs:0},
+        events:{onReady:function(){ready=true;\(muteJS)if(pending){var p=pending;pending=null;load(p[0],p[1],p[2],p[3],p[4]);}else if(!hold){player.playVideo();}},onStateChange:post,onError:function(){msg({e:1})}}});
         setInterval(function(){if(!ready)return;var t=player.getCurrentTime();var st=player.getPlayerState?player.getPlayerState():-1;
         if(!armed){var d=player.getVideoData?player.getVideoData():null;if(d&&d.video_id===want&&st===1&&(loopS===null||(t>=loopS-1.5&&(loopE===null||t<loopE))))armed=true;else{post();return;}}
         if(loopE!==null&&(t>=loopE||st===0)){player.seekTo(loopS,true);if(st===0)player.playVideo();msg({l:1})}post();},250);}
@@ -197,6 +221,7 @@ private enum PlayerHTML {
         var d=player.getVideoData?player.getVideoData():null;if(d&&d.video_id===id){player.seekTo(s,true);if(!hold)player.playVideo();}else if(hold){player.cueVideoById({videoId:id,startSeconds:s});}else{player.loadVideoById({videoId:id,startSeconds:s});}}
         function setLoop(s,e){loopS=s;loopE=e;if(s!==null){player.seekTo(s,true);player.playVideo();}}
         function toggle(){if(player.getPlayerState()==1){player.pauseVideo();}else{player.playVideo();}}
+        function unmute(){if(ready){player.unMute();player.setVolume(100);post();}}
         function pause(){hold=true;if(ready)player.pauseVideo();}
         function play(){hold=false;if(ready)player.playVideo();}
         function seek(t){player.seekTo(t,true);}
@@ -220,7 +245,7 @@ struct YouTubePlayer: UIViewRepresentable {
         let web = PlayerHTML.makeWebView(handler: context.coordinator, background: .black)
         controller.webView = web
         if let json = PlayerHTML.idJSON(videoId) {
-            web.loadHTMLString(PlayerHTML.page(idJSON: json, start: start, loop: loop), baseURL: API.base)
+            web.loadHTMLString(PlayerHTML.page(idJSON: json, start: start, loop: loop, muted: controller.startsMuted), baseURL: API.base)
         } else {
             controller.failed = true
         }
