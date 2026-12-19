@@ -154,10 +154,18 @@ export const sendPushes = async (env: PushEnv, now = new Date()) => {
 	if (!pushEnabled(env)) return 0;
 	const quietNow = isQuietHour(now);
 	// 夜は、夜は送らない端末を選ばない。pushed_at が進まないので、朝の回にまとめて届く
+	// 送るものがある端末だけを選ぶ（送るものがない端末を大量に登録されても、ほかの端末の順番が遅れないように）。
+	// 既読かどうかは pendingFor で見る。読み済みだけだった端末も pushed_at が進むので、次からは選ばれない
+	const due = sql`exists (select 1 from ${notices} n where n.created_at > ${pushDevices.pushedAt} and (
+		(n.recipient is null and n.kind = 'admin' and ${pushDevices.admin} = 1)
+		or ((n.recipient = ${pushDevices.authorKey} or n.recipient = 'user:' || ${pushDevices.userId}) and (
+			(n.kind = 'reaction' and ${pushDevices.reaction} = 1) or (n.kind = 'ranking' and ${pushDevices.ranking} = 1)
+		))
+	))`;
 	const devices = await db(env)
 		.select()
 		.from(pushDevices)
-		.where(quietNow ? eq(pushDevices.quiet, false) : undefined)
+		.where(and(due, quietNow ? eq(pushDevices.quiet, false) : undefined))
 		.orderBy(asc(pushDevices.pushedAt))
 		.limit(DEVICES_PER_RUN);
 	const done = (d: Device) => db(env).update(pushDevices).set({ pushedAt: now }).where(eq(pushDevices.deviceId, d.deviceId));
