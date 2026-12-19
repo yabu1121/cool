@@ -235,18 +235,3 @@ struct AccountButton: View {
         .accessibilityLabel(auth.user.map { "\($0.name)（アカウント）" } ?? label)
     }
 }
-
-/// 端末に覚える設定
-@MainActor
-final class Prefs: ObservableObject {
-    static let shared = Prefs()
-
-    /// 区間を流し終えたら次の切り抜きへ進むか（切ると、同じ区間をくり返す）。決めていなければ進む
-    @Published var autoNext: Bool {
-        didSet { Shared.defaults.set(autoNext ? "on" : "off", forKey: "cool:autoNext") }
-    }
-
-    private init() {
-        autoNext = Shared.defaults.string(forKey: "cool:autoNext") != "off"
-    }
-}

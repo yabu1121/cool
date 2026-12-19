@@ -8,6 +8,8 @@ struct FeedView: View {
     @State private var lists: [Bool: [FeedMoment]] = [:]
     /// フィードのプレーヤーは1つだけ。切り抜きが変わっても作り直さず、次の動画を読み込む
     @StateObject private var player = PlayerController(publishesTime: false)
+    /// 今の1枚の区間を流し終えた回数。設定の回数に届いたら次へ
+    @State private var plays = 0
     @ObservedObject private var blocked = Stores.blocked
     @ObservedObject private var prefs = Prefs.shared
     @Environment(\.navigate) private var navigate
@@ -99,11 +101,13 @@ struct FeedView: View {
         .onChange(of: player.loopEnds) {
             guard let m = current else { return }
             Track.send(.feed_complete, momentId: m.id, detail: top ? "top" : "new")
-            if prefs.autoNext, looped { advance() }
+            plays += 1
+            if prefs.autoNext, looped, plays >= prefs.repeatCount { advance() }
         }
         // 流せない動画は飛ばす
         .onChange(of: player.failed) { _, failed in if failed, looped { advance() } }
         .onChange(of: active) { _, id in
+            plays = 0
             if let id, let i = index(of: id), let list, !list.isEmpty {
                 Track.send(.feed_view, momentId: list[i % list.count].id, detail: top ? "top" : "new")
             }
