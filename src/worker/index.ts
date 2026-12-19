@@ -46,6 +46,8 @@ type Bindings = Env & {
 	APPLE_KEY_ID?: string;
 	APPLE_PRIVATE_KEY?: string;
 	APPLE_APP_BUNDLE_ID?: string;
+	REVIEW_EMAIL?: string;
+	REVIEW_PASSWORD?: string;
 };
 
 const app = new Hono<{ Bindings: Bindings }>();
@@ -60,7 +62,13 @@ app.use("/api/*", async (c, next) => {
 
 app.on(["GET", "POST"], "/api/auth/*", async (c) => createAuth(c.env, { appleSecret: await appleClientSecret(c.env) }).handler(c.req.raw));
 
-app.get("/api/auth-config", (c) => c.json({ google: googleEnabled(c.env), apple: appleWebEnabled(c.env) }));
+// 審査用のログイン。App Store の審査の人は Google・Apple のアカウントで入れないので、決まったメールとパスワードで1つのアカウントにだけ入れる。
+// 秘密（REVIEW_EMAIL・REVIEW_PASSWORD）を置いたときだけ開く。パスワードは推しにくい長さを求める
+const REVIEW_PASSWORD_MIN = 16;
+const REVIEW_NAME = "審査用";
+const reviewEnabled = (env: Bindings) => !!env.REVIEW_EMAIL && (env.REVIEW_PASSWORD?.length ?? 0) >= REVIEW_PASSWORD_MIN;
+
+app.get("/api/auth-config", (c) => c.json({ google: googleEnabled(c.env), apple: appleWebEnabled(c.env), review: reviewEnabled(c.env) }));
 
 const APP_STATE = /^[A-Za-z0-9_-]{16,64}$/;
 const APP_CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
@@ -152,6 +160,33 @@ app.post("/api/app/exchange", async (c) => {
 		.catch(() => null);
 	if (!session?.session?.token) return c.json({ error: "ログインできませんでした" }, 400);
 	return c.json({ token: session.session.token });
+});
+
+app.post("/api/app/review-login", async (c) => {
+	if (!reviewEnabled(c.env)) return c.json({ error: "見つかりません" }, 404);
+	// 書き込みの枠（1分20回）より狭く、パスワードを試せる回数を絞る
+	const { success } = await c.env.POST_LIMIT.limit({ key: `review:${clientKey((n) => c.req.header(n))}` });
+	if (!success) return c.json(TOO_MANY, 429);
+	const input = await c.req.json<{ email?: unknown; password?: unknown }>().catch(() => null);
+	const email = typeof input?.email === "string" ? input.email.trim().toLowerCase() : "";
+	const password = typeof input?.password === "string" ? input.password : "";
+	const want = (c.env.REVIEW_EMAIL as string).trim().toLowerCase();
+	// 両方を必ず比べる（どちらが違ったかを時間で分からせない）
+	const okEmail = sameText(email, want);
+	const okPassword = sameText(password, c.env.REVIEW_PASSWORD as string);
+	if (!okEmail || !okPassword) return c.json({ error: "メールアドレスかパスワードが違います" }, 401);
+	let [found] = await db(c.env).select({ id: user.id }).from(user).where(eq(user.email, want)).limit(1);
+	if (!found) {
+		const now = new Date();
+		[found] = await db(c.env)
+			.insert(user)
+			.values({ id: crypto.randomUUID(), name: REVIEW_NAME, email: want, emailVerified: true, createdAt: now, updatedAt: now })
+			.returning({ id: user.id });
+	}
+	const ctx = await createAuth(c.env).$context;
+	const session = await ctx.internalAdapter.createSession(found.id);
+	if (!session?.token) return c.json({ error: "ログインできませんでした" }, 500);
+	return c.json({ token: session.token });
 });
 
 const BODY_MAX = 200;
