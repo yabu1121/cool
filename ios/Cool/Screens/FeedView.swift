@@ -17,6 +17,8 @@ struct FeedView: View {
     @State private var active: String?
     /// 曲のページへ進んでいる間は、フィードの音を止める
     @State private var path = NavigationPath()
+    /// 「…」のシートを出している切り抜き
+    @State private var more: FeedMoment?
 
     private var list: [FeedMoment]? { lists[top].map { visible($0) { $0.authorKey } } }
 
@@ -36,6 +38,11 @@ struct FeedView: View {
         let at = active.flatMap { a in index(of: a) } ?? 0
         let rounds = (at + 2) / list.count + 1
         return (0..<rounds).flatMap { r in list.map { Item(round: r, m: $0) } }
+    }
+
+    /// 曲名から開く曲のページ。この切り抜きの動画と区間をそのまま渡し、区間の頭から流す（動画を選ぶ画面を出さない）
+    private func clip(_ m: FeedMoment) -> RankRoute {
+        RankRoute(songId: m.song.id, start: m.seconds, end: m.endSeconds, youtubeId: m.youtubeId ?? m.song.youtubeId)
     }
 
     private func index(of id: String) -> Int? {
@@ -68,13 +75,16 @@ struct FeedView: View {
                                         m: item.m,
                                         player: on ? player : nil,
                                         playing: on && player.playing,
-                                        // 開発中は音を出さないので、押しても音は出さず一時停止にする
+                                        // 設定で音を切って始めたときだけ、進みの行に音を出すボタンを出す（開発中は音を出さない）
                                         muted: on && player.muted && !PlayerController.silent,
-                                        hasPrev: i > 0,
-                                        hasNext: looped,
-                                        onPrev: { go(i - 1, items) },
-                                        onNext: { go(i + 1, items) }
+                                        rank: top ? (list.firstIndex { $0.id == item.m.id }).map { $0 + 1 } : nil,
+                                        onSong: { path.append(clip(item.m)) },
+                                        onCut: { path.append(item.m.song) },
+                                        onMore: { more = item.m }
                                     )
+                                    // 読み上げでは、上になぞる代わりに操作で前後へ
+                                    .accessibilityAction(named: "次の切り抜き") { go(i + 1, items) }
+                                    .accessibilityAction(named: "前の切り抜き") { go(i - 1, items) }
                                     .containerRelativeFrame(.vertical)
                                     .id(item.id)
                                 }
@@ -94,12 +104,28 @@ struct FeedView: View {
                 header
             }
             .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
+            .navigationDestination(for: RankRoute.self) { r in
+                SongView(songId: r.songId, clip: r.start.flatMap { s in r.end.map { (s, $0) } }, video: r.youtubeId)
+            }
             .settingsDestinations()
+            // 初めてフィードを開いたときだけ、見かたを4枚で出す（初めて開いたときの案内を見終えてから）
+            .sheet(isPresented: Binding(get: { onScreen && prefs.onboarded && !prefs.feedGuided && list != nil }, set: { if !$0 { prefs.feedGuided = true } })) {
+                FeedGuide(art: list?.first?.song.artwork(600)) { prefs.feedGuided = true }
+                    .presentationDetents([.height(540)])
+                    .presentationBackground(Color.paper)
+                    .interactiveDismissDisabled()
+            }
+            .sheet(item: $more) { m in
+                FeedMoreSheet(m: m) { path.append(clip(m)) }
+                    .presentationDetents([.height(400)])
+                    .presentationBackground(Color.paper)
+            }
         }
         .task(id: top) { await load() }
         .onAppear { player.setHidden(!onScreen || !path.isEmpty) }
         .onChange(of: onScreen) { _, v in player.setHidden(!v || !path.isEmpty) }
         .onChange(of: path.isEmpty) { _, atRoot in player.setHidden(!onScreen || !atRoot) }
+        // 「…」のシートを出している間も流しておく（送る前に聴き直せるように）
         // 区間を流し終えたら次の切り抜きへ。設定で切っているときと、1件しかないときはその区間をくり返す
         .onChange(of: player.loopEnds) {
             guard let m = current else { return }
@@ -138,29 +164,14 @@ struct FeedView: View {
 
     private var header: some View {
         HStack {
-            Logo(size: 22, waveColor: .white)
+            Logo(size: 20, waveColor: .white)
             Spacer()
-            HStack(spacing: 2) {
-                seg("新着", !top) { pick(false) }
-                seg("今週の人気", top) { pick(true) }
-            }
-            .padding(4)
-            .background(.white.opacity(0.85), in: Capsule())
+            CoolSeg(items: ["新着", "今週の人気"], on: Binding(get: { top ? 1 : 0 }, set: { pick($0 == 1) }))
+            Spacer()
             AccountButton()
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 16)
         .padding(.top, 4)
-    }
-
-    private func seg(_ t: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(t).font(AppFont.jp(13))
-                .foregroundStyle(on ? .white : Color.ink)
-                .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(on ? Color.ink : .clear, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     /// 新着と今週の人気を切り替える。前に読んだ並びがあれば、その先頭から先に出す
@@ -186,115 +197,227 @@ struct FeedView: View {
     }
 }
 
+/// 1枚：動画 → 進みの行 → 円盤と区間・曲 → 一言 → リアクション → この曲で切り抜く・送る・その他。
+/// かたまりを、上の段と下のメニューのあいだの縦の真ん中に置く。背の高い iPhone では余った高さで円盤を大きくする
 struct FeedSlide: View {
     let m: FeedMoment
     /// 今の1枚にだけ渡す、フィードで1つだけのプレーヤー
     let player: PlayerController?
     let playing: Bool
-    /// 音を消して流しているとき。押すと音が出る
+    /// 音を消して流しているとき（設定で「音を出して始める」を切ったとき）
     var muted = false
-    var hasPrev = false
-    var hasNext = false
-    var onPrev: () -> Void = {}
-    var onNext: () -> Void = {}
+    /// 今週の人気の順位
+    var rank: Int? = nil
+    /// 曲名を押したとき（この切り抜きの動画と区間で曲のページを開く）
+    var onSong: () -> Void = {}
+    /// 「この曲で切り抜く」
+    var onCut: () -> Void = {}
+    var onMore: () -> Void = {}
+
+    /// 上の段と下のメニューの分
+    private let top: CGFloat = 60
+    private let bottom: CGFloat = 96
 
     var body: some View {
-        VStack(spacing: 14) {
-            Spacer(minLength: 56)
-            VideoBox {
-                if m.youtubeId ?? m.song.youtubeId == nil {
-                    Text("この曲の動画はまだありません").font(AppFont.jp(13)).foregroundStyle(Color.skyPale)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if let player, let vid = m.youtubeId ?? m.song.youtubeId {
-                    SharedPlayer(controller: player, videoId: vid, start: m.seconds, end: m.endSeconds)
-                        .overlay {
-                            // 動画を押すと一時停止と再生を切り替える。音を消しているときは、まず音を出す
-                            Color.clear.contentShape(Rectangle()).onTapGesture { if muted { player.unmute() } else { player.toggle() } }
-                                .accessibilityElement()
-                                .accessibilityLabel(muted ? "音を出す" : playing ? "一時停止" : "再生")
-                                .accessibilityAddTraits(.isButton)
-                        }
-                        .overlay(alignment: .bottom) {
-                            if muted {
-                                Label("タップで音を出す", systemImage: "speaker.slash.fill")
-                                    .font(AppFont.jp(12)).foregroundStyle(Color.ink)
-                                    .padding(.horizontal, 12).padding(.vertical, 7)
-                                    .background(.white, in: Capsule())
-                                    .padding(.bottom, 12)
-                                    .allowsHitTesting(false)
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                } else {
-                    AsyncImage(url: m.song.artwork(600)) { $0.resizable().scaledToFill() } placeholder: { Color.ink }
-                        .overlay(Color.black.opacity(0.35))
-                        .overlay(
-                            Label("\(clock(m.seconds)) から", systemImage: "play.fill")
-                                .font(AppFont.num(16)).foregroundStyle(.white)
-                        )
-                        .clipped()
-                }
+        GeometryReader { g in
+            // 円盤のほかの高さ（動画 204・進み 26・一言・リアクション 88・ボタン 44・あいだ）を引いた残りで、円盤を 156〜180 にする
+            let dial = min(180, max(132, g.size.height - top - bottom - 470))
+            VStack(spacing: 14) {
+                Spacer(minLength: top)
+                video
+                FeedProgress(ticker: player?.clock, start: m.seconds, end: m.endSeconds, rank: rank, muted: muted,
+                             onSeek: { player?.seek($0) }, onUnmute: { player?.unmute() })
+                stage(dial)
+                note
+                ReactionBar(momentId: m.id, counts: m.reactions, disabled: Stores.token(m.id) != nil, tiles: true)
+                actions
+                Spacer(minLength: bottom)
             }
-            Card {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(spacing: 16) {
-                        Dial(size: 110, length: m.song.length, start: m.seconds, end: m.endSeconds, art: m.song.artwork(), playing: playing)
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 6) {
-                                Text(clock(m.seconds))
-                                Wave().stroke(Color.skyDeep, style: StrokeStyle(lineWidth: 2.4, lineCap: .round)).frame(width: 22, height: 6)
-                                Text(clock(m.endSeconds))
-                            }
-                            .font(AppFont.num(26))
-                            Text(m.kind.label).font(AppFont.jp(12))
-                                .padding(.horizontal, 10).padding(.vertical, 4)
-                                .background(Color.pale, in: Capsule())
-                            NavigationLink(value: m.song) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(m.song.title).font(AppFont.jp(17)).lineLimit(1)
-                                    Text(m.song.artistName).font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
-                                }
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .foregroundStyle(Color.ink)
-                    }
-                    Text(m.body.isEmpty ? "一言なし" : m.body)
-                        .font(AppFont.jp(16))
-                        .foregroundStyle(m.body.isEmpty ? Color.sub : Color.ink)
-                        .lineLimit(2)
-                    ReactionBar(momentId: m.id, counts: m.reactions)
-                    HStack {
-                        NavigationLink(value: m.song) {
-                            Text("この曲で切り抜く")
-                        }
-                        .buttonStyle(PillButtonStyle(fill: .sun))
-                        Spacer()
-                        MomentMenu(moment: m.moment, song: m.song)
-                    }
-                    HStack(spacing: 10) {
-                        if hasPrev {
-                            Button(action: onPrev) {
-                                Image(systemName: "chevron.up").font(.system(size: 15, weight: .bold)).foregroundStyle(Color.ink)
-                                    .frame(width: 44, height: 44).background(Color.pale, in: Circle())
-                            }
-                            .accessibilityLabel("前の切り抜き")
-                        }
-                        Spacer()
-                        if hasNext {
-                            Button(action: onNext) {
-                                HStack(spacing: 6) {
-                                    Text("次の切り抜き")
-                                    Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold))
-                                }
-                            }
-                            .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
-                        }
-                    }
-                }
-            }
-            Spacer(minLength: 96)
+            .padding(.horizontal, 14)
+            .frame(width: g.size.width, height: g.size.height)
         }
-        .padding(.horizontal, 14)
+    }
+
+    // 埋め込みの上には何も重ねない（YouTube の見え方と操作をそのままにする）
+    private var video: some View {
+        Group {
+            if m.youtubeId ?? m.song.youtubeId == nil {
+                Text("この曲の動画はまだありません").font(AppFont.jp(13)).foregroundStyle(Color.skyPale)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let player, let vid = m.youtubeId ?? m.song.youtubeId {
+                SharedPlayer(controller: player, videoId: vid, start: m.seconds, end: m.endSeconds)
+            } else {
+                AsyncImage(url: m.song.artwork(600)) { $0.resizable().scaledToFill() } placeholder: { Color.ink }
+                    .overlay(Color.black.opacity(0.35))
+            }
+        }
+        .frame(height: 204)
+        .frame(maxWidth: .infinity)
+        .background(Color.ink)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    /// 円盤（ジャケット入り）と、右に区間・種類・秒・曲名（押すと曲のページ）
+    private func stage(_ size: CGFloat) -> some View {
+        HStack(spacing: 18) {
+            Dial(size: size, length: m.song.length, start: m.seconds, end: m.endSeconds, art: m.song.artwork(600), playing: playing)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("\(clock(m.seconds)) – \(clock(m.endSeconds))").font(AppFont.num(24)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                HStack(spacing: 6) {
+                    Text(m.kind.label).font(AppFont.jp(12))
+                        .padding(.horizontal, 10).padding(.vertical, 3)
+                        .background(.white.opacity(0.8), in: Capsule())
+                    Text("\(Int(m.endSeconds - m.seconds))秒").font(AppFont.num(13, bold: false)).foregroundStyle(Color.sub)
+                }
+                .padding(.top, 6)
+                Button(action: onSong) {
+                    HStack(spacing: 4) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(m.song.title).font(AppFont.jp(17)).lineLimit(1)
+                            Text(m.song.artistName).font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
+                        }
+                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.sub)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 10)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("曲のページへ")
+            }
+            .frame(width: 164, alignment: .leading)
+        }
+        .foregroundStyle(Color.ink)
+    }
+
+    private var note: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "quote.opening").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.skyDeep)
+                .accessibilityHidden(true)
+            Text(m.body.isEmpty ? "一言なし" : m.body).font(AppFont.jp(15))
+                .foregroundStyle(m.body.isEmpty ? Color.sub : Color.ink)
+                .lineLimit(2)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 6)
+    }
+
+    private var actions: some View {
+        HStack(spacing: 10) {
+            Button(action: onCut) {
+                Label("この曲で切り抜く", systemImage: "scissors").font(AppFont.jp(15))
+                    .padding(.horizontal, 18).frame(height: 44)
+                    .background(Color.sun, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            Spacer()
+            ShareLink(item: API.base.appending(path: "c/\(m.id)"), message: Text(shareText(title: m.song.title, artist: m.song.artistName, start: m.seconds, end: m.endSeconds, kind: m.kind))) {
+                Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .semibold))
+                    .frame(width: 44, height: 44).background(.white.opacity(0.85), in: Circle())
+            }
+            .simultaneousGesture(TapGesture().onEnded { Track.send(.share, momentId: m.id, detail: "native") })
+            .accessibilityLabel("送る")
+            Button(action: onMore) {
+                Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold))
+                    .frame(width: 44, height: 44).background(.white.opacity(0.85), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("その他")
+        }
+        .foregroundStyle(Color.ink)
+    }
+}
+
+/// 動画のすぐ下の行：順位（今週の人気）と、切り抜きの区間の中での進み。触る・なぞると区間の中で位置を変える
+struct FeedProgress: View {
+    /// 今の1枚だけ渡す。ほかの1枚は始まりのまま
+    let ticker: PlayerClock?
+    let start: Double
+    let end: Double
+    var rank: Int?
+    var muted = false
+    var onSeek: (Double) -> Void
+    var onUnmute: () -> Void
+
+    var body: some View {
+        if let ticker { Row(ticker: ticker, owner: self) } else { content(start) }
+    }
+
+    /// 位置は 0.25 秒ごとに届くので、そのあいだは毎フレーム補間してつまみを動かす。なぞっている間は指の位置
+    private struct Row: View {
+        @ObservedObject var ticker: PlayerClock
+        let owner: FeedProgress
+        @State private var drag: Double?
+        var body: some View {
+            TimelineView(.animation(paused: !ticker.running || drag != nil)) { ctx in
+                owner.content(drag ?? ticker.at(ctx.date), drag: $drag)
+            }
+        }
+    }
+
+    fileprivate func content(_ now: Double, drag: Binding<Double?>? = nil) -> some View {
+        let span = max(1, end - start)
+        let at = min(end, max(start, now))
+        let p = (at - start) / span
+        return HStack(spacing: 8) {
+            if let rank {
+                HStack(spacing: 4) {
+                    Image(systemName: "crown.fill").font(.system(size: 11, weight: .bold))
+                    Text("今週 \(rank)位").font(AppFont.jp(12))
+                }
+                .padding(.horizontal, 10).frame(height: 26)
+                .background(Color.sun, in: Capsule())
+                .accessibilityElement(children: .combine)
+            }
+            if muted {
+                // 設定で音を切って始めたとき。押すと音が出る
+                Button(action: onUnmute) {
+                    Image(systemName: "speaker.slash.fill").font(.system(size: 11, weight: .bold))
+                        .frame(width: 26, height: 26).background(.white.opacity(0.85), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("音を出す")
+            }
+            Text(clock(start)).font(AppFont.num(12, bold: false)).foregroundStyle(Color.sub).monospacedDigit()
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.7)).frame(height: 6)
+                    Capsule().fill(Color.sun).frame(width: max(6, g.size.width * p), height: 6)
+                    Circle().fill(Color.ink).overlay(Circle().stroke(.white, lineWidth: 2)).frame(width: 16, height: 16)
+                        .offset(x: g.size.width * p - 8)
+                }
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { v in
+                            let q = min(1, max(0, v.location.x / max(1, g.size.width)))
+                            // 終わりちょうどまで動かすと、流し終えたとみなして次へ進むので、1秒手前で止める
+                            let t = min(end - 1, start + q * span)
+                            // つまみは指にすぐ合わせ、動画は1秒ずつ送る
+                            drag?.wrappedValue = t
+                            if t.rounded() != (now.rounded()) { onSeek(t.rounded()) }
+                        }
+                        .onEnded { _ in
+                            if let t = drag?.wrappedValue { onSeek(t) }
+                            drag?.wrappedValue = nil
+                        }
+                )
+            }
+            .accessibilityElement()
+            .accessibilityLabel("切り抜きの再生位置")
+            .accessibilityValue("\(clock(at))（\(clock(start)) から \(clock(end))）")
+            .accessibilityAdjustableAction { dir in
+                switch dir {
+                case .increment: onSeek(min(end - 1, at + 5))
+                case .decrement: onSeek(max(start, at - 5))
+                @unknown default: break
+                }
+            }
+            Text(clock(end)).font(AppFont.num(12, bold: false)).foregroundStyle(Color.sub).monospacedDigit()
+                .accessibilityHidden(true)
+        }
+        .frame(height: 26)
+        .padding(.horizontal, 4)
     }
 }

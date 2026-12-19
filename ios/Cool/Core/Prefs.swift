@@ -30,6 +30,11 @@ final class Prefs: ObservableObject {
         didSet { Shared.defaults.set(onboarded, forKey: "cool:onboarded") }
     }
 
+    /// フィードの見かた（4枚）を見終えたか
+    @Published var feedGuided: Bool {
+        didSet { Shared.defaults.set(feedGuided, forKey: "cool:feedGuided") }
+    }
+
     /// 「新しくなりました」のシートを出した版
     var releaseSeen: String? {
         get { Shared.defaults.string(forKey: "cool:releaseSeen") }
@@ -45,6 +50,9 @@ final class Prefs: ObservableObject {
         // 初めて読むときだけ決める：この版より前から使っている人（端末の ID がもうある）には案内を出さず、「新しくなりました」を出す
         if d.object(forKey: "cool:onboarded") == nil { d.set(d.string(forKey: "cool:device") != nil, forKey: "cool:onboarded") }
         onboarded = d.bool(forKey: "cool:onboarded")
+        // フィードの見かたも、前から使っている人には出さない
+        if d.object(forKey: "cool:feedGuided") == nil { d.set(d.string(forKey: "cool:device") != nil, forKey: "cool:feedGuided") }
+        feedGuided = d.bool(forKey: "cool:feedGuided")
     }
 }
 
