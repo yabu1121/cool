@@ -54,16 +54,56 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
     @Published private(set) var deletion: API.Deletion?
     @Published private(set) var busy = false
     @Published var error: String?
+    /// サーバーが審査用のメールでのログインを開けているか。開けているときだけ入口を出す
+    @Published private(set) var reviewOpen = false
 
     var token: String? { Keychain.read() }
 
-    /// この端末でログインした方法（google・apple）。設定とアカウントの画面に出す
+    /// この端末でログインした方法（google・apple・email）。設定とアカウントの画面に出す
     var provider: String {
         get { Shared.defaults.string(forKey: "cool:loginProvider") ?? "google" }
         set { Shared.defaults.set(newValue, forKey: "cool:loginProvider") }
     }
 
-    var providerName: String { provider == "apple" ? "Apple" : "Google" }
+    var providerName: String {
+        switch provider {
+        case "apple": "Apple"
+        case "email": "メール"
+        default: "Google"
+        }
+    }
+
+    /// 審査用のメールでのログインが開いているかを読む。読めなければ閉じたままにする
+    func loadReviewConfig() async {
+        let open = (try? await API.authConfig())?.review ?? false
+        if reviewOpen != open { reviewOpen = open }
+    }
+
+    /// 審査用のメールとパスワードでログインする。通ったら true（入力の画面を閉じる）
+    func signInWithEmail(email: String, password: String) async -> Bool {
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            let token = try await API.reviewLogin(email: email, password: password)
+            await didSignIn(token, provider: "email")
+            return true
+        } catch {
+            self.error = (error as? APIError)?.message ?? "ログインできませんでした"
+            return false
+        }
+    }
+
+    /// ログインできたあとにそろえること（Google・Apple・メールで同じ）
+    private func didSignIn(_ token: String, provider: String) async {
+        Keychain.write(token)
+        self.provider = provider
+        try? await API.claim()
+        await refresh()
+        // プッシュの端末を、ログインしたアカウントに結び直す
+        PushStore.shared.sync()
+        WidgetCenter.shared.reloadAllTimelines()
+    }
 
     /// Apple でサインインに渡す使い捨ての値。返ってきた ID トークンに入り、サーバーが同じかを確かめる
     private var appleNonce: String?
@@ -97,12 +137,7 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
             defer { busy = false }
             do {
                 let token = try await API.signInWithApple(idToken: idToken, nonce: nonce, user: user)
-                Keychain.write(token)
-                provider = "apple"
-                try? await API.claim()
-                await refresh()
-                PushStore.shared.sync()
-                WidgetCenter.shared.reloadAllTimelines()
+                await didSignIn(token, provider: "apple")
             } catch {
                 self.error = "ログインできませんでした"
             }
@@ -163,13 +198,7 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
         }
         do {
             let token = try await API.exchange(code, verifier: verifier)
-            Keychain.write(token)
-            provider = "google"
-            try? await API.claim()
-            await refresh()
-            // プッシュの端末を、ログインしたアカウントに結び直す
-            PushStore.shared.sync()
-            WidgetCenter.shared.reloadAllTimelines()
+            await didSignIn(token, provider: "google")
         } catch {
             self.error = "ログインできませんでした"
         }

@@ -151,6 +151,19 @@ enum API {
         return r.token
     }
 
+    struct AuthConfig: Decodable { let review: Bool? }
+
+    /// サーバーが開けているログインの口。review は審査用のメールでのログイン
+    static func authConfig() async throws -> AuthConfig {
+        try await send("/api/auth-config")
+    }
+
+    /// 審査用のメールとパスワードでログインし、セッションの値をもらう
+    static func reviewLogin(email: String, password: String) async throws -> String {
+        let r: Exchanged = try await send("/api/app/review-login", method: "POST", body: ["email": email, "password": password])
+        return r.token
+    }
+
     /// Apple でサインイン。サーバー（better-auth）は ID トークンを確かめ、セッションの値を set-auth-token ヘッダーで返す
     static func signInWithApple(idToken: String, nonce: String, user: [String: Any]?) async throws -> String {
         var token: [String: Any] = ["token": idToken, "nonce": nonce]
