@@ -1,5 +1,5 @@
 import type { Hono } from "hono";
-import { and, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { noticeReads, notices, PUSH_ENVIRONMENTS, pushDevices, type NoticeKind } from "./db/schema";
 import { currentUser } from "./auth";
@@ -32,6 +32,9 @@ const JWT_TTL_S = 50 * 60;
 const PENDING_MAX = 20;
 const QUIET_FROM = 23;
 const QUIET_UNTIL = 8;
+// 1回の cron で見る端末の数。1台につき D1 と APNs を数回呼ぶので、Worker の呼び出しの上限に届かないように絞る。
+// 見た端末は pushed_at が進むので、残りは次の回に、待ちの長い端末から順に回る
+const DEVICES_PER_RUN = 100;
 
 const isEnvironment = (v: unknown): v is (typeof PUSH_ENVIRONMENTS)[number] => typeof v === "string" && (PUSH_ENVIRONMENTS as readonly string[]).includes(v);
 const flag = (v: unknown) => v !== false;
@@ -150,31 +153,36 @@ const sendOne = async (env: PushEnv, d: Device, items: { id: number; kind: Notic
 export const sendPushes = async (env: PushEnv, now = new Date()) => {
 	if (!pushEnabled(env)) return 0;
 	const quietNow = isQuietHour(now);
-	const devices = await db(env).select().from(pushDevices);
+	// 夜は、夜は送らない端末を選ばない。pushed_at が進まないので、朝の回にまとめて届く
+	const devices = await db(env)
+		.select()
+		.from(pushDevices)
+		.where(quietNow ? eq(pushDevices.quiet, false) : undefined)
+		.orderBy(asc(pushDevices.pushedAt))
+		.limit(DEVICES_PER_RUN);
+	const done = (d: Device) => db(env).update(pushDevices).set({ pushedAt: now }).where(eq(pushDevices.deviceId, d.deviceId));
 	let sent = 0;
 	for (const d of devices) {
-		// 夜は送らない。pushed_at を進めないので、朝の回にまとめて届く
-		if (d.quiet && quietNow) continue;
 		const keys = d.userId ? [d.authorKey, `user:${d.userId}`] : [d.authorKey];
 		const items = await pendingFor(env, d, keys);
-		if (items.length === 0) continue;
+		if (items.length === 0) {
+			await done(d);
+			continue;
+		}
 		const res = await sendOne(env, d, items, await unreadCount(env, keys)).catch((e) => {
 			console.error("apns", e);
 			return null;
 		});
-		if (!res) continue;
-		if (res.ok) {
-			sent += 1;
-			await db(env).update(pushDevices).set({ pushedAt: now }).where(eq(pushDevices.deviceId, d.deviceId));
+		const reason = res && !res.ok ? (((await res.json().catch(() => ({}))) as { reason?: string }).reason ?? "") : "";
+		// アプリを消した・トークンが古い端末は外す
+		if (res && (res.status === 410 || reason === "BadDeviceToken" || reason === "Unregistered" || reason === "DeviceTokenNotForTopic")) {
+			await db(env).delete(pushDevices).where(eq(pushDevices.deviceId, d.deviceId));
 			continue;
 		}
-		const reason = ((await res.json().catch(() => ({}))) as { reason?: string }).reason ?? "";
-		// アプリを消した・トークンが古い端末は外す。ほかの失敗は次の回に送り直す
-		if (res.status === 410 || reason === "BadDeviceToken" || reason === "Unregistered" || reason === "DeviceTokenNotForTopic") {
-			await db(env).delete(pushDevices).where(eq(pushDevices.deviceId, d.deviceId));
-		} else {
-			console.error("apns", res.status, reason);
-		}
+		if (res?.ok) sent += 1;
+		else console.error("apns", res?.status, reason);
+		// 送れなかったときも先へ進める（失敗し続ける端末が先頭に居座らないように）。お知らせ自体はアプリの中に残る
+		await done(d);
 	}
 	return sent;
 };

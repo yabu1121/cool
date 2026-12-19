@@ -13,4 +13,5 @@ CREATE TABLE `push_devices` (
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `push_devices_token_idx` ON `push_devices` (`token`);--> statement-breakpoint
-CREATE INDEX `push_devices_user_idx` ON `push_devices` (`user_id`);
+CREATE INDEX `push_devices_user_idx` ON `push_devices` (`user_id`);--> statement-breakpoint
+CREATE INDEX `push_devices_pushed_idx` ON `push_devices` (`pushed_at`);

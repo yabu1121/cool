@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "35ccf150-80e0-4df1-b673-a9c0ce7b6474",
+  "id": "45b5272a-a181-4761-a3ec-a41af230587d",
   "prevId": "d42be2d6-1eb2-470b-a37b-57845f760187",
   "tables": {
     "account_deletions": {
@@ -733,6 +733,13 @@
           "name": "push_devices_user_idx",
           "columns": [
             "user_id"
+          ],
+          "isUnique": false
+        },
+        "push_devices_pushed_idx": {
+          "name": "push_devices_pushed_idx",
+          "columns": [
+            "pushed_at"
           ],
           "isUnique": false
         }

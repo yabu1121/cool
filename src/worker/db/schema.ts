@@ -275,5 +275,5 @@ export const pushDevices = sqliteTable(
 			.notNull()
 			.default(sql`(unixepoch())`),
 	},
-	(t) => [uniqueIndex("push_devices_token_idx").on(t.token), index("push_devices_user_idx").on(t.userId)],
+	(t) => [uniqueIndex("push_devices_token_idx").on(t.token), index("push_devices_user_idx").on(t.userId), index("push_devices_pushed_idx").on(t.pushedAt)],
 );
