@@ -209,6 +209,17 @@ enum API {
 
     private struct FoundSongs: Decodable { let songs: [Song] }
 
+    /// アーティストの cool にある曲。songs は切り抜きのある曲（切り抜きの多い順）、others はまだ切り抜きのない曲
+    struct ArtistSongs: Decodable {
+        let artist: Artist?
+        let songs: [SongSummary]
+        let others: [Song]
+    }
+
+    static func artist(_ id: String) async throws -> ArtistSongs {
+        try await send("/api/artists/\(id)")
+    }
+
     /// 曲を探す。Apple に直接聞き、断られたらサーバーに聞き直す
     static func search(_ term: String) async throws -> [Song] {
         do {
@@ -349,6 +360,24 @@ enum ITunes {
 
     static func search(_ term: String) async throws -> [Song] {
         try await get("search", ["term": term, "entity": "song", "limit": "20"])
+    }
+
+    /// アーティストを探す
+    static func artists(_ term: String) async throws -> [Artist] {
+        var c = URLComponents(string: "https://itunes.apple.com/search")!
+        c.queryItems = ["country": "JP", "lang": "ja_jp", "term": term, "entity": "musicArtist", "limit": "5"].map { URLQueryItem(name: $0.key, value: $0.value) }
+        let (data, res) = try await URLSession.shared.data(from: c.url!)
+        guard (res as? HTTPURLResponse)?.statusCode == 200 else { throw APIError(message: "アーティストを探せませんでした") }
+        struct R: Decodable { let artistId: Int?; let artistName: String? }
+        struct Rs: Decodable { let results: [R] }
+        return try JSONDecoder().decode(Rs.self, from: data).results.compactMap { r in
+            r.artistId.flatMap { id in r.artistName.map { Artist(id: String(id), name: $0) } }
+        }
+    }
+
+    /// そのアーティストの曲（Apple の並び、最大 50）
+    static func artistSongs(_ id: String) async throws -> [Song] {
+        try await get("lookup", ["id": id, "entity": "song", "limit": "50"])
     }
 
     static func lookup(_ id: String) async throws -> Song? {
