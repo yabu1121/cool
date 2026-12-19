@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 設定まわりの画面。どのタブの NavigationStack からも積める（settingsDestinations）
 enum AppScreen: Hashable {
-    case settings, account, deleteAccount, play, blocked, contact, release, licenses
+    case settings, account, deleteAccount, play, notify, blocked, contact, release, licenses
 
     @MainActor @ViewBuilder var view: some View {
         switch self {
@@ -10,6 +10,7 @@ enum AppScreen: Hashable {
         case .account: AccountView()
         case .deleteAccount: DeleteAccountView()
         case .play: PlaySettingsView()
+        case .notify: NotifySettingsView()
         case .blocked: BlockedView()
         case .contact: ContactView()
         case .release: ReleaseNotesView()
@@ -24,6 +25,7 @@ struct SettingsView: View {
     @ObservedObject private var auth = AuthStore.shared
     @ObservedObject private var blocked = Stores.blocked
     @ObservedObject private var prefs = Prefs.shared
+    @ObservedObject private var push = PushStore.shared
 
     var body: some View {
         CoolList(title: "設定") {
@@ -47,6 +49,9 @@ struct SettingsView: View {
                 Section { LoginForm().padding(.vertical, 6) }
             }
             Section {
+                SettingsRow(screen: .notify, value: push.allowed ? "オン" : "オフ") {
+                    IconLabel(title: "通知", symbol: "bell.badge.fill", color: Color(hex: 0xF59E3D))
+                }
                 SettingsRow(screen: .play, value: prefs.autoNext ? "自動送り" : "くり返し") {
                     IconLabel(title: "再生", symbol: "play.rectangle.fill", color: .ink)
                 }
