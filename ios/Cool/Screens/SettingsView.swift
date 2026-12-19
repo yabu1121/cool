@@ -1,3 +1,4 @@
+import AuthenticationServices
 import SwiftUI
 
 /// 設定まわりの画面。どのタブの NavigationStack からも積める（settingsDestinations）
@@ -36,7 +37,7 @@ struct SettingsView: View {
                             UserAvatar()
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(u.name).font(AppFont.jp(17)).lineLimit(1)
-                                Text("Google でログイン中").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+                                Text("\(auth.providerName) でログイン中").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
                             }
                         }
                         .padding(.vertical, 2)
@@ -125,7 +126,7 @@ struct AccountView: View {
                     .accessibilityElement(children: .combine)
                 }
                 Section {
-                    HStack { Text("ログイン方法"); Spacer(); ValueText("Google") }
+                    HStack { Text("ログイン方法"); Spacer(); ValueText(auth.providerName) }
                     Button { askSignOut = true } label: { Text("ログアウト").foregroundStyle(Color.skyInk) }
                 }
                 Section {
@@ -186,10 +187,16 @@ struct LoginForm: View {
             Text("ログインすると、別の端末でもコレクションが見られます").font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub)
             ConsentToggle()
             let agreed = agreements.contains(Stores.terms) && agreements.contains(Stores.privacy)
+            SignInWithAppleButton(.signIn) { auth.prepareApple($0) } onCompletion: { r in Task { await auth.finishApple(r) } }
+                .signInWithAppleButtonStyle(.black)
+                .frame(height: 48)
+                .clipShape(Capsule())
+                .disabled(auth.busy || !agreed)
+                .opacity(auth.busy || !agreed ? 0.5 : 1)
             Button { auth.signIn() } label: {
                 Label("Google でログイン", systemImage: "person.crop.circle").frame(maxWidth: .infinity)
             }
-            .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
+            .buttonStyle(PillButtonStyle(fill: .pale, text: .ink))
             .disabled(auth.busy || !agreed)
             .opacity(auth.busy || !agreed ? 0.5 : 1)
             if let e = auth.error { Text(e).font(AppFont.jp(12)).foregroundStyle(.red) }
