@@ -505,10 +505,20 @@ struct CollectionView: View {
             }
         }
         .accessibilityElement()
-        .accessibilityLabel("\(side(i))、\(clock(m.seconds))から\(clock(m.endSeconds))、\(m.kind?.label ?? "")" + ((m.kinds ?? []).isEmpty ? "" : "、" + (m.kinds ?? []).map(\.label).joined(separator: "・")))
+        .accessibilityLabel(momentLabel(m, at: i))
         .accessibilityValue(on ? "流しています" : "")
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityHint("この区間を流す")
+    }
+
+    // 読み上げの文。1つの式にすると型チェックが終わらないので分けて組み立てる
+    private func momentLabel(_ m: API.MeMoment, at i: Int) -> String {
+        var text = "\(side(i))、\(clock(m.seconds))から\(clock(m.endSeconds))、\(m.kind?.label ?? "")"
+        let kinds: [String] = (m.kinds ?? []).map(\.label)
+        if !kinds.isEmpty {
+            text += "、" + kinds.joined(separator: "・")
+        }
+        return text
     }
 
     // MARK: 棚に並べる：月ごとに木の棚板、1段4枚。押すとプレーヤーに切り替わって乗る
