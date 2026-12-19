@@ -33,6 +33,8 @@ struct CollectionView: View {
     @State private var wall = false
     /// 棚に並べたジャケットが立ち上がったか
     @State private var risen = false
+    /// 自分の棚。ログインしていなければ nil（棚の見せ方には、作る代わりにログインの案内を出す）
+    @State private var shelves: [API.Shelf]?
     private let now = Date.now
 
     /// 1つの月の、1曲ぶんの盤
@@ -41,6 +43,12 @@ struct CollectionView: View {
         let song: Song
         var moments: [API.MeMoment]
         let month: Int
+        /// 自分の棚の盤なら、その棚
+        var shelfId: String? = nil
+        var shelfName: String? = nil
+
+        /// 仕切り札で区切るまとまり（月か、自分の棚）
+        var group: String { shelfId.map { "shelf:\($0)" } ?? "month:\(month)" }
 
         /// 盤の黄色い弧に出す区間。いちばんリアクションを押した切り抜き（同じなら前の区間）
         var top: API.MeMoment {
@@ -71,7 +79,7 @@ struct CollectionView: View {
                         Text(error).font(AppFont.jp(13)).foregroundStyle(.red).padding(.top, 30)
                     } else if me == nil {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
-                    } else if recs.isEmpty {
+                    } else if crateList.isEmpty {
                         crateBar.padding(.top, 14)
                         emptyCrate
                     } else {
@@ -104,7 +112,7 @@ struct CollectionView: View {
         .onDisappear { stop() }
         .onChange(of: auth.user) { Task { await load() } }
         .onChange(of: auth.deletion) { Task { await load() } }
-        .onChange(of: tab) { focus = recs.first?.id }
+        .onChange(of: tab) { focus = (recs.first ?? crateList.first)?.id }
         .onChange(of: spinning) { _, on in
             if on {
                 spinStart = .now
@@ -127,7 +135,8 @@ struct CollectionView: View {
             auth.apply(r)
             me = r
             error = nil
-            if focus == nil || !recs.contains(where: { $0.id == focus }) { focus = recs.first?.id }
+            await loadShelves(signedIn: r.user != nil)
+            if focus == nil || !crateList.contains(where: { $0.id == focus }) { focus = (recs.first ?? crateList.first)?.id }
         } catch {
             if !Task.isCancelled, me == nil { self.error = error.localizedDescription }
         }
@@ -284,26 +293,51 @@ struct CollectionView: View {
         return out.map { r in var r = r; r.moments.sort { $0.seconds < $1.seconds }; return r }
     }
 
-    private var focused: Rec? { recs.first { $0.id == focus } }
+    private var focused: Rec? { crateList.first { $0.id == focus } }
+
+    /// この曲の自分の切り抜きと反応（反応したもの・切り抜いたものの両方から。区間の頭から順に）
+    private func moments(of song: Song) -> [API.MeMoment] {
+        var seen = Set<Int>()
+        return ((me?.reacted ?? []) + (me?.mine ?? []))
+            .filter { $0.song.id == song.id && seen.insert($0.id).inserted }
+            .sorted { $0.seconds < $1.seconds }
+    }
+
+    /// 自分の棚の盤。切り抜きも反応もなくなった曲は出さない
+    private var shelfRecs: [Rec] {
+        (shelves ?? []).flatMap { sh in
+            sh.songs.compactMap { s -> Rec? in
+                let ms = moments(of: s)
+                guard !ms.isEmpty else { return nil }
+                return Rec(id: "shelf:\(sh.id):\(s.id)", song: s, moments: ms, month: 0, shelfId: sh.id, shelfName: sh.name)
+            }
+        }
+    }
+
+    /// 棚（クレート）に並べる順：自分の棚（棚の名前の札で区切る）→ 新しい月から
+    private var crateList: [Rec] { shelfRecs + recs }
 
     private var crateBar: some View {
         HStack {
             CoolSeg(items: ["反応した", "切り抜いた"], on: $tab)
             Spacer()
-            Text("\(recs.count)枚").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+            Text("\(crateList.count)枚").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
         }
         .padding(.horizontal, 16)
     }
 
     private var crate: some View {
-        let list = recs
+        let list = crateList
         return VStack(spacing: 10) {
             crateBar
             ScrollView(.horizontal) {
                 LazyHStack(spacing: -34) {
                     ForEach(Array(list.enumerated()), id: \.element.id) { i, r in
-                        if i == 0 || list[i - 1].month != r.month {
-                            MonthDivider(month: r.month).padding(.leading, i == 0 ? 0 : 34).padding(.trailing, 40).padding(.top, 12)
+                        if i == 0 || list[i - 1].group != r.group {
+                            Group {
+                                if let name = r.shelfName { NameDivider(name: name) } else { MonthDivider(month: r.month) }
+                            }
+                            .padding(.leading, i == 0 ? 0 : 34).padding(.trailing, 40).padding(.top, 12)
                         }
                         sleeve(r)
                             .scrollTransition(.interactive, axis: .horizontal) { content, phase in
@@ -362,7 +396,7 @@ struct CollectionView: View {
         VStack(spacing: 2) {
             if let r = focused {
                 Text(r.song.title).font(AppFont.jp(24)).lineLimit(1)
-                Text("\(r.song.artistName)・\(tab == 0 ? "反応" : "切り抜き") \(r.moments.count)")
+                Text("\(r.song.artistName)・\(r.shelfName ?? (tab == 0 ? "反応" : "切り抜き")) \(r.moments.count)")
                     .font(AppFont.jp(14, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
                 Label("押してプレーヤーに乗せる", systemImage: "hand.tap")
                     .font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub).padding(.top, 4)
@@ -605,6 +639,11 @@ struct CollectionView: View {
         .accessibilityLabel("\(r.song.title)、\(r.song.artistName)、\(tab == 0 ? "反応" : "切り抜き") \(r.moments.count)")
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("プレーヤーに乗せる")
+    }
+
+    private func loadShelves(signedIn: Bool) async {
+        guard signedIn else { shelves = nil; return }
+        if let list = try? await API.shelves() { shelves = list }
     }
 
     private func rise() {
