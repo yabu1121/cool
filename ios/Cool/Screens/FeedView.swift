@@ -19,6 +19,12 @@ struct FeedView: View {
     @State private var path = NavigationPath()
     /// 「…」のシートを出している切り抜き
     @State private var more: FeedMoment?
+    /// 引っぱって読み直し終えたら増やす（軽く震わせる）
+    @State private var refreshed = 0
+    /// いちばん上の1枚を下に引っぱっている量と、読み直している間
+    @State private var pull: CGFloat = 0
+    @State private var reloading = false
+    private let pullToRefresh: CGFloat = 80
 
     private var list: [FeedMoment]? { lists[top].map { visible($0) { $0.authorKey } } }
 
@@ -93,6 +99,20 @@ struct FeedView: View {
                         }
                         .scrollTargetBehavior(.paging)
                         .scrollPosition(id: $active)
+                        // いちばん上の1枚で下に引っぱると、新着（か今週の人気）を読み直して先頭へ。
+                        // ページ送りのスクロールでは .refreshable の印が出ないので、引っぱった量を見て自分で出す
+                        .onScrollGeometryChange(for: CGFloat.self) { g in -(g.contentOffset.y + g.contentInsets.top) } action: { _, v in
+                            pull = max(0, v)
+                        }
+                        .onScrollPhaseChange { old, new in
+                            if old == .interacting, new != .interacting, pull >= pullToRefresh, !reloading {
+                                Task {
+                                    reloading = true
+                                    await refresh()
+                                    reloading = false
+                                }
+                            }
+                        }
                         .scrollIndicators(.hidden)
                         .ignoresSafeArea(edges: .bottom)
                     }
@@ -102,6 +122,7 @@ struct FeedView: View {
                     ProgressView().frame(maxHeight: .infinity)
                 }
                 header
+                pullMark
             }
             .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
             .navigationDestination(for: RankRoute.self) { r in
@@ -136,6 +157,7 @@ struct FeedView: View {
         // 流せない動画は飛ばす
         .onChange(of: player.failed) { _, failed in if failed, looped { advance() } }
         .coolHaptic(trigger: active)
+        .coolHaptic(.impact(weight: .light), trigger: refreshed)
         .onChange(of: active) { _, id in
             plays = 0
             if let id, let i = index(of: id), let list, !list.isEmpty {
@@ -162,6 +184,22 @@ struct FeedView: View {
         withAnimation(.easeInOut(duration: 0.35)) { active = id }
     }
 
+    /// 上の段のすぐ下に出す、読み直しの印。引っぱるほど濃く、離して読み直す間は回る
+    @ViewBuilder private var pullMark: some View {
+        if reloading {
+            ProgressView().tint(Color.ink).padding(.top, 62)
+        } else if pull > 8 {
+            Image(systemName: "arrow.down")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(Color.ink)
+                .rotationEffect(.degrees(pull >= pullToRefresh ? 180 : 0))
+                .animation(.spring(response: 0.25, dampingFraction: 0.8), value: pull >= pullToRefresh)
+                .opacity(min(1, pull / pullToRefresh))
+                .padding(.top, 62)
+                .accessibilityHidden(true)
+        }
+    }
+
     private var header: some View {
         HStack {
             Logo(size: 20, waveColor: .white)
@@ -179,6 +217,13 @@ struct FeedView: View {
         guard t != top else { return }
         top = t
         active = lists[t]?.first.map { Item(round: 0, m: $0).id }
+    }
+
+    /// 読み直して、新しい並びの先頭の1枚から見せる
+    private func refresh() async {
+        await load()
+        if let first = list?.first { active = Item(round: 0, m: first).id }
+        refreshed += 1
     }
 
     private func load() async {
