@@ -68,7 +68,7 @@ struct RankingView: View {
         .background(SkyBackground())
         .foregroundStyle(Color.ink)
         .navigationDestination(for: RankRoute.self) { r in
-            SongView(songId: r.songId, clip: r.start.flatMap { s in r.end.map { (s, $0) } }, video: r.youtubeId)
+            SongDetailView(songId: r.songId, clip: r.start.flatMap { s in r.end.map { (s, $0) } }, video: r.youtubeId)
         }
         .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
         .task(id: key) { await load() }

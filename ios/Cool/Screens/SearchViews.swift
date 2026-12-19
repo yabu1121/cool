@@ -254,7 +254,7 @@ private struct SearchResults: View {
                     VStack(spacing: 0) {
                         ForEach(Array(inCool.enumerated()), id: \.element.id) { i, s in
                             if i > 0 { Divider().padding(.leading, 72) }
-                            NavigationLink(value: s.song) { ClippedSongRow(summary: s) }.buttonStyle(.plain)
+                            NavigationLink(value: RankRoute(songId: s.song.id, start: nil, end: nil)) { ClippedSongRow(summary: s) }.buttonStyle(.plain)
                         }
                     }
                     .background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -366,7 +366,7 @@ struct ArtistView: View {
                     VStack(spacing: 0) {
                         ForEach(Array(clippedSongs.enumerated()), id: \.element.id) { i, s in
                             if i > 0 { Divider().padding(.leading, 72) }
-                            NavigationLink(value: s.song) { ClippedSongRow(summary: s) }.buttonStyle(.plain)
+                            NavigationLink(value: RankRoute(songId: s.song.id, start: nil, end: nil)) { ClippedSongRow(summary: s) }.buttonStyle(.plain)
                         }
                     }
                     .background(.white, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -477,6 +477,10 @@ struct ExploreView: View {
         .coolHaptic(.impact(weight: .light), trigger: refreshed)
         .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
         .navigationDestination(for: Artist.self) { ArtistView(artist: $0) }
+        // cool にある曲は曲の詳細（聴く画面）へ。まだ切り抜かれていない曲は、今までどおり切り抜く画面へ
+        .navigationDestination(for: RankRoute.self) { r in
+            SongDetailView(songId: r.songId, clip: r.start.flatMap { s in r.end.map { (s, $0) } }, video: r.youtubeId)
+        }
         .task { await loadAll() }
         .task(id: key) { await load() }
         .onChange(of: tabActive) { _, on in
@@ -569,7 +573,7 @@ struct ExploreView: View {
                 } else {
                     ForEach(Array(ordered(songs).enumerated()), id: \.element.id) { i, s in
                         if i > 0 { Divider().padding(.leading, 72) }
-                        NavigationLink(value: s.song) { ClippedSongRow(summary: s, on: kind) }
+                        NavigationLink(value: RankRoute(songId: s.song.id, start: nil, end: nil)) { ClippedSongRow(summary: s, on: kind) }
                             .buttonStyle(.plain)
                     }
                 }
