@@ -145,3 +145,31 @@ struct NameDivider: View {
             .accessibilityLabel("自分の棚 \(name)")
     }
 }
+
+/// 棚板。置ける先として指が乗っているときは黄色く光る
+struct ShelfPlank: View {
+    var lit = false
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 4)
+            .fill(LinearGradient(colors: lit ? [Color.sun, Color(hex: 0xE0B43A)] : [Color(hex: 0xC99A6B), Color(hex: 0xA97C52)], startPoint: .top, endPoint: .bottom))
+            .frame(height: 12)
+            .shadow(color: lit ? Color.sun.opacity(0.6) : .black.opacity(0.15), radius: lit ? 8 : 3, y: 3)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 空の棚に置く場所の目印（点線の枠）
+struct EmptySlot: View {
+    let size: CGFloat
+    var lit = false
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 4, style: .continuous)
+            .strokeBorder(lit ? Color.ink.opacity(0.6) : Color.ink.opacity(0.25), style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
+            .frame(width: size * 0.97, height: size * 0.97)
+            .overlay(Image(systemName: "plus").font(.system(size: 16, weight: .bold)).foregroundStyle(Color.ink.opacity(lit ? 0.6 : 0.3)))
+            .padding(.bottom, 19)
+            .accessibilityHidden(true)
+    }
+}

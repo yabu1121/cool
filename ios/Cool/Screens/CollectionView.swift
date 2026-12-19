@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import WidgetKit
 
 /// コレクション：レコード棚。棚（クレート）をめくって、押した盤をプレーヤーに乗せて聴く
@@ -35,6 +36,28 @@ struct CollectionView: View {
     @State private var risen = false
     /// 自分の棚。ログインしていなければ nil（棚の見せ方には、作る代わりにログインの案内を出す）
     @State private var shelves: [API.Shelf]?
+    /// 持ち上げているジャケット。from は自分の棚の id（月の棚からなら nil）
+    @State private var dragging: Dragging?
+    /// 指が乗っている自分の棚（棚板を光らせる）
+    @State private var target: String?
+    /// 持ち上げたとき・置いたときに増やす（軽く震わせる）
+    @State private var lifted = 0
+    @State private var dropped = 0
+    @State private var naming: Naming?
+    @State private var nameText = ""
+    @State private var removingShelf: API.Shelf?
+    @State private var shelfError: String?
+
+    struct Dragging: Equatable {
+        let song: Song
+        let from: String?
+    }
+
+    enum Naming: Identifiable {
+        case new
+        case rename(API.Shelf)
+        var id: String { if case .rename(let s) = self { return s.id } else { return "new" } }
+    }
     private let now = Date.now
 
     /// 1つの月の、1曲ぶんの盤
@@ -100,6 +123,26 @@ struct CollectionView: View {
         .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
         .navigationDestination(for: RankRoute.self) { r in
             SongView(songId: r.songId, clip: r.start.flatMap { s in r.end.map { (s, $0) } }, video: r.youtubeId)
+        }
+        .coolHaptic(.impact(weight: .light), trigger: lifted)
+        .coolHaptic(.impact(weight: .medium), trigger: dropped)
+        .alert(naming.map { if case .rename = $0 { return "棚の名前を変える" } else { return "棚を作る" } } ?? "", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
+            TextField("例：ドライブ用", text: $nameText)
+            Button(naming.map { if case .rename = $0 { return "変える" } else { return "作る" } } ?? "") { saveName() }
+            Button("やめる", role: .cancel) { naming = nil }
+        } message: {
+            Text("\(API.shelfNameMax)文字まで")
+        }
+        .confirmationDialog(removingShelf.map { "「\($0.name)」の棚を消しますか？" } ?? "", isPresented: Binding(get: { removingShelf != nil }, set: { if !$0 { removingShelf = nil } }), titleVisibility: .visible) {
+            Button("棚を消す", role: .destructive) { if let s = removingShelf { Task { await deleteShelf(s) } } }
+            Button("やめる", role: .cancel) {}
+        } message: {
+            Text("中のジャケットは、月の棚に残ります。")
+        }
+        .alert("棚を保存できませんでした", isPresented: Binding(get: { shelfError != nil }, set: { if !$0 { shelfError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(shelfError ?? "")
         }
         .confirmationDialog("この切り抜きを削除しますか？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
             Button("削除", role: .destructive) { if let m = deleting { Task { await remove(m) } } }
@@ -563,7 +606,8 @@ struct CollectionView: View {
         for r in recs {
             if months.last?.month == r.month { months[months.count - 1].recs.append(r) } else { months.append((r.month, [r])) }
         }
-        var order = 0
+        let mine = shelfRecs
+        var order = mine.count
         let rows: [(month: Int, count: Int, rows: [[(Int, Rec)]])] = months.map { m in
             let numbered = m.recs.map { r -> (Int, Rec) in defer { order += 1 }; return (order, r) }
             return (m.month, m.recs.count, stride(from: 0, to: numbered.count, by: 4).map { Array(numbered[$0..<min($0 + 4, numbered.count)]) })
@@ -572,6 +616,7 @@ struct CollectionView: View {
         let item = min(92, (width - 32 - 24) / 4)
         return VStack(spacing: 14) {
             crateBar
+            myShelves(mine, total: total, size: item)
             ForEach(Array(rows.enumerated()), id: \.offset) { _, m in
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -585,22 +630,26 @@ struct CollectionView: View {
                         HStack(alignment: .bottom, spacing: 8) {
                             ForEach(row, id: \.1.id) { i, r in
                                 shelfItem(r, i, total: total, size: item)
+                                    .onDrag { lift(r.song, from: nil) } preview: { liftPreview(r.song, size: item) }
+                                    .accessibilityActions { putActions(r.song) }
                             }
                             Spacer(minLength: 0)
                         }
                         // 棚板
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(LinearGradient(colors: [Color(hex: 0xC99A6B), Color(hex: 0xA97C52)], startPoint: .top, endPoint: .bottom))
-                            .frame(height: 12)
-                            .shadow(color: .black.opacity(0.15), radius: 3, y: 3)
-                            .padding(.bottom, 10)
-                            .accessibilityHidden(true)
+                        ShelfPlank().padding(.bottom, 10)
                     }
                 }
                 .padding(.horizontal, 16)
             }
         }
         .padding(.top, 14)
+        // 自分の棚の外で指を離したとき：並べ替えの途中なら、その並びを保存して終える
+        .onDrop(of: [.text], isTargeted: nil) { _ in
+            if let from = dragging?.from { Task { await save(from) } }
+            dragging = nil
+            target = nil
+            return false
+        }
         .onAppear { rise() }
         .onDisappear { risen = false }
     }
@@ -641,9 +690,209 @@ struct CollectionView: View {
         .accessibilityHint("プレーヤーに乗せる")
     }
 
+    // MARK: 自分の棚：名前を付けた棚。ジャケットを長押しで持ち上げ、ドラッグで置く・並べ替える
+
+    @ViewBuilder private func myShelves(_ mine: [Rec], total: Int, size: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("自分の棚").font(AppFont.jp(17)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if let shelves, shelves.count < API.shelvesMax {
+                    Button {
+                        nameText = ""
+                        naming = .new
+                    } label: {
+                        Label("棚を作る", systemImage: "plus").font(AppFont.jp(13))
+                            .padding(.horizontal, 14).frame(height: 34).background(Color.sun, in: Capsule())
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            if let shelves {
+                if shelves.isEmpty {
+                    Text("「＋ 棚を作る」で名前を付けた棚（たとえば「ドライブ用」）を足して、下の月の棚からジャケットを長押しで持ち上げて置けます")
+                        .font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+                }
+                ForEach(shelves) { sh in
+                    let items = mine.filter { $0.shelfId == sh.id }
+                    let start = mine.firstIndex { $0.shelfId == sh.id } ?? 0
+                    myShelf(sh, items: items, start: start, total: total, size: size)
+                }
+            } else if auth.user == nil {
+                // 自分の棚はログインしている人だけ。ログインは上のカードから
+                Label("ログインすると、ジャケットを並べて自分の棚を作れます", systemImage: "person.crop.circle")
+                    .font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+            }
+            Rectangle().fill(Color.ink.opacity(0.12)).frame(height: 1).padding(.top, 4).accessibilityHidden(true)
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func myShelf(_ sh: API.Shelf, items: [Rec], start: Int, total: Int, size: CGFloat) -> some View {
+        let lit = target == sh.id
+        let rows = stride(from: 0, to: max(1, items.count), by: 4).map { Array(items[min($0, items.count)..<min($0 + 4, items.count)]) }
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 6) {
+                Text(sh.name).font(AppFont.jp(15)).lineLimit(1)
+                Text("\(items.count)枚").font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub)
+                Spacer()
+                Menu {
+                    Button { nameText = sh.name; naming = .rename(sh) } label: { Label("名前を変える", systemImage: "pencil") }
+                    Button(role: .destructive) { removingShelf = sh } label: { Label("棚を消す", systemImage: "trash") }
+                } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)).foregroundStyle(Color.ink)
+                        .frame(width: 44, height: 32)
+                }
+                .accessibilityLabel("\(sh.name)の棚のメニュー")
+            }
+            .padding(.leading, 4)
+            .accessibilityElement(children: .contain)
+            ForEach(Array(rows.enumerated()), id: \.offset) { ri, row in
+                HStack(alignment: .bottom, spacing: 8) {
+                    ForEach(Array(row.enumerated()), id: \.element.id) { ci, r in
+                        shelfItem(r, start + ri * 4 + ci, total: total, size: size)
+                            .onDrag { lift(r.song, from: sh.id) } preview: { liftPreview(r.song, size: size) }
+                            .onDrop(of: [.text], delegate: ItemDrop(over: r.song.id, shelf: sh.id, enter: reorder, drop: dropOn))
+                            .contextMenu {
+                                Button(role: .destructive) { Task { await take(r.song, from: sh.id) } } label: { Label("この棚から外す", systemImage: "minus.circle") }
+                            }
+                            .accessibilityActions {
+                                Button("この棚から外す") { Task { await take(r.song, from: sh.id) } }
+                                putActions(r.song, except: sh.id)
+                            }
+                    }
+                    // 置ける場所：空の棚と、4枚に満たない最後の段の右
+                    if row.count < 4, ri == rows.count - 1 {
+                        EmptySlot(size: size, lit: lit)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, 8)
+                ShelfPlank(lit: lit).padding(.bottom, 6)
+            }
+        }
+        .contentShape(Rectangle())
+        .onDrop(of: [.text], isTargeted: Binding(get: { target == sh.id }, set: { on in
+            if on { target = sh.id } else if target == sh.id { target = nil }
+        })) { _ in
+            dropOn(sh.id, at: nil)
+            return true
+        }
+        .animation(still ? nil : .spring(response: 0.35, dampingFraction: 0.8), value: lit)
+    }
+
+    /// 長押しで持ち上げたとき
+    private func lift(_ song: Song, from: String?) -> NSItemProvider {
+        dragging = Dragging(song: song, from: from)
+        lifted += 1
+        return NSItemProvider(object: song.id as NSString)
+    }
+
+    /// 持ち上げたジャケット：少し大きく、影を落とす
+    private func liftPreview(_ song: Song, size: CGFloat) -> some View {
+        AsyncImage(url: song.artwork(300)) { $0.resizable().scaledToFill() } placeholder: { Color.ink }
+            .frame(width: size * 1.1, height: size * 1.1)
+            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .shadow(color: .black.opacity(0.35), radius: 12, y: 8)
+    }
+
+    /// 読み上げでは、ドラッグの代わりに「〇〇に置く」
+    @ViewBuilder private func putActions(_ song: Song, except: String? = nil) -> some View {
+        ForEach((shelves ?? []).filter { $0.id != except }) { sh in
+            Button("「\(sh.name)」に置く") { dragging = Dragging(song: song, from: except); dropOn(sh.id, at: nil) }
+        }
+    }
+
+    /// 同じ棚の中で、ほかのジャケットの上へ来たら、その場所へ動かす（指を離す前から並びが変わる）
+    private func reorder(_ shelfId: String, over songId: String) {
+        guard let d = dragging, d.from == shelfId, d.song.id != songId,
+              let i = shelves?.firstIndex(where: { $0.id == shelfId }),
+              let from = shelves?[i].songs.firstIndex(where: { $0.id == d.song.id }),
+              let to = shelves?[i].songs.firstIndex(where: { $0.id == songId }) else { return }
+        withAnimation(still ? nil : .spring(response: 0.3, dampingFraction: 0.8)) {
+            shelves?[i].songs.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+        }
+    }
+
+    /// 指を離したところへ置く。月の棚からはコピー、ほかの自分の棚からは移す、同じ棚なら並びを保存
+    private func dropOn(_ shelfId: String, at songId: String?) {
+        guard let d = dragging, var list = shelves, let i = list.firstIndex(where: { $0.id == shelfId }) else { return }
+        dragging = nil
+        target = nil
+        var changed: Set<String> = []
+        if d.from == shelfId {
+            changed.insert(shelfId)
+        } else if !list[i].songs.contains(where: { $0.id == d.song.id }) {
+            guard list[i].songs.count < API.shelfSongsMax else { shelfError = "1つの棚に置けるのは\(API.shelfSongsMax)枚までです"; return }
+            let at = songId.flatMap { id in list[i].songs.firstIndex { $0.id == id } } ?? list[i].songs.count
+            list[i].songs.insert(d.song, at: at)
+            changed.insert(shelfId)
+            if let from = d.from, let j = list.firstIndex(where: { $0.id == from }) {
+                list[j].songs.removeAll { $0.id == d.song.id }
+                changed.insert(from)
+            }
+        } else if let from = d.from, let j = list.firstIndex(where: { $0.id == from }) {
+            // もう置いてある棚へ移したときは、元の棚から外すだけ
+            list[j].songs.removeAll { $0.id == d.song.id }
+            changed.insert(from)
+        }
+        withAnimation(still ? nil : .spring(response: 0.4, dampingFraction: 0.75)) { shelves = list }
+        dropped += 1
+        Task { for id in changed { await save(id) } }
+    }
+
+    private func take(_ song: Song, from shelfId: String) async {
+        guard let i = shelves?.firstIndex(where: { $0.id == shelfId }) else { return }
+        withAnimation(still ? nil : .spring(response: 0.4, dampingFraction: 0.8)) { shelves?[i].songs.removeAll { $0.id == song.id } }
+        await save(shelfId)
+    }
+
+    /// 棚の中身と並びをサーバーへ。だめなら読み直して元に戻す
+    private func save(_ shelfId: String) async {
+        guard let sh = shelves?.first(where: { $0.id == shelfId }) else { return }
+        do {
+            _ = try await API.setShelfSongs(shelfId, sh.songs.map(\.id))
+        } catch {
+            shelfError = error.localizedDescription
+            await loadShelves(signedIn: auth.user != nil)
+        }
+    }
+
     private func loadShelves(signedIn: Bool) async {
         guard signedIn else { shelves = nil; return }
         if let list = try? await API.shelves() { shelves = list }
+    }
+
+    private func saveName() {
+        let name = String(nameText.trimmingCharacters(in: .whitespacesAndNewlines).prefix(API.shelfNameMax))
+        let mode = naming
+        naming = nil
+        guard !name.isEmpty, let mode else { return }
+        Task {
+            do {
+                switch mode {
+                case .new:
+                    let sh = try await API.createShelf(name)
+                    withAnimation(still ? nil : .spring(response: 0.45, dampingFraction: 0.8)) { shelves = (shelves ?? []) + [sh] }
+                case .rename(let old):
+                    _ = try await API.renameShelf(old.id, name)
+                    if let i = shelves?.firstIndex(where: { $0.id == old.id }) { shelves?[i].name = name }
+                }
+            } catch {
+                shelfError = error.localizedDescription
+            }
+        }
+    }
+
+    private func deleteShelf(_ sh: API.Shelf) async {
+        do {
+            try await API.deleteShelf(sh.id)
+            if onDeck?.shelfId == sh.id { back() }
+            withAnimation(still ? nil : .spring(response: 0.4, dampingFraction: 0.85)) { shelves?.removeAll { $0.id == sh.id } }
+        } catch {
+            shelfError = error.localizedDescription
+        }
     }
 
     private func rise() {
@@ -773,5 +1022,20 @@ private struct WarmBackground: View {
     var body: some View {
         LinearGradient(colors: [.sky, .skyPale, Color(hex: 0xF4EDE3)], startPoint: .top, endPoint: .bottom)
             .ignoresSafeArea()
+    }
+}
+
+/// 自分の棚のジャケットの上で、持ち上げたジャケットを受ける
+private struct ItemDrop: DropDelegate {
+    let over: String
+    let shelf: String
+    let enter: (String, String) -> Void
+    let drop: (String, String?) -> Void
+
+    func dropEntered(info: DropInfo) { enter(shelf, over) }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+    func performDrop(info: DropInfo) -> Bool {
+        drop(shelf, over)
+        return true
     }
 }
