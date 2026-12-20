@@ -24,13 +24,16 @@ type Meta = {
 
 const db = (env: Env) => drizzle(env.DB);
 
+// API（index.ts の visible）と同じ。隠したものと、削除の途中のものは出さない
+const visible = and(eq(moments.hidden, false), eq(moments.deleting, false));
+
 const loadMoment = async (env: Env, id: string) => {
 	if (!MOMENT_ID.test(id)) return null;
 	const [row] = await db(env)
 		.select({ moment: moments, song: songs })
 		.from(moments)
 		.innerJoin(songs, eq(moments.songId, songs.id))
-		.where(and(eq(moments.id, Number(id)), eq(moments.hidden, false)))
+		.where(and(eq(moments.id, Number(id)), visible))
 		.limit(1);
 	return row ?? null;
 };
@@ -42,11 +45,11 @@ const loadSong = async (env: Env, id: string) => {
 	const [{ n }] = await db(env)
 		.select({ n: sql<number>`count(*)` })
 		.from(moments)
-		.where(and(eq(moments.songId, id), eq(moments.hidden, false)));
+		.where(and(eq(moments.songId, id), visible));
 	const clips = await db(env)
 		.select()
 		.from(moments)
-		.where(and(eq(moments.songId, id), eq(moments.hidden, false)))
+		.where(and(eq(moments.songId, id), visible))
 		.orderBy(desc(moments.likes), desc(moments.createdAt))
 		.limit(CLIP_LIST_MAX);
 	return { song, count: Number(n), clips };
@@ -214,11 +217,11 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 			db(c.env)
 				.select({ id: moments.songId, at: sql<number>`max(${moments.createdAt})` })
 				.from(moments)
-				.where(eq(moments.hidden, false))
+				.where(visible)
 				.groupBy(moments.songId)
 				.orderBy(desc(sql`max(${moments.createdAt})`))
 				.limit(5000),
-			db(c.env).select({ id: moments.id, at: moments.createdAt }).from(moments).where(eq(moments.hidden, false)).orderBy(desc(moments.createdAt)).limit(5000),
+			db(c.env).select({ id: moments.id, at: moments.createdAt }).from(moments).where(visible).orderBy(desc(moments.createdAt)).limit(5000),
 		]);
 		const day = (v: number | Date) => new Date(typeof v === "number" ? v * 1000 : v).toISOString().slice(0, 10);
 		const urls = [
