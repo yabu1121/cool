@@ -7,6 +7,9 @@ test("切り抜きのページに共有カードと説明が入る", async ({ pa
 	expect(html).toContain(`<title>${m.song.title}`);
 	expect(html).toMatch(new RegExp(`og:image" content="[^"]*/og/c/${m.id}\\.png\\?v=\\d+"`));
 	expect(html).toContain('"@type":"CreativeWork"');
+	// JavaScript を動かさない検索のロボットにも、曲名と曲のページへのリンクが読める
+	expect(html).toMatch(new RegExp(`<noscript><h1>[^<]*${m.song.title}`));
+	expect(html).toContain(`<a href="/songs/${m.songId}">`);
 	const img = await request.get(`/og/c/${m.id}.png`);
 	expect(img.headers()["content-type"]).toBe("image/png");
 	expect((await img.body()).length).toBeGreaterThan(20_000);
@@ -14,6 +17,8 @@ test("切り抜きのページに共有カードと説明が入る", async ({ pa
 	const song = await (await request.get(`/songs/${m.songId}`)).text();
 	expect(song).toContain('"@type":"MusicRecording"');
 	expect(song).toMatch(/og:image" content="[^"]*\/og\/s\/\d+\.png\?v=\d+"/);
+	// 曲のページの本文に、その曲の切り抜きへのリンクが並ぶ
+	expect(song).toContain(`<a href="/c/${m.id}">`);
 
 	await page.goto(`/c/${m.id}`);
 	await expect(page.getByText(m.song.title).first()).toBeVisible();
@@ -54,7 +59,10 @@ test("ないページは 404、サイトマップと robots と llms.txt があ�
 	const map = await (await request.get("/sitemap.xml")).text();
 	expect(map).toContain("<urlset");
 	expect(map).toMatch(/\/c\/\d+<\/loc>/);
-	expect(await (await request.get("/robots.txt")).text()).toContain("Sitemap:");
+	const robots = await (await request.get("/robots.txt")).text();
+	expect(robots).toContain("Sitemap:");
+	// 曲のページを描くのに要る API は、検索のロボットにも読ませる
+	expect(robots).toContain("Allow: /api/songs");
 	expect(await (await request.get("/llms.txt")).text()).toContain("# cool");
 	const manifest = await (await request.get("/manifest.webmanifest")).json();
 	expect(manifest.icons.length).toBe(3);
