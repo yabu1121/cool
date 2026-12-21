@@ -9,6 +9,9 @@ struct FeedMoreSheet: View {
     @ObservedObject private var reported = Stores.reported
     @State private var copied = false
     @State private var asking: Ask?
+    /// 報告を送った結果（送れた・送れなかった）
+    @State private var notice: String?
+    @State private var sending = false
 
     private enum Ask: Identifiable {
         case report, block
@@ -59,9 +62,9 @@ struct FeedMoreSheet: View {
                     Divider().padding(.leading, 44)
                     row("報告する", "嫌がらせ・関係ない動画など", "flag") { asking = .report }
                 }
-                if !mine, m.authorKey != nil {
+                if !mine {
                     Divider().padding(.leading, 44)
-                    row("この投稿者の切り抜きを出さない", "相手には知らされません。設定から戻せます", "eye.slash", red: true) { asking = .block }
+                    row(m.authorKey == nil ? "この切り抜きを出さない" : "この投稿者の切り抜きを出さない", "相手には知らされません。設定から戻せます", "eye.slash", red: true) { asking = .block }
                 }
             }
             .background(.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -69,20 +72,23 @@ struct FeedMoreSheet: View {
         .padding(.horizontal, 18).padding(.top, 22)
         .foregroundStyle(Color.ink)
         .frame(maxHeight: .infinity, alignment: .top)
-        .confirmationDialog(asking == .report ? "報告する理由" : "この投稿者の切り抜きを出さない？", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible) {
+        .confirmationDialog(asking == .report ? "報告する理由" : (m.authorKey == nil ? "この切り抜きを出さない？" : "この投稿者の切り抜きを出さない？"), isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible) {
             if asking == .report {
                 ForEach(Stores.reportReasons, id: \.self) { r in
                     Button(r) { report(r) }
                 }
             } else {
                 Button("出さない", role: .destructive) {
-                    if let key = m.authorKey { Stores.blocked.set(key, true) }
+                    Stores.blocked.set(blockKey(m.authorKey, m.id), true)
                     dismiss()
                 }
             }
             Button("やめる", role: .cancel) {}
         } message: {
             if asking == .block { Text("相手には知らされません。設定の「見えなくした人」から戻せます。") }
+        }
+        .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
+            Button("閉じる", role: .cancel) {}
         }
     }
 
@@ -132,10 +138,19 @@ struct FeedMoreSheet: View {
         if let u = c.url { openURL(u) }
     }
 
+    /// 送れたときだけ「報告済み」にする。送れなかったら、もう一度押せるように残して知らせる
     private func report(_ reason: String) {
+        guard !sending else { return }
+        sending = true
         Task {
-            try? await API.report(m.id, reason: reason)
-            reported.set(String(m.id), true)
+            defer { sending = false }
+            do {
+                try await API.report(m.id, reason: reason)
+                reported.set(String(m.id), true)
+                notice = "報告しました。運営が確認して対応します"
+            } catch {
+                notice = "報告を送れませんでした。\(error.localizedDescription)"
+            }
         }
     }
 }

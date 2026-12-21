@@ -26,7 +26,7 @@ struct FeedView: View {
     @State private var reloading = false
     private let pullToRefresh: CGFloat = 80
 
-    private var list: [FeedMoment]? { lists[top].map { visible($0) { $0.authorKey } } }
+    private var list: [FeedMoment]? { lists[top].map { visible($0) { blockKey($0.authorKey, $0.id) } } }
 
     /// 1枚ぶん。同じ切り抜きが周ごとに出るので、周の番号と組にして区別する
     private struct Item: Identifiable {

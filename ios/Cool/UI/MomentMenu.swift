@@ -13,6 +13,9 @@ struct MomentMenu: View {
     @State private var copied = false
     @State private var failed: String?
     @State private var tagged = ""
+    /// 報告を送れたとき
+    @State private var sent = false
+    @State private var sending = false
 
     private enum Ask: Identifiable {
         case report, block, delete
@@ -59,7 +62,7 @@ struct MomentMenu: View {
                 if !mine, !reported.contains(String(moment.id)) {
                     Button { asking = .report } label: { Label("通報", systemImage: "exclamationmark.bubble") }
                 }
-                if !mine, moment.authorKey != nil {
+                if !mine {
                     Button { asking = .block } label: { Label("見えなくする", systemImage: "eye.slash") }
                 }
             }
@@ -80,7 +83,7 @@ struct MomentMenu: View {
                 }
             case .block:
                 Button("見えなくする", role: .destructive) {
-                    if let key = moment.authorKey { Stores.blocked.set(key, true) }
+                    Stores.blocked.set(blockKey(moment.authorKey, moment.id), true)
                 }
             case .delete:
                 Button("削除する", role: .destructive) { remove() }
@@ -88,6 +91,9 @@ struct MomentMenu: View {
                 EmptyView()
             }
             Button("やめる", role: .cancel) {}
+        }
+        .alert("報告しました。運営が確認して対応します", isPresented: $sent) {
+            Button("閉じる", role: .cancel) {}
         }
         .alert("できませんでした", isPresented: Binding(get: { failed != nil }, set: { if !$0 { failed = nil } })) {
             Button("閉じる", role: .cancel) {}
@@ -99,7 +105,7 @@ struct MomentMenu: View {
     private var title: String {
         switch asking {
         case .report: "通報する理由"
-        case .block: "この人の切り抜きを全部見えなくする？"
+        case .block: moment.authorKey == nil ? "この切り抜きを見えなくする？" : "この人の切り抜きを全部見えなくする？"
         case .delete: "この切り抜きを削除する？元に戻せません。"
         case nil: ""
         }
@@ -111,10 +117,19 @@ struct MomentMenu: View {
         if let u = c.url { openURL(u) }
     }
 
+    /// 送れたときだけ「報告済み」にする。送れなかったら、もう一度押せるように残して知らせる
     private func report(_ reason: String) {
+        guard !sending else { return }
+        sending = true
         Task {
-            try? await API.report(moment.id, reason: reason)
-            reported.set(String(moment.id), true)
+            defer { sending = false }
+            do {
+                try await API.report(moment.id, reason: reason)
+                reported.set(String(moment.id), true)
+                sent = true
+            } catch {
+                failed = "報告を送れませんでした。\(error.localizedDescription)"
+            }
         }
     }
 

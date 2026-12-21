@@ -12,7 +12,7 @@ struct SongClipsSheet: View {
     @ObservedObject private var blocked = Stores.blocked
 
     private var all: [Moment] {
-        let list = visible(detail.moments) { $0.authorKey }.sorted { $0.seconds < $1.seconds }
+        let list = visible(detail.moments) { blockKey($0.authorKey, $0.id) }.sorted { $0.seconds < $1.seconds }
         guard let video, (detail.videos?.count ?? 0) > 1 else { return list }
         return list.filter { ($0.youtubeId ?? detail.song.youtubeId) == video }
     }

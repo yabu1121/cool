@@ -28,7 +28,7 @@ struct SongDetailView: View {
 
     /// 反応の多い順（同じなら区間の前から）
     private var moments: [Moment] {
-        visible(detail?.moments ?? []) { $0.authorKey }
+        visible(detail?.moments ?? []) { blockKey($0.authorKey, $0.id) }
             .sorted { total($0) != total($1) ? total($0) > total($1) : $0.seconds < $1.seconds }
     }
 

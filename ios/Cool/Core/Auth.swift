@@ -215,9 +215,15 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
         return purgeAt
     }
 
-    func cancelDeletion() async {
-        try? await API.cancelDelete()
+    /// 削除を取り消す。取り消せなかったときは理由を返す
+    func cancelDeletion() async -> String? {
+        do {
+            try await API.cancelDelete()
+        } catch {
+            return error.localizedDescription
+        }
         await refresh()
+        return nil
     }
 
     func signOut() async {

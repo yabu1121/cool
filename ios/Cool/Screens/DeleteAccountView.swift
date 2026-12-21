@@ -72,7 +72,7 @@ struct DeleteAccountView: View {
                     .font(AppFont.jp(14, bold: false))
                 }
             }
-            Text("申し込むとすぐにログアウトし、切り抜きは見えなくなります。3日後にすべて消え、元に戻せません。3日のうちに同じアカウントでログインすれば、取り消せます。")
+            Text("申し込むとすぐにログアウトし、切り抜きは見えなくなります。3日後にすべて消え、元に戻せません。3日のうちに同じアカウントでログインして「削除を取り消す」を押せば、取り消せます。")
                 .font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
             Text("消す理由（いくつでも、なくてもいい）").font(AppFont.jp(15)).padding(.top, 4)
             VStack(alignment: .leading, spacing: 10) {
@@ -111,7 +111,7 @@ struct DeleteAccountView: View {
         VStack(alignment: .leading, spacing: 14) {
             who
             Text("本当に削除しますか？").font(AppFont.jp(16))
-            Text("3日後に、アカウントと切り抜き・リアクション・コレクションがすべて消えます。それまでは、同じアカウントでログインすれば取り消せます。")
+            Text("3日後に、アカウントと切り抜き・リアクション・コレクションがすべて消えます。それまでは、同じアカウントでログインして「削除を取り消す」を押せば取り消せます。")
                 .font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub)
             if let error { Text(error).font(AppFont.jp(12)).foregroundStyle(.red) }
             HStack {
@@ -130,7 +130,7 @@ struct DeleteAccountView: View {
         VStack(alignment: .leading, spacing: 12) {
             (Text(purgeAt.map(whenText) ?? "3日後").bold() + Text("に、アカウントと切り抜き・リアクション・コレクションがすべて消えます。"))
                 .font(AppFont.jp(15, bold: false))
-            Text("それまでに同じアカウントでログインすると、削除を取り消せます。")
+            Text("それまでに同じアカウントでログインして「削除を取り消す」を押すと、取り消せます。")
                 .font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub)
             Button("閉じる") { dismiss() }
                 .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
