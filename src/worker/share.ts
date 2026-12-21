@@ -8,6 +8,8 @@ const SITE = "cool";
 const MOMENT_ID = /^\d{1,12}$/;
 const SONG_ID = /^\d{1,20}$/;
 const IMAGE_TTL = 60 * 60 * 24 * 7;
+// 曲のページの本文に並べる切り抜きの数（反応の多い順）
+const CLIP_LIST_MAX = 50;
 
 type Meta = {
 	title: string;
@@ -16,10 +18,14 @@ type Meta = {
 	image: string;
 	imageAlt: string;
 	jsonLd: unknown;
-	summary: string;
+	// JavaScript を動かさない検索のロボット向けの本文（HTML）。画面には出ない
+	body: string;
 };
 
 const db = (env: Env) => drizzle(env.DB);
+
+// API（index.ts の visible）と同じ。隠したものと、削除の途中のものは出さない
+const visible = and(eq(moments.hidden, false), eq(moments.deleting, false));
 
 const loadMoment = async (env: Env, id: string) => {
 	if (!MOMENT_ID.test(id)) return null;
@@ -27,7 +33,7 @@ const loadMoment = async (env: Env, id: string) => {
 		.select({ moment: moments, song: songs })
 		.from(moments)
 		.innerJoin(songs, eq(moments.songId, songs.id))
-		.where(and(eq(moments.id, Number(id)), eq(moments.hidden, false)))
+		.where(and(eq(moments.id, Number(id)), visible))
 		.limit(1);
 	return row ?? null;
 };
@@ -39,8 +45,22 @@ const loadSong = async (env: Env, id: string) => {
 	const [{ n }] = await db(env)
 		.select({ n: sql<number>`count(*)` })
 		.from(moments)
-		.where(and(eq(moments.songId, id), eq(moments.hidden, false)));
-	return { song, count: Number(n) };
+		.where(and(eq(moments.songId, id), visible));
+	const clips = await db(env)
+		.select()
+		.from(moments)
+		.where(and(eq(moments.songId, id), visible))
+		.orderBy(desc(moments.likes), desc(moments.createdAt))
+		.limit(CLIP_LIST_MAX);
+	return { song, count: Number(n), clips };
+};
+
+type Clip = typeof moments.$inferSelect;
+
+// 切り抜き1本を「2:14–2:31 ギターソロ「一言」 反応 3」の1行にする
+const clipLine = (m: Clip) => {
+	const note = m.body ? ` 「${esc(cut(m.body, 60))}」` : "";
+	return `<li><a href="/c/${m.id}">${clock(m.seconds)}–${clock(m.endSeconds)} ${KIND_LABEL[m.kind]}</a>${note} 反応 ${m.likes}</li>`;
 };
 
 const rewrite = async (c: Context<{ Bindings: Env }>, meta: Meta | null) => {
@@ -62,7 +82,7 @@ const rewrite = async (c: Context<{ Bindings: Env }>, meta: Meta | null) => {
 		.on('link[rel="canonical"]', { element: (el) => void el.setAttribute("href", meta.url) })
 		.on("head", { element: (el) => void el.append(`<script type="application/ld+json">${json}</script>`, { html: true }) })
 		.on("body", {
-			element: (el) => void el.prepend(`<noscript><p>${esc(meta.summary)}</p></noscript>`, { html: true }),
+			element: (el) => void el.prepend(`<noscript>${meta.body}</noscript>`, { html: true }),
 		});
 	for (const a of attrs) out = out.on(a.selector, { element: (el) => void el.setAttribute("content", a.value) });
 	const headers = new Headers(page.headers);
@@ -128,7 +148,13 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 			url,
 			image: `${origin}/og/c/${moment.id}.png?v=${CARD_VERSION}`,
 			imageAlt: `${song.title} ${range} ${kind}`,
-			summary: description,
+			body: [
+				`<h1>${esc(song.title)}（${esc(song.artistName)}）の ${range}</h1>`,
+				`<p>${esc(description)}</p>`,
+				moment.body ? `<blockquote>${esc(moment.body)}</blockquote>` : "",
+				`<p>種類：${kind}　反応：${moment.likes}</p>`,
+				`<p><a href="/songs/${esc(song.id)}">${esc(song.title)} のほかの切り抜き</a></p>`,
+			].join(""),
 			jsonLd: {
 				"@context": "https://schema.org",
 				"@type": "CreativeWork",
@@ -157,7 +183,7 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 			const page = await c.env.ASSETS.fetch(new Request(new URL("/", c.req.url)));
 			return new Response(page.body, { headers: page.headers });
 		}
-		const { song, count } = found;
+		const { song, count, clips } = found;
 		const title = `${song.title}（${song.artistName}）の切り抜き｜${SITE}`;
 		const description = `${song.artistName}「${song.title}」のカッケー区間の切り抜き ${count}件。ギターソロ、ベース、声、イントロなど、みんなが切り抜いた区間を YouTube で聴けます。`;
 		const url = `${origin}/songs/${song.id}`;
@@ -167,7 +193,12 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 			url,
 			image: `${origin}/og/s/${song.id}.png?v=${CARD_VERSION}`,
 			imageAlt: `${song.title} ${song.artistName}`,
-			summary: description,
+			body: [
+				`<h1>${esc(song.title)}（${esc(song.artistName)}）の切り抜き</h1>`,
+				`<p>${esc(description)}</p>`,
+				song.albumName ? `<p>アルバム：${esc(song.albumName)}</p>` : "",
+				clips.length ? `<ul>${clips.map(clipLine).join("")}</ul>` : "",
+			].join(""),
 			jsonLd: {
 				"@context": "https://schema.org",
 				"@type": "MusicRecording",
@@ -186,11 +217,11 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 			db(c.env)
 				.select({ id: moments.songId, at: sql<number>`max(${moments.createdAt})` })
 				.from(moments)
-				.where(eq(moments.hidden, false))
+				.where(visible)
 				.groupBy(moments.songId)
 				.orderBy(desc(sql`max(${moments.createdAt})`))
 				.limit(5000),
-			db(c.env).select({ id: moments.id, at: moments.createdAt }).from(moments).where(eq(moments.hidden, false)).orderBy(desc(moments.createdAt)).limit(5000),
+			db(c.env).select({ id: moments.id, at: moments.createdAt }).from(moments).where(visible).orderBy(desc(moments.createdAt)).limit(5000),
 		]);
 		const day = (v: number | Date) => new Date(typeof v === "number" ? v * 1000 : v).toISOString().slice(0, 10);
 		const urls = [

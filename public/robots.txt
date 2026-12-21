@@ -1,6 +1,11 @@
 User-agent: *
 Allow: /
 Disallow: /api/
+# 曲・切り抜き・ランキングのページは、画面を描くときにこの API を読む。止めると Google には中身のないページに見える
+Allow: /api/songs
+Allow: /api/moments
+Allow: /api/ranking
+Allow: /api/artists/
 Disallow: /me
 
 Sitemap: https://cool.y4bu.net/sitemap.xml
