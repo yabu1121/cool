@@ -9,11 +9,15 @@ struct ReactionBar: View {
     @State var counts: ReactionCounts
     @ObservedObject private var mine = Stores.reactions
     @State private var bounce: Reaction?
+    /// 押すたびに増やす。続けて押したとき、先に押した分の古い数で上書きしないように
+    @State private var taps = 0
+    private let latest: ReactionCounts
 
     init(momentId: Int, counts: ReactionCounts?, disabled: Bool = false, tiles: Bool = false) {
         self.momentId = momentId
         self.disabled = disabled
         self.tiles = tiles
+        latest = counts ?? [:]
         _counts = State(initialValue: counts ?? [:])
     }
 
@@ -30,6 +34,8 @@ struct ReactionBar: View {
             }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: bounce)
+        // 読み直して新しい数が来たら合わせる
+        .onChange(of: latest) { _, v in counts = v }
     }
 
     private func button(_ r: Reaction) -> some View {
@@ -74,18 +80,21 @@ struct ReactionBar: View {
     }
 
     private func toggle(_ r: Reaction, key: String, on: Bool) {
-        let before = counts
+        taps += 1
+        let tap = taps
         mine.set(key, on)
         counts[r.rawValue, default: 0] += on ? 1 : -1
         withAnimation(.spring(response: 0.25, dampingFraction: 0.5)) { bounce = on ? r : nil }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { withAnimation { bounce = nil } }
         Task {
             do {
-                counts = try await API.react(momentId, r, on: on)
+                let new = try await API.react(momentId, r, on: on)
+                if tap == taps { counts = new }
                 WidgetCenter.shared.reloadAllTimelines()
             } catch {
                 mine.set(key, !on)
-                counts = before
+                // 押した分だけ戻す（その間に押したほかのリアクションは残す）
+                counts[r.rawValue, default: 0] += on ? -1 : 1
             }
         }
     }
