@@ -48,6 +48,11 @@ enum Stores {
     static let privacy = "privacy-2026-12-10d"
 }
 
+/// 出さないにするときの印。投稿した人が分かる切り抜きは人（authorKey）で、分からない古い切り抜きはその1つだけを隠す
+func blockKey(_ authorKey: String?, _ momentId: Int) -> String {
+    authorKey ?? "clip:\(momentId)"
+}
+
 /// 見えなくした人（authorKey）の切り抜きを除く
 @MainActor
 func visible<T>(_ list: [T], author: (T) -> String?) -> [T] {

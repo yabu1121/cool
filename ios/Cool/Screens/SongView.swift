@@ -190,7 +190,7 @@ struct SongView: View {
 
     /// この曲（動画が決まっていればこの動画）の切り抜き
     private func clips(_ detail: SongDetail) -> [Moment] {
-        let all = visible(detail.moments) { $0.authorKey }
+        let all = visible(detail.moments) { blockKey($0.authorKey, $0.id) }
         guard let c = current(detail), (detail.videos?.count ?? 0) > 1 else { return all }
         return all.filter { ($0.youtubeId ?? detail.song.youtubeId) == c }
     }
@@ -542,7 +542,7 @@ struct SongView: View {
     /// この動画のほかの切り抜きの区間。区間を作っている間は出さない（自分の区間が見づらくなるため）
     private func others(_ detail: SongDetail, video: String) -> [(Double, Double)] {
         guard step == 1 else { return [] }
-        return visible(detail.moments) { $0.authorKey }
+        return visible(detail.moments) { blockKey($0.authorKey, $0.id) }
             .filter { ($0.youtubeId ?? detail.song.youtubeId) == video }
             .map { ($0.seconds, $0.endSeconds) }
     }

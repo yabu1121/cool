@@ -19,6 +19,7 @@ struct RankRoute: Hashable {
 }
 
 struct RankingView: View {
+    @ObservedObject private var blocked = Stores.blocked
     @State private var period = "week"
     @State private var songs = false
     @State private var kind: Kind?
@@ -72,6 +73,8 @@ struct RankingView: View {
         }
         .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
         .task(id: key) { await load() }
+        // 出さないにした人の切り抜きを、すぐ並びから消す
+        .onChange(of: blocked.items) { Task { await load() } }
         .onChange(of: tabActive) { _, on in if on { Task { await load() } } }
     }
 
@@ -283,7 +286,7 @@ struct RankingView: View {
             }, r.list.count, r.hasMore)
         }
         let r = try await API.rankMoments(period, kind, offset: offset)
-        return (visible(r.list) { $0.authorKey }.map { m in
+        return (visible(r.list) { blockKey($0.authorKey, $0.id) }.map { m in
             RankRow(id: String(m.id), song: m.song, start: m.seconds, end: m.endSeconds, sub: "\(m.kind.label)・\(clock(m.seconds))", score: period == "all" ? m.likes : (m.periodLikes ?? m.likes), clip: true, youtubeId: m.youtubeId)
         }, r.list.count, r.hasMore)
     }

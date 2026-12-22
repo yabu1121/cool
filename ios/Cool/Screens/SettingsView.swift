@@ -140,7 +140,7 @@ struct AccountView: View {
                         NavigationLink(value: AppScreen.deleteAccount) {
                             Text("アカウントを削除").foregroundStyle(Color.danger)
                         }
-                    } footer: { Foot("理由を聞いたあと、確かめてから受け付けます。3日後にすべて消え、それまでは同じアカウントでログインすれば取り消せます。") }
+                    } footer: { Foot("理由を聞いたあと、確かめてから受け付けます。3日後にすべて消え、それまでは同じアカウントでログインして「削除を取り消す」を押せば取り消せます。") }
                 }
             } else {
                 Section { LoginForm().padding(.vertical, 6) }
@@ -163,6 +163,8 @@ struct AccountView: View {
 struct DeletionNotice: View {
     let purgeAt: String
     @ObservedObject private var auth = AuthStore.shared
+    @State private var busy = false
+    @State private var failed: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -170,10 +172,22 @@ struct DeletionNotice: View {
                 Text("\(whenText(purgeAt))に削除されます").font(AppFont.jp(15))
                 Text("取り消すと、切り抜きもまた見えるようになります").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
             }
-            Button("削除を取り消す") { Task { await auth.cancelDeletion() } }
-                .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
+            Button("削除を取り消す") {
+                busy = true
+                Task {
+                    failed = await auth.cancelDeletion()
+                    busy = false
+                }
+            }
+            .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
+            .disabled(busy)
         }
         .padding(.vertical, 4)
+        .alert("取り消せませんでした", isPresented: Binding(get: { failed != nil }, set: { if !$0 { failed = nil } })) {
+            Button("閉じる", role: .cancel) {}
+        } message: {
+            Text(failed ?? "")
+        }
     }
 }
 

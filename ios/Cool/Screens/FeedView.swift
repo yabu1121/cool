@@ -30,7 +30,7 @@ struct FeedView: View {
     /// 今の1枚の位置（周も含めた番号）と、そのときの並びの数。出さないにした人の切り抜きが消えたとき、同じ位置へ戻すのに使う
     @State private var lastAt: (index: Int, count: Int)?
 
-    private var list: [FeedMoment]? { lists[top].map { visible($0) { $0.authorKey } } }
+    private var list: [FeedMoment]? { lists[top].map { visible($0) { blockKey($0.authorKey, $0.id) } } }
 
     /// 1枚ぶん。同じ切り抜きが周ごとに出るので、周の番号と組にして区別する
     private struct Item: Identifiable {
