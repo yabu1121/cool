@@ -656,6 +656,12 @@ struct SongView: View {
         if let h = holdFrom {
             finish(h, t)
         } else {
+            // 長さの分からない動画は曲の長さまでしか切り抜けない。その先で始めると、区間が最後の1秒につぶれる
+            guard t < length - 1 else {
+                formError = "この動画は \(clock(length)) より先を切り抜けません"
+                return
+            }
+            formError = nil
             loop = nil
             player.setRange(nil, nil)
             holdFrom = t
