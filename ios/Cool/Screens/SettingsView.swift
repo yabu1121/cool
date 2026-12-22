@@ -56,7 +56,7 @@ struct SettingsView: View {
                 SettingsRow(screen: .play, value: prefs.autoNext ? "自動送り" : "くり返し") {
                     IconLabel(title: "再生", symbol: "play.rectangle.fill", color: .ink)
                 }
-                SettingsRow(screen: .blocked, value: "\(blocked.items.count)人") {
+                SettingsRow(screen: .blocked, value: "\(blocked.people.count)人") {
                     IconLabel(title: "見えなくした人", symbol: "eye.slash.fill", color: Color(hex: 0x8A94A3))
                 }
             }
@@ -327,10 +327,27 @@ struct BlockedView: View {
     var body: some View {
         CoolList(title: "見えなくした人") {
             Section {
-                HStack { Text("見えなくしている人"); Spacer(); ValueText("\(blocked.items.count)人") }
-                Button { ask = true } label: { Text("全部戻す").foregroundStyle(blocked.items.isEmpty ? Color.sub : Color.skyInk) }
-                    .disabled(blocked.items.isEmpty)
+                HStack { Text("見えなくしている人"); Spacer(); ValueText("\(blocked.people.count)人") }
+                Button { ask = true } label: { Text("全部戻す").foregroundStyle(blocked.people.isEmpty ? Color.sub : Color.skyInk) }
+                    .disabled(blocked.people.isEmpty)
             } footer: { Foot("切り抜きの「…」から見えなくした人です。戻すと、その人の切り抜きがまたフィードに出ます。") }
+            if !blocked.people.isEmpty {
+                Section {
+                    ForEach(blocked.people) { p in
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.clip ?? "前に見えなくした人").font(AppFont.jp(14)).lineLimit(2)
+                                if p.clip != nil { Text(p.clipOnly ? "この切り抜きだけ" : "を投稿した人").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub) }
+                            }
+                            Spacer(minLength: 8)
+                            Button("戻す") { blocked.restore(p) }
+                                .font(AppFont.jp(14)).foregroundStyle(Color.skyInk)
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("\(p.clip ?? "前に見えなくした人")を戻す")
+                        }
+                    }
+                }
+            }
         }
         .confirmationDialog("全部戻しますか？", isPresented: $ask, titleVisibility: .visible) {
             Button("全部戻す") { blocked.clear() }
