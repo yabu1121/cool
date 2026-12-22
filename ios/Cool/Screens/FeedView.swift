@@ -300,7 +300,7 @@ struct FeedSlide: View {
                              onSeek: { player?.seek($0) }, onUnmute: { player?.unmute() })
                 stage(dial)
                 note
-                ReactionBar(momentId: m.id, counts: m.reactions, disabled: Stores.token(m.id) != nil, tiles: true)
+                ReactionBar(momentId: m.id, counts: m.reactions, tiles: true)
                 actions
                 Spacer(minLength: bottom)
             }

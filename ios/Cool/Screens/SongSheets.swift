@@ -74,7 +74,7 @@ struct SongClipsSheet: View {
                 .accessibilityLabel("\(clock(m.seconds))から\(clock(m.endSeconds))、\(m.kind.label)を流す")
                 MomentMenu(moment: m, song: detail.song, mine: mine, onDelete: mine ? { try await onDelete(m) } : nil)
             }
-            ReactionBar(momentId: m.id, counts: m.reactions, disabled: mine)
+            ReactionBar(momentId: m.id, counts: m.reactions)
         }
         .padding(12)
         .background(.white, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
