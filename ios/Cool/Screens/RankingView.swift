@@ -74,7 +74,7 @@ struct RankingView: View {
         .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
         .task(id: key) { await load() }
         // 出さないにした人の切り抜きを、すぐ並びから消す
-        .onChange(of: blocked.items) { Task { await load() } }
+        .onChange(of: blocked.people) { Task { await load() } }
         .onChange(of: tabActive) { _, on in if on { Task { await load() } } }
     }
 

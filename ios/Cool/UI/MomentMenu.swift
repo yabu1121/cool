@@ -83,7 +83,7 @@ struct MomentMenu: View {
                 }
             case .block:
                 Button("見えなくする", role: .destructive) {
-                    Stores.blocked.set(blockKey(moment.authorKey, moment.id), true)
+                    Stores.blocked.block(blockKey(moment.authorKey, moment.id), clip: "\(song.title) \(clock(moment.seconds)) – \(clock(moment.endSeconds))")
                 }
             case .delete:
                 Button("削除する", role: .destructive) { remove() }

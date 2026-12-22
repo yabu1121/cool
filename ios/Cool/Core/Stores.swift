@@ -28,7 +28,7 @@ enum Stores {
     static let reactions = LocalSet("cool:rx")
     static let agreements = LocalSet("cool:agreed")
     static let tokens = LocalSet("cool:tokens")
-    static let blocked = LocalSet("cool:blocked")
+    static let blocked = BlockList()
     static let reported = LocalSet("cool:reported")
 
     /// 投稿したときに受け取った、その切り抜きを直す・消すための鍵（"id:token" の形で持っている）
@@ -48,12 +48,64 @@ enum Stores {
     static let privacy = "privacy-2026-12-10d"
 }
 
+/// 見えなくした人1人分。名前のない投稿なので、どの切り抜きから見えなくしたかを一緒に覚えて見分ける
+struct BlockedPerson: Codable, Identifiable, Hashable {
+    /// 隠すのに使う印（blockKey）
+    let key: String
+    /// 「曲名 0:43 – 1:15」。前の版で見えなくした人は分からないので nil
+    var clip: String?
+
+    var id: String { key }
+    /// 投稿した人が分からず、その切り抜き1つだけを隠したか
+    var clipOnly: Bool { key.hasPrefix("clip:") }
+}
+
+/// 見えなくした人の一覧。この端末に覚える
+@MainActor
+final class BlockList: ObservableObject {
+    @Published private(set) var people: [BlockedPerson]
+    /// 隠す印をまとめたもの
+    private(set) var items: Set<String>
+    private static let listKey = "cool:blocked-people"
+    /// 前の版が印だけを覚えていた場所
+    private static let oldKey = "cool:blocked"
+
+    init() {
+        var list: [BlockedPerson] = []
+        if let data = Shared.defaults.data(forKey: Self.listKey), let saved = try? JSONDecoder().decode([BlockedPerson].self, from: data) {
+            list = saved
+        } else {
+            list = (Shared.defaults.stringArray(forKey: Self.oldKey) ?? []).sorted().map { BlockedPerson(key: $0, clip: nil) }
+        }
+        people = list
+        items = Set(list.map(\.key))
+    }
+
+    func block(_ key: String, clip: String) {
+        // 新しく見えなくした人を上に出す
+        save([BlockedPerson(key: key, clip: clip)] + people.filter { $0.key != key })
+    }
+
+    func restore(_ person: BlockedPerson) {
+        save(people.filter { $0.id != person.id })
+    }
+
+    func clear() { save([]) }
+
+    private func save(_ list: [BlockedPerson]) {
+        items = Set(list.map(\.key))
+        people = list
+        if let data = try? JSONEncoder().encode(list) { Shared.defaults.set(data, forKey: Self.listKey) }
+        Shared.defaults.removeObject(forKey: Self.oldKey)
+    }
+}
+
 /// 出さないにするときの印。投稿した人が分かる切り抜きは人（authorKey）で、分からない古い切り抜きはその1つだけを隠す
 func blockKey(_ authorKey: String?, _ momentId: Int) -> String {
     authorKey ?? "clip:\(momentId)"
 }
 
-/// 見えなくした人（authorKey）の切り抜きを除く
+/// 見えなくした人の切り抜きを除く
 @MainActor
 func visible<T>(_ list: [T], author: (T) -> String?) -> [T] {
     let blocked = Stores.blocked.items

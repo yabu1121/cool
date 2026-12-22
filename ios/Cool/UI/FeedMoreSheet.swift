@@ -79,7 +79,7 @@ struct FeedMoreSheet: View {
                 }
             } else {
                 Button("出さない", role: .destructive) {
-                    Stores.blocked.set(blockKey(m.authorKey, m.id), true)
+                    Stores.blocked.block(blockKey(m.authorKey, m.id), clip: "\(m.song.title) \(clock(m.seconds)) – \(clock(m.endSeconds))")
                     dismiss()
                 }
             }

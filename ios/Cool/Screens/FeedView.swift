@@ -175,7 +175,7 @@ struct FeedView: View {
             advance()
         }
         // 出さないにした人の切り抜きが今の1枚だったら、並びから消えて行き場がなくなる。同じ位置の1枚へ移す
-        .onChange(of: blocked.items) {
+        .onChange(of: blocked.people) {
             guard let a = active, index(of: a) == nil, let l = list, !l.isEmpty, let at = lastAt else { return }
             let round = at.index / max(1, at.count)
             let i = min(at.index % max(1, at.count), l.count - 1)
