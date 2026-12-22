@@ -330,6 +330,7 @@ private enum PlayerHTML {
 
     /// load() で動画を差し替えたら、新しい動画が区間の中で流れ出すまで（armed になるまで）区間の終わりを見ない。
     /// 見ると、前の動画の位置が新しい区間の終わりを越えていて、すぐ次へ送ってしまう
+    /// api() は YouTube の部品を読めなかったら読み直す（黒いまま戻らなくなるため）
     static func page(idJSON: String, start: Double, loop: (Double, Double)?, muted: Bool, generation: Int = 0) -> String {
         let muteVar = muted ? "mute:1," : ""
         let muteJS = muted ? "player.mute();" : ""
@@ -337,8 +338,10 @@ private enum PlayerHTML {
         let loopJS = loop.flatMap { $0.0.isFinite && $0.1.isFinite ? "loopS=\($0.0);loopE=\($0.1);" : nil } ?? ""
         return """
         <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-        <style>html,body{margin:0;height:100%;background:#000}#p{position:absolute;inset:0;width:100%;height:100%}</style></head>
-        <body><div id="p"></div><script src="https://www.youtube.com/iframe_api"></script><script>
+        <style>html,body{margin:0;height:100%;background:#000}#p{position:absolute;inset:0;width:100%;height:100%}</style>
+        <link rel="preconnect" href="https://www.youtube.com"></head>
+        <body><div id="p"></div><script>
+        function api(){var s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=function(){s.remove();setTimeout(api,3000);};document.head.appendChild(s);}
         var player,ready=false,hold=false,pending=null,gen=\(generation),want=\(idJSON),cur=\(idJSON),armed=true,wrong=0,loopS=null,loopE=null;\(loopJS)
         function msg(o){o.g=gen;try{window.webkit.messageHandlers.yt.postMessage(o)}catch(e){}}
         function post(){msg({t:player.getCurrentTime?player.getCurrentTime():0,s:player.getPlayerState?player.getPlayerState():-1,a:armed,m:player.isMuted?player.isMuted():false})}
@@ -359,6 +362,7 @@ private enum PlayerHTML {
         function seek(t){player.seekTo(t,true);}
         function setRange(s,e){loopS=s;loopE=e;}
         function playFrom(t){player.seekTo(t,true);player.playVideo();}
+        api();
         </script></body></html>
         """
     }
