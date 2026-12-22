@@ -864,6 +864,9 @@ const purgeUser = (env: Env, userId: string) => {
 	]);
 };
 
+// Slack の書式に使う記号を、ただの文字として送る
+const slackText = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
 const notifySlack = (c: { env: Bindings; executionCtx: { waitUntil: (p: Promise<unknown>) => void } }, text: string) => {
 	const hook = (c.env as Bindings & { SLACK_WEBHOOK_URL?: string }).SLACK_WEBHOOK_URL;
 	if (!hook) return;
@@ -1310,19 +1313,32 @@ app.post("/api/moments/:id/report", async (c) => {
 	const reason = REPORT_REASONS.find((r) => r === input?.reason);
 	if (!reason) return c.json({ error: "理由を選んでください" }, 400);
 	const [target] = await db(c.env)
-		.select({ id: moments.id })
+		.select({ id: moments.id, body: moments.body, title: songs.title, artist: songs.artistName })
 		.from(moments)
+		.innerJoin(songs, eq(moments.songId, songs.id))
 		.where(eq(moments.id, Number(id)))
 		.limit(1);
 	if (!target) return c.json({ error: "見つかりません" }, 404);
 	const u = await currentUser(c.env, c.req.raw.headers);
 	const reporterKey = u ? `user:${u.id}` : `ip:${await ipKeyOf((n) => c.req.header(n))}`;
-	await db(c.env).insert(reports).values({ momentId: target.id, reason, reporterKey }).onConflictDoNothing();
+	const added = await db(c.env)
+		.insert(reports)
+		.values({ momentId: target.id, reason, reporterKey })
+		.onConflictDoNothing()
+		.returning({ momentId: reports.momentId });
 	const [{ n }] = await db(c.env)
 		.select({ n: sql<number>`count(DISTINCT ${reports.reporterKey})` })
 		.from(reports)
 		.where(eq(reports.momentId, target.id));
-	if (n >= AUTO_HIDE_REPORTS) await db(c.env).update(moments).set({ hidden: true }).where(eq(moments.id, target.id));
+	const hide = n >= AUTO_HIDE_REPORTS;
+	if (hide) await db(c.env).update(moments).set({ hidden: true }).where(eq(moments.id, target.id));
+	// 24時間以内に見て対応するため、すぐ知らせる。同じ人が同じ切り抜きを報告し直したときは知らせない
+	if (added.length > 0) {
+		notifySlack(
+			c,
+			`*cool の切り抜きが報告されました*（${n}人目${hide ? "・自動で非表示にしました" : ""}）\n理由: ${reason}\n曲: ${slackText(`${target.title} / ${target.artist}`)}${target.body ? `\n一言: ${slackText(target.body)}` : ""}\n${new URL(`/c/${target.id}`, c.req.url).href}`,
+		);
+	}
 	return c.json({ ok: true });
 });
 
