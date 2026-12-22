@@ -25,6 +25,10 @@ struct FeedView: View {
     @State private var pull: CGFloat = 0
     @State private var reloading = false
     private let pullToRefresh: CGFloat = 80
+    /// 流せずに続けて飛ばした数。全部流せないときに、飛ばし続けないようにする
+    @State private var skips = 0
+    /// 今の1枚の位置（周も含めた番号）と、そのときの並びの数。出さないにした人の切り抜きが消えたとき、同じ位置へ戻すのに使う
+    @State private var lastAt: (index: Int, count: Int)?
 
     private var list: [FeedMoment]? { lists[top].map { visible($0) { $0.authorKey } } }
 
@@ -149,17 +153,39 @@ struct FeedView: View {
         // 「…」のシートを出している間も流しておく（送る前に聴き直せるように）
         // 区間を流し終えたら次の切り抜きへ。設定で切っているときと、1件しかないときはその区間をくり返す
         .onChange(of: player.loopEnds) {
+            skips = 0
             guard let m = current else { return }
             Track.send(.feed_complete, momentId: m.id, detail: top ? "top" : "new")
             plays += 1
-            if prefs.autoNext, looped, plays >= prefs.repeatCount { advance() }
+            // 「…」のシートを出している間は次へ進まない（シートの切り抜きと、後ろで流れる動画がずれないように）
+            if prefs.autoNext, looped, more == nil, plays >= prefs.repeatCount { advance() }
         }
         // 流せない動画は飛ばす
-        .onChange(of: player.failed) { _, failed in if failed, looped { advance() } }
+        .onChange(of: player.failed) { _, failed in
+            // 1周ぶん続けて流せなかったら、飛ばすのをやめる（全部流せないときに回り続けないように）
+            guard failed, looped, skips < (list?.count ?? 0) else { return }
+            skips += 1
+            advance()
+        }
+        // 動画のない切り抜きは流れ終わりの知らせが来ないので、区間の長さだけ待って次へ
+        .task(id: active) {
+            guard let m = current, m.youtubeId ?? m.song.youtubeId == nil, looped else { return }
+            try? await Task.sleep(for: .seconds(max(3, m.endSeconds - m.seconds)))
+            guard !Task.isCancelled, onScreen, path.isEmpty, more == nil, prefs.autoNext, current?.id == m.id else { return }
+            advance()
+        }
+        // 出さないにした人の切り抜きが今の1枚だったら、並びから消えて行き場がなくなる。同じ位置の1枚へ移す
+        .onChange(of: blocked.items) {
+            guard let a = active, index(of: a) == nil, let l = list, !l.isEmpty, let at = lastAt else { return }
+            let round = at.index / max(1, at.count)
+            let i = min(at.index % max(1, at.count), l.count - 1)
+            active = Item(round: round, m: l[i]).id
+        }
         .coolHaptic(trigger: active)
         .coolHaptic(.impact(weight: .light), trigger: refreshed)
         .onChange(of: active) { _, id in
             plays = 0
+            if let id, let i = index(of: id), let n = list?.count { lastAt = (i, n) }
             if let id, let i = index(of: id), let list, !list.isEmpty {
                 Track.send(.feed_view, momentId: list[i % list.count].id, detail: top ? "top" : "new")
             }
@@ -216,7 +242,7 @@ struct FeedView: View {
     private func pick(_ t: Bool) {
         guard t != top else { return }
         top = t
-        active = lists[t]?.first.map { Item(round: 0, m: $0).id }
+        active = list?.first.map { Item(round: 0, m: $0).id }
     }
 
     /// 読み直して、新しい並びの先頭の1枚から見せる
@@ -234,7 +260,7 @@ struct FeedView: View {
             guard t == top else { return }
             lists[t] = l
             // 読み直して並びが変わっても、見ている切り抜きが残っていればそのまま
-            if active.flatMap({ index(of: $0) }) == nil { active = l.first.map { Item(round: 0, m: $0).id } }
+            if active.flatMap({ index(of: $0) }) == nil { active = list?.first.map { Item(round: 0, m: $0).id } }
         } catch {
             // 切り替えて読み込みが取り消されたときは出さない
             if !Task.isCancelled, t == top, lists[t] == nil { self.error = error.localizedDescription }
