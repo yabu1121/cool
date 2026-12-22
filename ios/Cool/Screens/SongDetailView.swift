@@ -225,7 +225,7 @@ struct SongDetailView: View {
             .accessibilityLabel("\(clock(m.seconds)) から \(clock(m.endSeconds))、\(m.kind.label)\(m.body.isEmpty ? "" : "、\(m.body)")")
             .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             .accessibilityHint("この区間を流す")
-            ReactionBar(momentId: m.id, counts: m.reactions, disabled: mine)
+            ReactionBar(momentId: m.id, counts: m.reactions)
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .background(on ? Color.sun.opacity(0.16) : .clear)

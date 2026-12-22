@@ -3,7 +3,6 @@ import WidgetKit
 
 struct ReactionBar: View {
     let momentId: Int
-    var disabled = false
     /// 2×2 の横長の札（アイコン・名前・数）で並べる。フィードで使う
     var tiles = false
     @State var counts: ReactionCounts
@@ -13,9 +12,8 @@ struct ReactionBar: View {
     @State private var taps = 0
     private let latest: ReactionCounts
 
-    init(momentId: Int, counts: ReactionCounts?, disabled: Bool = false, tiles: Bool = false) {
+    init(momentId: Int, counts: ReactionCounts?, tiles: Bool = false) {
         self.momentId = momentId
-        self.disabled = disabled
         self.tiles = tiles
         latest = counts ?? [:]
         _counts = State(initialValue: counts ?? [:])
@@ -72,9 +70,6 @@ struct ReactionBar: View {
             .scaleEffect(bounce == r ? (tiles ? 1.06 : 1.12) : 1)
         }
         .buttonStyle(.plain)
-        .disabled(disabled)
-        .opacity(disabled ? 0.55 : 1)
-        .accessibilityHint(disabled ? "自分の切り抜きです" : "")
         .accessibilityLabel("\(r.label) \(counts[r.rawValue] ?? 0)")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
