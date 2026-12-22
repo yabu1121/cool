@@ -165,7 +165,8 @@ struct Resolved: Decodable {
 
 /// 「2:14」「2：14」「134」を秒にする。読めなければ nil
 func parseClock(_ v: String) -> Double? {
-    let t = v.trimmingCharacters(in: .whitespaces)
+    // 日本語の入力で打った全角の数字（２：１４）も読む
+    let t = (v.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? v).trimmingCharacters(in: .whitespaces)
     let parts = t.split(whereSeparator: { $0 == ":" || $0 == "：" })
     if parts.count == 2, parts[0].count <= 2, parts[1].count <= 2, let m = Int(parts[0]), let s = Int(parts[1]), s < 60 { return Double(m * 60 + s) }
     if parts.count == 1, t.count <= 4, let s = Int(t) { return Double(s) }
