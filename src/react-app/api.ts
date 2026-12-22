@@ -57,6 +57,8 @@ export type Moment = {
 	body: string;
 	likes: number;
 	authorKey: string | null;
+	/** ログインして投稿した人の印（端末が変わっても同じ）。ログインなしの投稿は null */
+	authorId?: string | null;
 	createdAt: string;
 	reactions?: ReactionCounts;
 };

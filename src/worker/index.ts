@@ -221,6 +221,9 @@ const publicMoment = {
 	body: moments.body,
 	likes: moments.likes,
 	authorKey: moments.authorKey,
+	// ログインして投稿した人の印。authorKey は端末ごとに変わるので、「見えなくする」を端末をまたいで効かせるのに使う。
+	// ユーザー ID そのものは出さず、頭の10文字だけ返す
+	authorId: sql<string | null>`substr(${moments.userId}, 1, 10)`,
 	createdAt: moments.createdAt,
 };
 
