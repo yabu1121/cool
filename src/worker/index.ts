@@ -606,11 +606,22 @@ app.post("/api/songs/:id/moments", async (c) => {
 		.catch(() => null);
 	const youtubeId = typeof input?.youtubeId === "string" ? input.youtubeId : song.youtubeId;
 	if (!youtubeId) return c.json({ error: "動画を選んでください" }, 400);
-	const [chosen] = await db(c.env)
-		.select({ seconds: songVideos.seconds })
-		.from(songVideos)
-		.where(and(eq(songVideos.songId, song.id), eq(songVideos.youtubeId, youtubeId)))
-		.limit(1);
+	const videoOf = async (ids: string[]) =>
+		(
+			await db(c.env)
+				.select(videoFields)
+				.from(songVideos)
+				.where(and(inArray(songVideos.songId, ids), eq(songVideos.youtubeId, youtubeId)))
+				.limit(1)
+		)[0];
+	let chosen = await videoOf([song.id]);
+	if (!chosen && youtubeId !== song.youtubeId) {
+		// 同じ曲の別の版（ライブ版など）で開いて貼った動画は、その版に付いている。まとめ先の曲にも付けて使えるようにする
+		const { ids } = await versionsOf(c.env, song);
+		// D1 に一度に渡せる値は100個まで
+		chosen = await videoOf(ids.slice(0, 90));
+		if (chosen) await saveVideos(c.env, song.id, [chosen]);
+	}
 	if (!chosen && youtubeId !== song.youtubeId) return c.json({ error: "この曲の動画ではありません" }, 400);
 	const authorKey = typeof input?.deviceId === "string" && DEVICE_ID.test(input.deviceId) ? await authorKeyOf(input.deviceId) : null;
 	const seconds = typeof input?.seconds === "number" ? Math.floor(input.seconds) : NaN;
@@ -627,6 +638,11 @@ app.post("/api/songs/:id/moments", async (c) => {
 	if (!isKind(input?.kind)) return c.json({ error: "種類を選んでください" }, 400);
 	if (body.length > BODY_MAX) return c.json({ error: `一言は${BODY_MAX}文字までです` }, 400);
 
+	const u = await currentUser(c.env, c.req.raw.headers);
+	if (u && (await deletionPending(c.env, u.id))) {
+		return c.json({ error: "アカウントの削除の手続き中です。設定の「削除を取り消す」を押すと、また投稿できます" }, 409);
+	}
+
 	const editToken = crypto.randomUUID();
 	const [moment] = await db(c.env)
 		.insert(moments)
@@ -640,7 +656,7 @@ app.post("/api/songs/:id/moments", async (c) => {
 			authorName: ANON,
 			editToken,
 			authorKey,
-			userId: (await currentUser(c.env, c.req.raw.headers))?.id ?? null,
+			userId: u?.id ?? null,
 		})
 		.returning(publicMoment);
 	return c.json({ moment, editToken }, 201);
@@ -824,6 +840,8 @@ app.post("/api/me/claim", async (c) => {
 		).bind(deviceId, userKey),
 		c.env.DB.prepare("UPDATE likes SET device_id = ?2 WHERE device_id = ?1").bind(deviceId, userKey),
 		c.env.DB.prepare("UPDATE moments SET user_id = ?1 WHERE author_key = ?2 AND user_id IS NULL").bind(u.id, await authorKeyOf(deviceId)),
+		// 削除の手続き中にログインし直しただけでは、引き継いだ切り抜きを表に出さない（取り消したら、まとめて戻る）
+		c.env.DB.prepare("UPDATE moments SET deleting = 1 WHERE user_id = ?1 AND EXISTS (SELECT 1 FROM pending_deletions WHERE user_id = ?1)").bind(u.id),
 	]);
 	return c.json({ ok: true });
 });
@@ -840,6 +858,10 @@ const DELETE_REASON_LABEL: Record<(typeof DELETE_REASONS)[number], string> = {
 };
 
 const DELETE_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
+
+// アカウントの削除を申し込んで、まだ取り消していないか
+const deletionPending = async (env: Env, userId: string) =>
+	(await env.DB.prepare("SELECT 1 FROM pending_deletions WHERE user_id = ?1").bind(userId).first()) !== null;
 
 const purgeUser = (env: Env, userId: string) => {
 	const userKey = `user:${userId}`;
