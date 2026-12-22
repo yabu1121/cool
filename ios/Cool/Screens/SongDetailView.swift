@@ -58,7 +58,7 @@ struct SongDetailView: View {
                 .scrollIndicators(.hidden)
             } else if let error {
                 Spacer()
-                Text(error).font(AppFont.jp(14)).foregroundStyle(.red).padding(.horizontal, 20)
+                LoadFailed(message: error) { await load() }
                 Spacer()
             } else {
                 Spacer()
@@ -267,6 +267,7 @@ struct SongDetailView: View {
         do {
             let d = try await API.song(songId)
             detail = d
+            error = nil
             guard playing == nil, start == nil else { return }
             if let clip {
                 start = clip

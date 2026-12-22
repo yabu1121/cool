@@ -28,6 +28,12 @@ struct SongView: View {
     @State private var posting = false
     @State private var posted: Moment?
     @State private var formError: String?
+    /// ほかのタブや画面へ移ったとき流れていたか。戻ったら流し直す
+    @State private var resumeOnReturn = false
+    /// 動画を選び直したあとに、頭から流す区間（別の動画の切り抜きを一覧で押したとき）
+    @State private var repickedClip: (Double, Double)?
+    /// 「取り消して直す」を送っている間
+    @State private var undoing = false
     @State private var typed = ""
     @State private var note = ""
     @State private var clipsSheet = false
@@ -59,7 +65,7 @@ struct SongView: View {
                     .scrollBounceBehavior(.basedOnSize)
             } else if detail == nil && known == nil && early == nil {
                 Spacer()
-                if let error { Text(error).font(AppFont.jp(14)).foregroundStyle(.red).padding(.horizontal, 20) } else { ProgressView() }
+                if let error { LoadFailed(message: error) { await load() } } else { ProgressView() }
                 Spacer()
             } else {
                 // 動画と円盤をひとかたまりにして、上のボタンと下のパネルのあいだの縦の真ん中へ
@@ -90,12 +96,16 @@ struct SongView: View {
             }
         }
         .navigationDestination(isPresented: $showAll) {
-            AllVideosList(videos: detail?.videos ?? [], current: nil, onPick: pick, onPaste: { showAll = false; pasting = true })
+            AllVideosList(videos: detail?.videos ?? [], current: nil, onPick: pick, onPaste: {
+                // 戻り終えてから聞く（戻る途中に出すと出ないため）
+                showAll = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { pasting = true }
+            })
         }
         .alert("ほかの動画のリンクを貼る", isPresented: $pasting) {
             TextField("https://youtu.be/...", text: $pasteURL)
                 .textInputAutocapitalization(.never).keyboardType(.URL)
-            Button("この動画で切り抜く") { paste(songId) }
+            Button("この動画で切り抜く") { paste(detail?.song.id ?? songId) }
             Button("やめる", role: .cancel) { pasteURL = "" }
         } message: {
             Text("YouTube の動画のリンクを貼ってください。")
@@ -104,7 +114,7 @@ struct SongView: View {
             if let detail {
                 SongClipsSheet(detail: detail, video: current(detail), onPlay: { m in
                     clipsSheet = false
-                    if posted == nil && draft == nil && holdFrom == nil { setLoop((m.seconds, m.endSeconds)); player.playFrom(m.seconds) }
+                    play(m, detail)
                 }, onDelete: { m in try await remove(m) })
                 .presentationDetents([.medium, .large])
                 .presentationBackground(Color.paper)
@@ -117,9 +127,20 @@ struct SongView: View {
             Track.send(.song_open, songId: songId, detail: clip != nil || startAt != nil ? "link" : "")
             await load()
         }
-        .onAppear { NavChrome.shared.hide(chromeKey, tabActive) }
-        .onDisappear { NavChrome.shared.hide(chromeKey, false) }
-        .onChange(of: tabActive) { _, on in NavChrome.shared.hide(chromeKey, on) }
+        .onAppear {
+            NavChrome.shared.hide(chromeKey, tabActive)
+            resume()
+        }
+        .onDisappear {
+            NavChrome.shared.hide(chromeKey, false)
+            // 上に別の画面を出したとき（フィードで見る・ログインなど）は止める
+            pause()
+        }
+        .onChange(of: tabActive) { _, on in
+            NavChrome.shared.hide(chromeKey, on)
+            // ほかのタブへ移ったら止め、戻ったら流し直す（見えないタブで鳴り続けないように）
+            if on { resume() } else { pause() }
+        }
         .onChange(of: player.failed) { _, failed in
             // 埋め込みが禁止されているなどで流せないときは、動画を選び直してもらう
             if failed { broken = true }
@@ -201,7 +222,7 @@ struct SongView: View {
     @ViewBuilder private var videoArea: some View {
         Group {
             if let vid = detail.map(current) ?? early {
-                YouTubePlayer(videoId: vid, start: repicked ? 0 : clip?.0 ?? startAt ?? 0, loop: repicked ? nil : clip, controller: player)
+                YouTubePlayer(videoId: vid, start: repicked ? repickedClip?.0 ?? 0 : clip?.0 ?? startAt ?? 0, loop: repicked ? repickedClip : clip, controller: player)
                     .id(vid)
             } else {
                 AsyncImage(url: known?.artwork(600)) { $0.resizable().scaledToFill() } placeholder: { Color.ink }
@@ -288,7 +309,7 @@ struct SongView: View {
                 }
                 if let formError { Text(formError).font(AppFont.jp(12)).foregroundStyle(.red) }
             } else if let error {
-                Text(error).font(AppFont.jp(13)).foregroundStyle(.red).padding(.vertical, 20)
+                LoadFailed(message: error) { await load() }.padding(.vertical, 12)
             } else {
                 ProgressView().padding(.vertical, 40)
             }
@@ -457,7 +478,7 @@ struct SongView: View {
                 .background(Color.paper, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             HStack {
-                Button("取り消して直す") { undoPost(m) }.foregroundStyle(Color.sub)
+                Button("取り消して直す") { undoPost(m) }.foregroundStyle(Color.sub).disabled(undoing)
                 Spacer()
                 Button("この曲でもう1つ") { posted = nil; draft = nil; setLoop(nil) }.foregroundStyle(Color.skyInk)
             }
@@ -478,10 +499,50 @@ struct SongView: View {
         return detail.videos?.first { $0.youtubeId == id }
     }
 
+    private func pause() {
+        guard !resumeOnReturn else { return }
+        resumeOnReturn = player.playing
+        player.hold()
+    }
+
+    private func resume() {
+        guard resumeOnReturn else { return }
+        resumeOnReturn = false
+        player.release()
+    }
+
+    /// 一覧で押した切り抜きを流す。別の動画の切り抜きなら、その動画に替えてから流す
+    private func play(_ m: Moment, _ detail: SongDetail) {
+        guard posted == nil, draft == nil, holdFrom == nil else { return }
+        let range = (m.seconds, m.endSeconds)
+        let id = m.youtubeId ?? detail.song.youtubeId
+        if id != current(detail) {
+            guard let v = detail.videos?.first(where: { $0.youtubeId == id }) else { return }
+            pick(v)
+            repickedClip = range
+            loop = range
+            return
+        }
+        setLoop(range)
+        player.playFrom(m.seconds)
+    }
+
     private func pick(_ v: Video) {
+        // 今と同じ動画なら閉じるだけ（作り直されないので、区間のくり返しが残ってしまう）
+        // 流せなかった動画（broken）を選び直したときは、下で読み直す
+        if let detail, current(detail) == v.youtubeId {
+            videoSheet = false
+            showAll = false
+            return
+        }
+        // 前の動画の位置と流れている状態を引き継がない（読み込む間に「ここから」を押すと前の位置になるため）
+        player.playing = false
+        player.time = 0
+        player.clock.jump(0)
         if detail?.videos?.contains(v) != true { detail?.videos = (detail?.videos ?? []) + [v] }
         picked = v.youtubeId
         repicked = true
+        repickedClip = nil
         loop = nil
         videoSheet = false
         showAll = false
@@ -522,7 +583,8 @@ struct SongView: View {
                 pick(try await API.addVideo(songId, url: pasteURL))
                 pasteURL = ""
             } catch {
-                pasteError = error.localizedDescription
+                // 動画が出ているときは選ぶ画面がないので、下の欄に出す
+                if let d = detail, current(d) != nil { formError = error.localizedDescription } else { pasteError = error.localizedDescription }
                 pasteURL = ""
             }
         }
@@ -664,7 +726,10 @@ struct SongView: View {
 
     /// 種類を押し間違えたとき：投稿を消して、同じ区間の直しに戻る
     private func undoPost(_ m: Moment) {
+        guard !undoing else { return }
+        undoing = true
         Task {
+            defer { undoing = false }
             do {
                 try await remove(m)
                 draft = (m.seconds, m.endSeconds)
@@ -686,6 +751,7 @@ struct SongView: View {
     private func load() async {
         do {
             detail = try await API.song(songId, known: known)
+            error = nil
         } catch {
             self.error = error.localizedDescription
         }

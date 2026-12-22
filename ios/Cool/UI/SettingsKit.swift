@@ -203,3 +203,26 @@ private struct CoolHaptic<T: Equatable>: ViewModifier {
         content.sensoryFeedback(feedback, trigger: trigger) { _, _ in prefs.haptics }
     }
 }
+
+/// 読み込めなかったときの理由と、「もう一度」
+struct LoadFailed: View {
+    let message: String
+    let retry: () async -> Void
+    @State private var busy = false
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(message).font(AppFont.jp(14)).foregroundStyle(.red).multilineTextAlignment(.center)
+            Button(busy ? "読み込んでいます…" : "もう一度") {
+                busy = true
+                Task {
+                    await retry()
+                    busy = false
+                }
+            }
+            .buttonStyle(PillButtonStyle(fill: .pale, text: .ink))
+            .disabled(busy)
+        }
+        .padding(.horizontal, 20)
+    }
+}

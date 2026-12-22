@@ -128,6 +128,8 @@ private struct LinkResolver: View {
     @State private var found: (url: String, data: Resolved?, error: String?)?
     @State private var busy = false
     @State private var picked: String?
+    /// 選んだ曲でこの動画を使えなかったときの理由
+    @State private var chooseError: String?
     @State private var route: SongRoute?
 
     var body: some View {
@@ -189,6 +191,7 @@ private struct LinkResolver: View {
                 .buttonStyle(.plain)
                 .disabled(busy || picked == nil)
                 .padding(.top, 6)
+                if let chooseError { Text(chooseError).font(AppFont.jp(12)).foregroundStyle(.red).padding(.horizontal, 4) }
                 Text("違うときは、曲名で探してください").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub).frame(maxWidth: .infinity)
             }
         }
@@ -215,12 +218,18 @@ private struct LinkResolver: View {
 
     private func choose(_ song: Song, _ data: Resolved) {
         busy = true
+        chooseError = nil
         Task {
             defer { busy = false }
-            try? await API.saveSong(song)
-            guard let video = try? await API.addVideo(song.id, url: url) else { return }
-            let same = video.youtubeId == data.youtubeId
-            route = SongRoute(songId: song.id, video: video.youtubeId, start: same ? data.start : nil)
+            do {
+                try await API.saveSong(song)
+                let video = try await API.addVideo(song.id, url: url)
+                let same = video.youtubeId == data.youtubeId
+                route = SongRoute(songId: song.id, video: video.youtubeId, start: same ? data.start : nil)
+            } catch {
+                // 曲と動画が合わないなど、使えなかった理由を出す（黙って何も起きないようにしない）
+                chooseError = error.localizedDescription
+            }
         }
     }
 }

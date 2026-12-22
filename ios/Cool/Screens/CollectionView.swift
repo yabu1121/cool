@@ -99,7 +99,7 @@ struct CollectionView: View {
                     if showTracks, let r = onDeck {
                         tracks(r).transition(still ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                     } else if let error {
-                        Text(error).font(AppFont.jp(13)).foregroundStyle(.red).padding(.top, 30)
+                        LoadFailed(message: error) { await load() }.padding(.top, 30)
                     } else if me == nil {
                         ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                     } else if crateList.isEmpty {
