@@ -330,6 +330,7 @@ private enum PlayerHTML {
 
     /// load() で動画を差し替えたら、新しい動画が区間の中で流れ出すまで（armed になるまで）区間の終わりを見ない。
     /// 見ると、前の動画の位置が新しい区間の終わりを越えていて、すぐ次へ送ってしまう
+    /// stuck() は、読み込みの輪が回ったまま8秒流れ始めない動画を読み直す。フィードでは3回だめなら流せない動画として知らせ、次へ送る。
     /// api() は YouTube の部品を読めなかったら読み直す（黒いまま戻らなくなるため）
     static func page(idJSON: String, start: Double, loop: (Double, Double)?, muted: Bool, generation: Int = 0) -> String {
         let muteVar = muted ? "mute:1," : ""
@@ -342,16 +343,20 @@ private enum PlayerHTML {
         <link rel="preconnect" href="https://www.youtube.com"></head>
         <body><div id="p"></div><script>
         function api(){var s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=function(){s.remove();setTimeout(api,3000);};document.head.appendChild(s);}
-        var player,ready=false,hold=false,pending=null,gen=\(generation),want=\(idJSON),cur=\(idJSON),armed=true,wrong=0,loopS=null,loopE=null;\(loopJS)
+        var player,ready=false,hold=false,pending=null,gen=\(generation),want=\(idJSON),cur=\(idJSON),armed=true,wrong=0,stall=0,tries=0,loopS=null,loopE=null;\(loopJS)
         function msg(o){o.g=gen;try{window.webkit.messageHandlers.yt.postMessage(o)}catch(e){}}
         function post(){msg({t:player.getCurrentTime?player.getCurrentTime():0,s:player.getPlayerState?player.getPlayerState():-1,a:armed,m:player.isMuted?player.isMuted():false})}
         function onYouTubeIframeAPIReady(){player=new YT.Player('p',{videoId:\(idJSON),playerVars:{start:\(startSec),autoplay:1,\(muteVar)playsinline:1,controls:0,rel:0,iv_load_policy:3,disablekb:1,cc_load_policy:0,fs:0},
         events:{onReady:function(){ready=true;\(muteJS)if(pending){var p=pending;pending=null;load(p[0],p[1],p[2],p[3],p[4]);}else if(!hold){player.playVideo();}},onStateChange:post,onError:function(){msg({e:1})}}});
         setInterval(function(){if(!ready)return;var t=player.getCurrentTime();var st=player.getPlayerState?player.getPlayerState():-1;
+        if(stuck(t,st))return;
         if(!armed){var d=player.getVideoData?player.getVideoData():null;if(d&&d.video_id===want&&st===1&&(loopS===null||(t>=loopS-1.5&&(loopE===null||t<loopE)))){armed=true;wrong=0;}else{fix(d,st);post();return;}}
         if(loopE!==null&&(t>=loopE||st===0)){player.seekTo(loopS,true);if(st===0)player.playVideo();msg({l:1})}post();},250);}
-        function load(id,s,ls,le,g){gen=g;if(!ready){pending=[id,s,ls,le,g];return;}loopS=ls;loopE=le;want=id;armed=false;wrong=0;
+        function load(id,s,ls,le,g){gen=g;if(!ready){pending=[id,s,ls,le,g];return;}loopS=ls;loopE=le;want=id;armed=false;wrong=0;stall=0;tries=0;
         if(id===cur){player.seekTo(s,true);if(!hold)player.playVideo();}else{cur=id;if(hold){player.cueVideoById({videoId:id,startSeconds:s});}else{player.loadVideoById({videoId:id,startSeconds:s});}}}
+        function stuck(t,st){if(hold||st===1||(armed&&(st===2||st===0))){stall=0;if(armed&&st===1)tries=0;return false;}
+        if(++stall<32)return false;stall=0;if(++tries>3){if(!armed)msg({e:1});return true;}
+        cur=want;player.loadVideoById({videoId:want,startSeconds:armed?(t||loopS||\(startSec)):(loopS===null?0:loopS)});return true;}
         function fix(d,st){if(hold||st!==1){wrong=0;return;}wrong++;if(wrong<5)return;wrong=0;
         if(d&&d.video_id!==want){cur=want;player.loadVideoById({videoId:want,startSeconds:loopS===null?0:loopS});}else if(loopS!==null){player.seekTo(loopS,true);}}
         function setLoop(s,e){loopS=s;loopE=e;if(s!==null){player.seekTo(s,true);player.playVideo();}}
