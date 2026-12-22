@@ -99,7 +99,10 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
         Keychain.write(token)
         self.provider = provider
         try? await API.claim()
-        await refresh()
+        // 読めないと、ログインできたのに画面が何も変わらない。1回だけ読み直し、だめなら知らせる
+        var loaded = await refresh()
+        if !loaded { loaded = await refresh() }
+        if !loaded { error = "ログインしましたが、アカウントを読み込めませんでした。通信を確かめて、アプリを開き直してください" }
         // プッシュの端末を、ログインしたアカウントに結び直す
         PushStore.shared.sync()
         WidgetCenter.shared.reloadAllTimelines()
@@ -144,10 +147,20 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
         }
     }
 
-    func refresh() async {
-        guard token != nil else { user = nil; deletion = nil; return }
-        guard let me = try? await API.me() else { return }
+    /// ログインの状態を読み直す。読めなかったら false（今の状態のまま）
+    @discardableResult
+    func refresh() async -> Bool {
+        guard token != nil else { user = nil; deletion = nil; return true }
+        guard let me = try? await API.me() else { return false }
         apply(me)
+        if user != nil { error = nil }
+        return true
+    }
+
+    /// 起動したときに読めなかったログインの状態を、アプリに戻ったときに読み直す
+    func refreshIfMissing() async {
+        guard token != nil, user == nil, !busy else { return }
+        await refresh()
     }
 
     /// 読んだ /api/me の中身でログインの状態をそろえる（コレクションが読んだ分も使う）
@@ -174,8 +187,16 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
         }
         session.presentationContextProvider = self
         session.prefersEphemeralWebBrowserSession = true
-        session.start()
+        // 終わるまで持っておく（途中で消えると知らせが来ず、ログインのボタンが押せないままになる）
+        webSession = session
+        if !session.start() {
+            webSession = nil
+            busy = false
+            error = "ログインの画面を開けませんでした"
+        }
     }
+
+    private var webSession: ASWebAuthenticationSession?
 
     private static func base64url(_ d: Data) -> String {
         d.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
@@ -188,7 +209,10 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
     }
 
     private func finish(url: URL?, err: Error?, state: String, verifier: String) async {
-        defer { busy = false }
+        defer {
+            busy = false
+            webSession = nil
+        }
         if let err = err as? ASWebAuthenticationSessionError, err.code == .canceledLogin { return }
         guard let url, let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
               q.first(where: { $0.name == "state" })?.value == state,

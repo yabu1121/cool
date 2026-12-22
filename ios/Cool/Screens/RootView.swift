@@ -82,7 +82,13 @@ struct RootView: View {
         // ログインしていれば、ほかの端末で付けたリアクションも手元にそろえる
         .task { await AuthStore.shared.refresh() }
         .task { Track.send(.visit, detail: "app") }
-        .onChange(of: scenePhase) { _, phase in if phase != .active { Track.flush() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await AuthStore.shared.refreshIfMissing() }
+            } else {
+                Track.flush()
+            }
+        }
         .onChange(of: tab) { _, t in visited.insert(t) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboard = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboard = false }

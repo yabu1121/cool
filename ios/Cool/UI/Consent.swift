@@ -24,8 +24,10 @@ struct ConsentToggle: View {
                     .font(AppFont.jp(13, bold: false))
                     .foregroundStyle(Color.sub)
             }
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.borderless)
         .accessibilityAddTraits(on ? .isSelected : [])
         HStack(spacing: 14) {
             Link("利用規約", destination: API.base.appending(path: "terms"))
@@ -33,5 +35,7 @@ struct ConsentToggle: View {
         }
         .font(AppFont.jp(12, bold: false))
         .foregroundStyle(Color.skyInk)
+        // 一覧（List）の中では、付けないと行のどこを押してもリンクが開き、同意のチェックが付かない
+        .buttonStyle(.borderless)
     }
 }
