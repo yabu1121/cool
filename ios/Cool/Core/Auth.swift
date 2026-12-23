@@ -237,9 +237,7 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
     func requestDeletion(reasons: [String], note: String) async throws -> String {
         let purgeAt = try await API.deleteAccount(reasons: reasons, note: note)
         Keychain.write(nil)
-        user = nil
-        deletion = nil
-        Stores.own.clear()
+        forgetAccount()
         // ログインなしで登録し直し、消すアカウントとプッシュの端末を切り離す
         PushStore.shared.sync()
         WidgetCenter.shared.reloadAllTimelines()
@@ -257,12 +255,19 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
         return nil
     }
 
-    func signOut() async {
-        await API.signOut()
-        Keychain.write(nil)
+    /// ログアウトしたあと、アカウントのものを端末に残さない。
+    /// リアクションはアカウントに付いているので、押した印が残っていると、外せないうえに二重に付いてしまう
+    private func forgetAccount() {
         user = nil
         deletion = nil
         Stores.own.clear()
+        Stores.reactions.clear()
+    }
+
+    func signOut() async {
+        await API.signOut()
+        Keychain.write(nil)
+        forgetAccount()
         // ログインなしで登録し直し、ログアウトしたアカウントの通知がこの端末に届かないようにする
         PushStore.shared.sync()
         WidgetCenter.shared.reloadAllTimelines()
