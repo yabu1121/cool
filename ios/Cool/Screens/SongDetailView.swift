@@ -197,7 +197,7 @@ struct SongDetailView: View {
 
     private func row(_ m: Moment) -> some View {
         let on = isPlaying(m)
-        let mine = Stores.token(m.id) != nil || (detail?.ownIds ?? []).contains(m.id)
+        let mine = Stores.own.contains(m.id) || (detail?.ownIds ?? []).contains(m.id)
         return VStack(alignment: .leading, spacing: 8) {
             Button { play(m) } label: {
                 HStack(alignment: .top, spacing: 10) {

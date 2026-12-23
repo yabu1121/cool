@@ -150,7 +150,12 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
     /// ログインの状態を読み直す。読めなかったら false（今の状態のまま）
     @discardableResult
     func refresh() async -> Bool {
-        guard token != nil else { user = nil; deletion = nil; return true }
+        guard token != nil else {
+            user = nil
+            deletion = nil
+            Stores.own.clear()
+            return true
+        }
         guard let me = try? await API.me() else { return false }
         apply(me)
         if user != nil { error = nil }
@@ -165,6 +170,7 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
 
     /// 読んだ /api/me の中身でログインの状態をそろえる（コレクションが読んだ分も使う）
     func apply(_ me: API.MeResponse) {
+        Stores.own.set(me.mine)
         guard token != nil else { user = nil; deletion = nil; return }
         if user != me.user { user = me.user }
         if deletion != me.deletion { deletion = me.deletion }
@@ -233,6 +239,7 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
         Keychain.write(nil)
         user = nil
         deletion = nil
+        Stores.own.clear()
         // ログインなしで登録し直し、消すアカウントとプッシュの端末を切り離す
         PushStore.shared.sync()
         WidgetCenter.shared.reloadAllTimelines()
@@ -255,6 +262,7 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
         Keychain.write(nil)
         user = nil
         deletion = nil
+        Stores.own.clear()
         // ログインなしで登録し直し、ログアウトしたアカウントの通知がこの端末に届かないようにする
         PushStore.shared.sync()
         WidgetCenter.shared.reloadAllTimelines()
