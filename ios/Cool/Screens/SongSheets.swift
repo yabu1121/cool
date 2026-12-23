@@ -48,7 +48,7 @@ struct SongClipsSheet: View {
     }
 
     private func row(_ m: Moment) -> some View {
-        let mine = Stores.token(m.id) != nil || (detail.ownIds ?? []).contains(m.id)
+        let mine = Stores.own.contains(m.id) || (detail.ownIds ?? []).contains(m.id)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 12) {
                 Button { onPlay(m) } label: {

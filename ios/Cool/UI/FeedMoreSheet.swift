@@ -7,6 +7,7 @@ struct FeedMoreSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @ObservedObject private var reported = Stores.reported
+    @ObservedObject private var own = Stores.own
     @State private var copied = false
     @State private var asking: Ask?
     /// 報告を送った結果（送れた・送れなかった）
@@ -20,7 +21,7 @@ struct FeedMoreSheet: View {
 
     private var url: URL { API.base.appending(path: "c/\(m.id)") }
     private var message: String { shareText(title: m.song.title, artist: m.song.artistName, start: m.seconds, end: m.endSeconds, kind: m.kind) }
-    private var mine: Bool { Stores.token(m.id) != nil }
+    private var mine: Bool { own.contains(m.id) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {

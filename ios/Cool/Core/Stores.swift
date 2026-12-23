@@ -29,6 +29,7 @@ enum Stores {
     static let agreements = LocalSet("cool:agreed")
     static let tokens = LocalSet("cool:tokens")
     static let blocked = BlockList()
+    static let own = OwnClips()
     static let reported = LocalSet("cool:reported")
 
     /// 投稿したときに受け取った、その切り抜きを直す・消すための鍵（"id:token" の形で持っている）
@@ -46,6 +47,28 @@ enum Stores {
 
     static let terms = "terms-2026-12-10c"
     static let privacy = "privacy-2026-12-10d"
+}
+
+/// ログインした人の切り抜き。別の端末や web で投稿した分は、この端末に鍵（token）がないのでサーバーに聞いて覚える
+@MainActor
+final class OwnClips: ObservableObject {
+    @Published private(set) var ids: Set<Int> = []
+
+    /// この端末で投稿したか、ログインしているアカウントで投稿したもの
+    func contains(_ momentId: Int) -> Bool {
+        ids.contains(momentId) || Stores.token(momentId) != nil
+    }
+
+    func set(_ clips: [API.MeMoment]) {
+        let new = Set(clips.map(\.id))
+        if ids != new { ids = new }
+        // 自分を見えなくしていたら戻す（前は、別の端末で投稿した自分の切り抜きに「出さない」が出ていた）
+        Stores.blocked.restore(keys: Set(clips.map { blockKey($0.authorKey, $0.id) }))
+    }
+
+    func clear() {
+        if !ids.isEmpty { ids = [] }
+    }
 }
 
 /// 見えなくした人1人分。名前のない投稿なので、どの切り抜きから見えなくしたかを一緒に覚えて見分ける
@@ -88,6 +111,11 @@ final class BlockList: ObservableObject {
 
     func restore(_ person: BlockedPerson) {
         save(people.filter { $0.id != person.id })
+    }
+
+    func restore(keys: Set<String>) {
+        guard !items.isDisjoint(with: keys) else { return }
+        save(people.filter { !keys.contains($0.key) })
     }
 
     func clear() { save([]) }
