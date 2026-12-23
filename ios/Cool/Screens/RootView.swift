@@ -32,6 +32,7 @@ struct RootView: View {
                 page(.collection) { NavigationStack(path: $collectionPath) { CollectionView().settingsDestinations() } }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .belowWindowButtons()
 
             // 文字を打つ間はキーボードの上に持ち上げず、隠す
             if !chrome.hidden && !keyboard {
@@ -48,6 +49,7 @@ struct RootView: View {
         .onAppear(perform: showRelease)
         .fullScreenCover(isPresented: $posting) {
             NavigationStack(path: $postPath) { PostView() }
+                .belowWindowButtons()
                 .environment(\.navigate, go)
         }
         .sheet(item: $opened) { o in
