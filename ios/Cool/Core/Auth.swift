@@ -154,10 +154,11 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
             user = nil
             deletion = nil
             Stores.own.clear()
+            // ログインなしで付けたリアクションの印も、サーバーの記録にそろえる
+            _ = try? await loadMe()
             return true
         }
-        guard let me = try? await API.me() else { return false }
-        apply(me)
+        guard (try? await loadMe()) != nil else { return false }
         if user != nil { error = nil }
         return true
     }
@@ -168,16 +169,24 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
         await refresh()
     }
 
-    /// 読んだ /api/me の中身でログインの状態をそろえる（コレクションが読んだ分も使う）
-    func apply(_ me: API.MeResponse) {
+    /// /api/me を読み、ログインの状態と手元の印をそろえる（コレクションもここから読む）
+    func loadMe() async throws -> API.MeResponse {
+        let asked = token
+        let revision = Stores.reactions.revision
+        let me = try await API.me()
+        // 読んでいる間にログイン・ログアウトしたら、前の人の返事なので使わない
+        if token == asked { apply(me, marksSince: revision) }
+        return me
+    }
+
+    private func apply(_ me: API.MeResponse, marksSince revision: Int) {
         Stores.own.set(me.mine)
+        // 別の端末で付けた分は足し、サーバーにない分は外す。残っていると、外せないうえに二重に数えられる
+        let marks = me.reacted.flatMap { m in (m.kinds ?? []).map { "\(m.id):\($0.rawValue)" } }
+        Stores.reactions.match(Set(marks), complete: marks.count < API.reactedMax, since: revision)
         guard token != nil else { user = nil; deletion = nil; return }
         if user != me.user { user = me.user }
         if deletion != me.deletion { deletion = me.deletion }
-        // ほかの端末で付けたリアクションも、押した状態で出す
-        if me.user != nil {
-            for m in me.reacted { for k in m.kinds ?? [] { Stores.reactions.set("\(m.id):\(k.rawValue)", true) } }
-        }
     }
 
     func signIn() {
