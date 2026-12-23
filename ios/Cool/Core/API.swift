@@ -137,6 +137,9 @@ enum API {
         return r.shelf
     }
 
+    /// /api/me が一度に返すリアクションの数の上限（サーバーの limit と同じ）
+    static let reactedMax = 600
+
     static func me() async throws -> MeResponse {
         var c = URLComponents()
         c.path = "/api/me"

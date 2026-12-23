@@ -81,7 +81,9 @@ struct ReactionBar: View {
         counts[r.rawValue, default: 0] += on ? 1 : -1
         withAnimation(.spring(response: 0.25, dampingFraction: 0.5)) { bounce = on ? r : nil }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { withAnimation { bounce = nil } }
+        mine.beginSending()
         Task {
+            defer { mine.endSending() }
             do {
                 let new = try await API.react(momentId, r, on: on)
                 if tap == taps { counts = new }

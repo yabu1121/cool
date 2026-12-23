@@ -81,7 +81,7 @@ struct RootView: View {
             }
         }
         .environment(\.navigate, go)
-        // ログインしていれば、ほかの端末で付けたリアクションも手元にそろえる
+        // ログインの状態と、付けたリアクションの印をサーバーにそろえる
         .task { await AuthStore.shared.refresh() }
         .task { Track.send(.visit, detail: "app") }
         .onChange(of: scenePhase) { _, phase in

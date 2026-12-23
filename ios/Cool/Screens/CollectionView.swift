@@ -174,8 +174,7 @@ struct CollectionView: View {
     /// 前に読んだ分は出したまま読み直す。ログインの状態も同じ1回の読み込みでそろえる
     private func load() async {
         do {
-            let r = try await API.me()
-            auth.apply(r)
+            let r = try await auth.loadMe()
             me = r
             error = nil
             await loadShelves(signedIn: r.user != nil)

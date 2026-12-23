@@ -23,9 +23,60 @@ final class LocalSet: ObservableObject {
     }
 }
 
+/// 自分が押したリアクションの印（"切り抜きのid:種類"）。正しいのはサーバーの記録で、これは押した状態をすぐ出すための写し
+@MainActor
+final class ReactionMarks: ObservableObject {
+    @Published private(set) var items: Set<String>
+    /// 印を変えるたびに増やす。読んでいる間に変わったら、その古い返事では上書きしない
+    private(set) var revision = 0
+    /// サーバーに送っている途中の数
+    private var sending = 0
+    private static let key = "cool:rx"
+
+    init() {
+        items = Set(Shared.defaults.stringArray(forKey: Self.key) ?? [])
+    }
+
+    func contains(_ v: String) -> Bool {
+        items.contains(v)
+    }
+
+    func set(_ v: String, _ on: Bool) {
+        var new = items
+        if on { new.insert(v) } else { new.remove(v) }
+        save(new)
+    }
+
+    func clear() {
+        save([])
+    }
+
+    func beginSending() {
+        sending += 1
+    }
+
+    func endSending() {
+        sending -= 1
+        revision += 1
+    }
+
+    /// サーバーの記録に印をそろえる。complete でないとき（多くて全部は届いていないとき）は、足すだけにする
+    func match(_ server: Set<String>, complete: Bool, since: Int) {
+        guard sending == 0, revision == since else { return }
+        let new = complete ? server : items.union(server)
+        if new != items { save(new) }
+    }
+
+    private func save(_ new: Set<String>) {
+        revision += 1
+        items = new
+        Shared.defaults.set(Array(new), forKey: Self.key)
+    }
+}
+
 @MainActor
 enum Stores {
-    static let reactions = LocalSet("cool:rx")
+    static let reactions = ReactionMarks()
     static let agreements = LocalSet("cool:agreed")
     static let tokens = LocalSet("cool:tokens")
     static let blocked = BlockList()
