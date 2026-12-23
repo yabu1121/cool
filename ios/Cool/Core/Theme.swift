@@ -32,6 +32,47 @@ enum AppFont {
     }
 }
 
+extension View {
+    /// iPad では窓のボタン（閉じる・しまう・広げる）が左上に重なり、「戻る」が押せなくなるので、その分だけ画面を下げる
+    @ViewBuilder
+    func belowWindowButtons() -> some View {
+        // iPhone 専用のアプリは iPad でも userInterfaceIdiom が .phone になるので、機種の名前で見分ける
+        if #available(iOS 26, *), UIDevice.current.model == "iPad" {
+            background(WindowButtonInset().allowsHitTesting(false).accessibilityHidden(true))
+        } else {
+            self
+        }
+    }
+}
+
+/// SwiftUI の余白は NavigationStack の中まで届かないので、土台の画面（UIKit）の余白を広げる
+@available(iOS 26, *)
+private struct WindowButtonInset: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Probe { Probe() }
+    func updateUIViewController(_ probe: Probe, context: Context) {}
+
+    final class Probe: UIViewController {
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            fit()
+        }
+
+        override func viewSafeAreaInsetsDidChange() {
+            super.viewSafeAreaInsetsDidChange()
+            fit()
+        }
+
+        private func fit() {
+            guard let window = view.window else { return }
+            var base: UIViewController = self
+            while let parent = base.parent { base = parent }
+            // 窓のボタンを避けるのに要る高さは、iPadOS に聞く
+            let extra = max(0, window.edgeInsets(for: .safeArea(cornerAdaptation: .vertical)).top - window.safeAreaInsets.top)
+            if base.additionalSafeAreaInsets.top != extra { base.additionalSafeAreaInsets.top = extra }
+        }
+    }
+}
+
 struct SkyBackground: View {
     var body: some View {
         LinearGradient(colors: [.sky, .skyPale, .paper], startPoint: .top, endPoint: .bottom)
