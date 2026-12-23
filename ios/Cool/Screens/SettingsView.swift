@@ -150,7 +150,7 @@ struct AccountView: View {
             Button("ログアウト", role: .destructive) { Task { await auth.signOut() } }
             Button("やめる", role: .cancel) {}
         } message: {
-            Text("この iPhone で付けたリアクションと切り抜きは残ります。")
+            Text("付けたリアクションと切り抜きは消えません。ログインし直すと、また見られます。")
         }
         .task(id: auth.user?.email) {
             guard auth.user != nil else { return }
