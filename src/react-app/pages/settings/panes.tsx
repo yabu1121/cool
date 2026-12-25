@@ -9,8 +9,7 @@ import { WelcomeSteps } from "../../ui/Welcome";
 import { showWelcome } from "../../ui/welcomeStore";
 import { Group, PaneTitle, RowStatic } from "./parts";
 
-// iPhone アプリを出したら、App Store のリンクをここに入れる
-const APP_STORE_URL: string | null = null;
+const APP_STORE_URL = "https://apps.apple.com/jp/app/id6846746829";
 
 export const NotifyPane = () => (
 	<div className="stack">
@@ -24,11 +23,9 @@ export const NotifyPane = () => (
 				<p className="sub small" style={{ margin: 0 }}>
 					web では送らず、同じ内容を「お知らせ」に並べます。アイコンに赤い点が付きます。
 				</p>
-				{APP_STORE_URL && (
-					<a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 700, textDecoration: "underline" }}>
-						iPhone アプリを入れる
-					</a>
-				)}
+				<a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" style={{ fontWeight: 700, textDecoration: "underline" }}>
+					iPhone アプリを入れる
+				</a>
 			</div>
 		</section>
 	</div>
