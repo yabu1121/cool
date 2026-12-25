@@ -123,4 +123,6 @@ test("ログインしていないと、アカウントにログインの案内�
 	await expect(page.getByText("ログインしなくても使えます")).toBeVisible();
 	await page.goto("/settings/notify");
 	await expect(page.getByText("通知はアプリで届きます")).toBeVisible();
+	await expect(page.getByRole("link", { name: "iPhone アプリを入れる" })).toHaveAttribute("href", "https://apps.apple.com/jp/app/id6846746829");
+	await expect(page.locator('meta[name="apple-itunes-app"]')).toHaveAttribute("content", "app-id=6846746829");
 });
