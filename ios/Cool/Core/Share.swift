@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 private func kindTag(_ kind: Kind) -> String? {
     switch kind {
@@ -39,16 +39,16 @@ func friendText(title: String, start: Double) -> String {
 }
 
 /// 音楽アプリで開くリンク。曲のリンクを持っているのは Apple Music だけなので、ほかは曲名での検索を開く
-func musicApps(_ song: Song) -> [(name: String, url: URL)] {
+func musicApps(_ song: Song) -> [(name: String, icon: String, color: Color, url: URL)] {
     var spotify = URL(string: "https://open.spotify.com/search")!
     spotify.append(path: "\(song.title) \(song.artistName)".replacingOccurrences(of: "/", with: " "))
     var youtube = URLComponents(string: "https://music.youtube.com/search")!
     youtube.queryItems = [URLQueryItem(name: "q", value: "\(song.title) \(song.artistName)")]
     return [
-        ("Apple Music", song.storeUrl.flatMap(URL.init(string:))),
-        ("Spotify", spotify),
-        ("YouTube Music", youtube.url),
-    ].compactMap { app in app.1.map { (app.0, $0) } }
+        ("Apple Music", "brand-applemusic", Color(red: 0.98, green: 0.14, blue: 0.24), song.storeUrl.flatMap(URL.init(string:))),
+        ("Spotify", "brand-spotify", Color(red: 0.12, green: 0.84, blue: 0.38), spotify),
+        ("YouTube Music", "brand-youtubemusic", Color(red: 1, green: 0, blue: 0), youtube.url),
+    ].compactMap { app in app.3.map { (app.0, app.1, app.2, $0) } }
 }
 
 /// 共有されたリンクの行き先。ブラウザから渡されるもの（https://cool.y4bu.net/…）と、

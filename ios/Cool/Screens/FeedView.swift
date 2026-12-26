@@ -21,6 +21,8 @@ struct FeedView: View {
     @State private var more: FeedMoment?
     /// 「友だちに送る」のシートを出している切り抜き
     @State private var sending: FeedMoment?
+    /// 一言の全文を開いている切り抜き
+    @State private var reading: FeedMoment?
     /// 引っぱって読み直し終えたら増やす（軽く震わせる）
     @State private var refreshed = 0
     /// いちばん上の1枚を下に引っぱっている量と、読み直している間
@@ -42,7 +44,7 @@ struct FeedView: View {
     }
 
     /// 切り抜きのシートを出している間は、次へ進めない
-    private var sheetOpen: Bool { more != nil || sending != nil }
+    private var sheetOpen: Bool { more != nil || sending != nil || reading != nil }
 
     private var looped: Bool { (list?.count ?? 0) > 1 }
 
@@ -96,6 +98,7 @@ struct FeedView: View {
                                         onSong: { path.append(clip(item.m)) },
                                         onCut: { path.append(item.m.song) },
                                         onSend: { sending = item.m },
+                                        onNote: { reading = item.m },
                                         onMore: { more = item.m }
                                     )
                                     // 読み上げでは、上になぞる代わりに操作で前後へ
@@ -150,6 +153,21 @@ struct FeedView: View {
                 FeedMoreSheet(m: m) { path.append(clip(m)) }
                     .presentationDetents([.height(300)])
                     .presentationBackground(Color.paper)
+            }
+            .sheet(item: $reading) { m in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("一言").font(AppFont.jp(20))
+                        Text(m.body).font(AppFont.jp(17)).lineSpacing(6).textSelection(.enabled)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 30)
+                }
+                .foregroundStyle(Color.ink)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(Color.paper)
             }
             .sheet(item: $sending) { m in
                 SendSheet(m: m)
@@ -297,7 +315,11 @@ struct FeedSlide: View {
     var onCut: () -> Void = {}
     /// 「友だちに送る」
     var onSend: () -> Void = {}
+    /// 一言の「続き」
+    var onNote: () -> Void = {}
     var onMore: () -> Void = {}
+    @State private var shownHeight: CGFloat = 0
+    @State private var fullHeight: CGFloat = 0
 
     /// 上の段と下のメニューの分
     private let top: CGFloat = 60
@@ -305,8 +327,8 @@ struct FeedSlide: View {
 
     var body: some View {
         GeometryReader { g in
-            // 円盤のほかの高さ（動画 204・進み 26・一言・リアクション 88・ボタン 44・あいだ）を引いた残りで、円盤を 156〜180 にする
-            let dial = min(180, max(132, g.size.height - top - bottom - 470))
+            // 円盤のほかの高さ（動画 204・進み 26・一言2行・リアクション 88・ボタン 44・あいだ）を引いた残りで、円盤を 156〜180 にする
+            let dial = min(180, max(132, g.size.height - top - bottom - 496))
             VStack(spacing: 14) {
                 Spacer(minLength: top)
                 video
@@ -375,16 +397,39 @@ struct FeedSlide: View {
         .foregroundStyle(Color.ink)
     }
 
+    /// 一言。2行に収まらないときだけ「続き」を出し、押すと全文を開く
     private var note: some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "quote.opening").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.skyDeep)
-                .accessibilityHidden(true)
-            Text(m.body.isEmpty ? "一言なし" : m.body).font(AppFont.jp(15))
-                .foregroundStyle(m.body.isEmpty ? Color.sub : Color.ink)
-                .lineLimit(2)
-            Spacer(minLength: 0)
+        Button(action: onNote) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "quote.opening").font(.system(size: 13, weight: .bold)).foregroundStyle(Color.skyDeep)
+                    .accessibilityHidden(true)
+                noteText.lineLimit(2)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shownHeight = $0 }
+                    .background(alignment: .top) {
+                        noteText.fixedSize(horizontal: false, vertical: true).hidden().accessibilityHidden(true)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
+                    }
+                Spacer(minLength: 0)
+                if noteCut {
+                    Text("続き").font(AppFont.jp(13)).foregroundStyle(Color.skyDeep).frame(maxHeight: .infinity, alignment: .bottom)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .allowsHitTesting(noteCut)
         .padding(.horizontal, 6)
+    }
+
+    private var noteText: some View {
+        Text(m.body.isEmpty ? "一言なし" : m.body).font(AppFont.jp(15))
+            .foregroundStyle(m.body.isEmpty ? Color.sub : Color.ink)
+            .multilineTextAlignment(.leading)
+    }
+
+    private var noteCut: Bool {
+        fullHeight > shownHeight + 1
     }
 
     private var actions: some View {
