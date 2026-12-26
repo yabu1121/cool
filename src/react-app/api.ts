@@ -291,8 +291,8 @@ export const lineShareUrl = (momentId: number, text: string, wide: boolean) => {
 export const musicApps = (song: Pick<Song, "title" | "artistName" | "storeUrl">) => {
 	const q = encodeURIComponent(`${song.title} ${song.artistName}`);
 	return [
-		...(song.storeUrl ? [{ label: "Apple Music", url: song.storeUrl }] : []),
-		{ label: "Spotify", url: `https://open.spotify.com/search/${q}` },
-		{ label: "YouTube Music", url: `https://music.youtube.com/search?q=${q}` },
+		...(song.storeUrl ? [{ label: "Apple Music" as const, url: song.storeUrl }] : []),
+		{ label: "Spotify" as const, url: `https://open.spotify.com/search/${q}` },
+		{ label: "YouTube Music" as const, url: `https://music.youtube.com/search?q=${q}` },
 	];
 };

@@ -27,6 +27,9 @@ const three = [1, 2, 3].map((n) => ({
 	},
 }));
 
+// 一言の上限（200文字）
+const long = "サビに入る前の一瞬だけ音が止まる。".repeat(12).slice(0, 200);
+
 const playerTime = (page: import("@playwright/test").Page) => page.evaluate(() => (window as unknown as { __ytPlayer: { t: number } }).__ytPlayer.t);
 
 test("進みの行は区間の中の位置を出し、押すとその位置へ動く", async ({ page }) => {
@@ -153,7 +156,7 @@ for (const height of [553, 600, 664, 740]) {
 	test(`the send button stays above the bottom menu on a ${height}px tall phone`, async ({ page }, info) => {
 		test.skip(info.project.name !== "phone", "スマホだけ");
 		await page.setViewportSize({ width: 375, height });
-		const clip = { ...three[0], body: "ここが好き" };
+		const clip = { ...three[0], endSeconds: 14, body: long };
 		await page.route("**/api/moments", (r) => r.fulfill({ json: { moments: [clip, three[1]] } }));
 		await page.route("**/api/moments/9101", (r) => r.fulfill({ json: { moment: clip, song: clip.song } }));
 		await page.route("**/api/songs/song-1", (r) => r.fulfill({ json: { song: clip.song, moments: [clip], videos: [] } }));
@@ -171,5 +174,52 @@ for (const height of [553, 600, 664, 740]) {
 			const head = (await page.locator(".fd-tabs").boundingBox())!;
 			expect((await first(page).locator(".video").boundingBox())!.y, path).toBeGreaterThanOrEqual(head.y + head.height);
 		}
+		// 届いた切り抜きを聴き終わったあとのボタンも、いちばん下まで押せる
+		const react = first(page).getByRole("button", { name: "この切り抜きに反応する" });
+		await expect(react).toBeVisible();
+		const box = (await react.boundingBox())!;
+		expect(box.y + box.height).toBeLessThanOrEqual((await page.locator(".bottomnav").boundingBox())!.y);
+		await react.click();
+		await expect(react).toHaveCount(0);
+	});
+}
+
+test("a long note is cut to fit and opens in full, a short one has nothing to open", async ({ page }) => {
+	const clips = [
+		{ ...three[0], endSeconds: 13, body: long },
+		{ ...three[1], body: "いい曲すぎる" },
+	];
+	await page.route("**/api/moments", (r) => r.fulfill({ json: { moments: clips } }));
+	await page.goto("/");
+	await first(page).getByRole("button", { name: "一言の続きを読む" }).click();
+	const sheet = page.getByRole("dialog", { name: "一言" });
+	await expect(sheet.getByText(long)).toBeVisible();
+	// 読んでいる間に区間が終わっても、次の切り抜きへ進まない
+	await page.waitForTimeout(5000);
+	await expect(sheet).toBeVisible();
+	await expect(first(page)).toBeInViewport({ ratio: 0.6 });
+	await page.keyboard.press("Escape");
+	await expect(sheet).toHaveCount(0);
+	const second = page.locator('.slide[data-index="1"]');
+	await expect(second.getByText("いい曲すぎる")).toBeAttached();
+	await expect(second.getByRole("button", { name: "一言の続きを読む" })).toHaveCount(0);
+});
+
+for (const [width, height] of [
+	[1000, 700],
+	[1280, 720],
+	[1440, 900],
+	[1920, 1080],
+]) {
+	test(`a long note fits in the card on a ${width}x${height} screen`, async ({ page }, info) => {
+		test.skip(info.project.name === "phone", "PC だけ");
+		await page.setViewportSize({ width, height });
+		await page.route("**/api/moments", (r) => r.fulfill({ json: { moments: [{ ...three[0], body: long }, three[1]] } }));
+		await page.goto("/");
+		const card = (await first(page).locator(".fd-card").boundingBox())!;
+		const range = (await first(page).locator(".fd-range").boundingBox())!;
+		const note = (await first(page).locator(".slide-body").boundingBox())!;
+		expect(range.y).toBeGreaterThanOrEqual(card.y);
+		expect(note.y + note.height).toBeLessThanOrEqual(card.y + card.height);
 	});
 }

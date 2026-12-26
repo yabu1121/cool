@@ -1,4 +1,4 @@
-import { ChevronRight, Crown, Ellipsis, Quote, Scissors, Send } from "lucide-react";
+import { ChevronRight, Crown, Ellipsis, Scissors, Send } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useParams } from "react-router";
 import { api, clock, cutPath, kindOf, momentPath, songLength, type FeedMoment, type Moment } from "../api";
@@ -14,6 +14,7 @@ import Logo from "../ui/Logo";
 import RangeProgress from "../ui/RangeProgress";
 import ReactionBar from "../ui/ReactionBar";
 import ReplyCard from "../ui/ReplyCard";
+import Note from "../ui/Note";
 import SendSheet from "../ui/SendSheet";
 import { autoNext, blockedAuthors, repeatCount, visibleTo, volume } from "../ui/store";
 import VolumeControl from "../ui/VolumeControl";
@@ -414,8 +415,8 @@ const FeedPage = () => {
 			setReplyTo(activeId);
 			return;
 		}
-		// 送る先を選んでいる間は、後ろで別の切り抜きに替わらないようにする
-		if (sendAt === null && loops.current.n >= repeat) next?.();
+		// 「友だちに送る」や一言の全文を開いている間は、次へ送らない
+		if (!document.querySelector("dialog[open]") && loops.current.n >= repeat) next?.();
 	};
 
 	const pickTab = (t: Tab) => {
@@ -565,22 +566,8 @@ const FeedPage = () => {
 												<span className="sub small ellipsis fd-artist">{m.song.artistName}</span>
 											</Link>
 										</div>
-										{wide && m.body && (
-											<div className="fd-note">
-												<span className="sub small">一言</span>
-												<p className="slide-body">
-													<Quote size={20} aria-hidden="true" />
-													{m.body}
-												</p>
-											</div>
-										)}
 									</div>
-									{!wide && !replying && m.body && (
-										<p className="slide-body">
-											<Quote size={16} aria-hidden="true" />
-											{m.body}
-										</p>
-									)}
+									{(wide || !replying) && m.body && <Note body={m.body} />}
 									{!wide && under}
 
 									{isArrived && !replying && arrived && arrived.others.length > 0 && (
