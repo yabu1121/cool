@@ -97,7 +97,26 @@ export const LinkResolver = ({ url, known }: { url: string; known?: Map<string, 
 	);
 };
 
-const SongSearch = ({ placeholder = "曲名・アーティスト名、または YouTube のリンクを貼る" }: { placeholder?: string }) => {
+// 押すとその曲を切り抜く画面へ進む行
+export const SongResult = ({ song }: { song: Song }) => (
+	<li>
+		<Link to={cutPath(song.id)} state={{ song }} className="result">
+			{song.artworkUrl && <img className="art" src={song.artworkUrl} alt="" width={48} height={48} />}
+			<span>
+				<span className="title">{song.title}</span>
+				<span className="sub small">{song.artistName}</span>
+			</span>
+		</Link>
+	</li>
+);
+
+type Props = {
+	placeholder?: string;
+	// 文字が入っているかが変わったとき
+	onTyping?: (typing: boolean) => void;
+};
+
+const SongSearch = ({ placeholder = "曲名・アーティスト名、または YouTube のリンクを貼る", onTyping }: Props) => {
 	const [q, setQ] = useState("");
 	// 待つ長さを決めるだけに使う。確定しても語が同じなら、送った問い合わせはそのまま生かす
 	const composing = useRef(false);
@@ -113,7 +132,10 @@ const SongSearch = ({ placeholder = "曲名・アーティスト名、または 
 					aria-label={placeholder}
 					placeholder={placeholder}
 					value={q}
-					onChange={(e) => setQ(e.target.value)}
+					onChange={(e) => {
+						setQ(e.target.value);
+						onTyping?.(e.target.value.trim().length > 0);
+					}}
 					onCompositionStart={() => {
 						composing.current = true;
 					}}
@@ -133,15 +155,7 @@ const SongSearch = ({ placeholder = "曲名・アーティスト名、または 
 			{current && current.songs.length > 0 && (
 				<ul className="results">
 					{oneEach(current.songs).map((s) => (
-						<li key={s.id}>
-							<Link to={cutPath(s.id)} state={{ song: s }} className="result">
-								{s.artworkUrl && <img className="art" src={s.artworkUrl} alt="" width={48} height={48} />}
-								<span>
-									<span className="title">{s.title}</span>
-									<span className="sub small">{s.artistName}</span>
-								</span>
-							</Link>
-						</li>
+						<SongResult key={s.id} song={s} />
 					))}
 				</ul>
 			)}
