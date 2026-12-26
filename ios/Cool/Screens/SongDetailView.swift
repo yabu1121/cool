@@ -196,11 +196,21 @@ struct SongDetailView: View {
                     .background(.white, in: Capsule())
             }
             .buttonStyle(.plain)
-            VStack(spacing: 2) {
+            VStack(spacing: 8) {
                 Text("いつものアプリで開く").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
-                HStack(spacing: 18) {
+                HStack(alignment: .top, spacing: 14) {
                     ForEach(musicApps(detail.song), id: \.name) { app in
-                        Button(app.name) { openURL(app.url) }.font(AppFont.jp(14)).frame(minHeight: 36)
+                        Button { openURL(app.url) } label: {
+                            VStack(spacing: 4) {
+                                Image(app.icon).resizable().scaledToFit().frame(width: 24, height: 24)
+                                    .foregroundStyle(app.color)
+                                    .frame(width: 44, height: 44)
+                                    .background(.white, in: Circle())
+                                Text(app.name).font(AppFont.jp(12))
+                            }
+                            .frame(minWidth: 88)
+                            .contentShape(Rectangle())
+                        }
                     }
                 }
                 .buttonStyle(.plain)
@@ -256,7 +266,7 @@ struct SongDetailView: View {
                             Text("\(Int(m.endSeconds - m.seconds))秒").font(AppFont.num(12, bold: false)).foregroundStyle(Color.sub)
                         }
                         if !m.body.isEmpty {
-                            Text(m.body).font(AppFont.jp(14)).multilineTextAlignment(.leading).lineLimit(3)
+                            Text(m.body).font(AppFont.jp(14)).multilineTextAlignment(.leading)
                         }
                     }
                     Spacer(minLength: 6)
