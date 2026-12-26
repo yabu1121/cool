@@ -19,7 +19,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("動画が2本以上なら、開いたときにどの動画で切り抜くかを選ぶ。5本と「もっと見る」で、全部の一覧に進んで戻れる", async ({ page }) => {
-	await page.goto("/songs/1648876333");
+	await page.goto("/songs/1648876333/cut");
 	const picker = page.getByRole("region", { name: "動画を選ぶ" });
 	await expect(picker.getByRole("heading", { name: "どの動画で切り抜く？" })).toBeVisible();
 	await expect(picker.locator(".video-list .result")).toHaveCount(5);
@@ -37,7 +37,7 @@ test("動画が2本以上なら、開いたときにどの動画で切り抜く�
 });
 
 test("動画を変えるは、流したまま出すダイアログで選び直せる。今の動画に印が付く", async ({ page }, info) => {
-	await page.goto("/songs/1648876333?v=vid0xxxxxxx");
+	await page.goto("/songs/1648876333/cut?v=vid0xxxxxxx");
 	await expect(page.getByRole("button", { name: "一時停止" })).toBeVisible();
 	if (info.project.name === "phone") {
 		await page.getByRole("button", { name: "曲のメニュー" }).click();

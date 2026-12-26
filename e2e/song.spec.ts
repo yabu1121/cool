@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 
 const openSong = async (page: import("@playwright/test").Page) => {
-	await page.goto("/songs/1648876333");
+	await page.goto("/songs/1648876333/cut");
 	const time = page.getByRole("textbox", { name: "時間" });
 	await expect(time.or(page.getByRole("region", { name: "動画を選ぶ" }))).toBeVisible();
 	if (!(await time.isVisible())) await page.locator(".video-list .result").first().click();

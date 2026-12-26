@@ -3061,6 +3061,229 @@ button.srow:hover,
 	}
 }
 
+/* 曲のページ（聴く画面）。スマホは縦に並べて「この曲で切り抜く」を下に固定、PC は左に動画と円盤、右に切り抜きの一覧 */
+.sl {
+	gap: 12px;
+	padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
+.sl-video,
+.sl-progress,
+.sl-list {
+	padding: 0 14px;
+}
+
+.sl-progress .fd-edge {
+	color: var(--ink);
+}
+
+.sl-stage {
+	display: flex;
+	align-items: center;
+	gap: 22px;
+	padding: 0 22px;
+}
+
+.sl-dial {
+	flex: none;
+	display: flex;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: none;
+}
+
+.sl-side {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.sl-stats {
+	margin: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.sl-stats div {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.sl-stats dt {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 14px;
+	color: var(--sub);
+}
+
+.sl-stats svg {
+	color: var(--ink);
+}
+
+.sl-stats dd {
+	margin: 0;
+	font-size: 20px;
+	line-height: 1.3;
+}
+
+.sl-now {
+	margin: 0;
+	font-size: 15px;
+	color: var(--sub);
+}
+
+.sl-list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.sl-list ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	border-radius: 22px;
+	background: var(--white);
+}
+
+.sl-list li {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 12px 14px;
+}
+
+.sl-list li + li {
+	border-top: 1px solid var(--line);
+}
+
+.sl-list li.on {
+	background: rgba(255, 216, 77, 0.16);
+}
+
+.sl-play {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 0;
+	border: 0;
+	background: none;
+	text-align: left;
+}
+
+.sl-line {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+}
+
+.sl-range {
+	font-size: 16px;
+	white-space: nowrap;
+}
+
+.sl-chip {
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: var(--pale);
+	font-size: 11px;
+	font-weight: 700;
+}
+
+.sl-wave {
+	flex: none;
+	margin-left: auto;
+	color: #a9b3bc;
+}
+
+.sl-list li.on .sl-wave {
+	color: var(--ink);
+}
+
+.sl-wave.live {
+	animation: sl-wave 1s ease-in-out infinite alternate;
+}
+
+@keyframes sl-wave {
+	to {
+		opacity: 0.35;
+	}
+}
+
+.sl-body {
+	font-size: 14px;
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+
+.sl-bottom {
+	position: fixed;
+	left: 20px;
+	right: 20px;
+	bottom: calc(18px + env(safe-area-inset-bottom));
+	z-index: 20;
+}
+
+.btn.sl-cut {
+	width: 100%;
+	height: 54px;
+	font-size: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sl-wave.live {
+		animation: none;
+	}
+}
+
+@media (min-width: 900px) {
+	.sl {
+		gap: 24px;
+		padding-bottom: 28px;
+	}
+
+	.sl-video,
+	.sl-progress,
+	.sl-list {
+		padding: 0;
+	}
+
+	.sl-stage {
+		flex: 1;
+		flex-wrap: wrap;
+		gap: 20px 36px;
+		padding: 20px 32px;
+		border-radius: 22px;
+		background: var(--white);
+	}
+
+	.sl-side {
+		flex: 1 1 200px;
+		gap: 10px;
+	}
+
+	.btn.sl-cut {
+		margin-top: 8px;
+	}
+
+	.sl-list {
+		gap: 12px;
+	}
+}
+
+/* 幅の狭い PC では曲名を優先する（Apple Music は「…」の中にもある） */
+@media (min-width: 900px) and (max-width: 1199px) {
+	.sl .sg-pill.link {
+		display: none;
+	}
+}
+
 /* 動画を選ぶ（開いたときのカードと、動画を変えるダイアログ） */
 .vp {
 	display: flex;

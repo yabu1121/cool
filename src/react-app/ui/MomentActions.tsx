@@ -2,7 +2,7 @@ import { EyeOff, Flag, Link2, Music, Share } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { siLine, siX } from "simple-icons";
-import { api, clipUrl, clock, kindOf, REPORT_REASONS, shareText, type Moment, type Song } from "../api";
+import { momentPath, api, clipUrl, clock, kindOf, REPORT_REASONS, shareText, type Moment, type Song } from "../api";
 import { track } from "../track";
 import Sheet from "./Sheet";
 import { blockedAuthors, reportedMoments } from "./store";
@@ -124,7 +124,7 @@ const MomentActions = ({ moment, song, open, onClose, wide }: Props) => {
 					</button>
 				</div>
 				<div className="ma-list">
-					<Link to={`/songs/${song.id}${moment.youtubeId ? `?v=${moment.youtubeId}` : ""}`} className="ma-item">
+					<Link to={momentPath(song.id, moment.seconds, moment.endSeconds, moment.youtubeId)} state={{ song }} className="ma-item">
 						<Music size={18} aria-hidden="true" />
 						<span>曲のページを見る</span>
 					</Link>

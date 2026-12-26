@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { api, songLength, type Me } from "../api";
+import { cutPath, api, songLength, type Me } from "../api";
 import SongSearch from "../SongSearch";
 import Dial from "../ui/Dial";
 import { Close } from "../ui/Icons";
@@ -58,7 +58,7 @@ const PostPage = () => {
 						</h2>
 						<div className="recent boom-list">
 							{recent.map((m) => (
-								<Link key={m.song.id} to={`/songs/${m.song.id}`} className="recent-item">
+								<Link key={m.song.id} to={cutPath(m.song.id)} className="recent-item">
 									<Dial size={84} len={songLength(m.song)} start={-1} end={-1} others={[[m.seconds, m.endSeconds]]} art={m.song.artworkUrl} playing={false} />
 									<span className="small ellipsis" style={{ fontWeight: 700, maxWidth: 100 }}>
 										{m.song.title}

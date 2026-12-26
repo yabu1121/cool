@@ -176,7 +176,8 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 		});
 	});
 
-	app.get("/songs/:id", async (c) => {
+	// 切り抜く画面（/cut）も同じ中身を返し、正規の URL は聴く画面にそろえる
+	app.on("GET", ["/songs/:id", "/songs/:id/cut"], async (c) => {
 		const origin = new URL(c.req.url).origin;
 		const found = await loadSong(c.env, c.req.param("id"));
 		if (!found) {

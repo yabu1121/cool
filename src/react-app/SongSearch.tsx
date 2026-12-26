@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Search } from "./ui/Icons";
 import Dial from "./ui/Dial";
-import { api, clock, momentPath, songLength, type Resolved, type Song, type SongSummary } from "./api";
+import { api, clock, cutPath, songLength, type Resolved, type Song, type SongSummary } from "./api";
 import { oneEach, useSongSearch } from "./searchSongs";
 
 // YouTube のリンクを貼ったとき：動画と始まり、どの曲かの候補（チェックで選ぶ）、その曲で切り抜くボタン
@@ -39,7 +39,7 @@ export const LinkResolver = ({ url, known }: { url: string; known?: Map<string, 
 			await api.saveSong(song).catch(() => undefined);
 			const { youtubeId } = await api.setYoutube(song.id, url);
 			const sameVideo = youtubeId === data.youtubeId;
-			navigate(sameVideo && data.start !== null ? momentPath(song.id, data.start, undefined, youtubeId) : `/songs/${song.id}?v=${youtubeId}`);
+			navigate(cutPath(song.id, youtubeId, sameVideo ? data.start : null));
 		} catch {
 			setBusy(false);
 		}
@@ -134,7 +134,7 @@ const SongSearch = ({ placeholder = "曲名・アーティスト名、または 
 				<ul className="results">
 					{oneEach(current.songs).map((s) => (
 						<li key={s.id}>
-							<Link to={`/songs/${s.id}`} state={{ song: s }} className="result">
+							<Link to={cutPath(s.id)} state={{ song: s }} className="result">
 								{s.artworkUrl && <img className="art" src={s.artworkUrl} alt="" width={48} height={48} />}
 								<span>
 									<span className="title">{s.title}</span>
