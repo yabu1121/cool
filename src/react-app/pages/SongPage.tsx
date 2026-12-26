@@ -1,29 +1,15 @@
-import { Clock, List, Minus, Plus, RotateCcw, RotateCw, Scissors, SquarePlay } from "lucide-react";
+import { Clock, List, Minus, Plus, RotateCcw, RotateCw, Scissors, Send, SquarePlay } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import {
-	api,
-	clipUrl,
-	clock,
-	KINDS,
-	shareText,
-	kindOf,
-	parseClock,
-	songLength,
-	timeAgo,
-	type Kind,
-	type Moment,
-	type Song,
-	type SongDetail,
-	type Video,
-} from "../api";
+import { api, clock, KINDS, kindOf, parseClock, songLength, timeAgo, type Kind, type Moment, type Song, type SongDetail, type Video } from "../api";
 import { fetchCached, keep, peek, seenSong } from "../cache";
 import YouTubePlayer, { type PlayerHandle, type Range } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
-import { Check, Chevron, NavIcon, Pause, Play, Share } from "../ui/Icons";
+import { Check, Chevron, NavIcon, Pause, Play } from "../ui/Icons";
 import { NAV_ICONS } from "../ui/navIcons";
 import MomentMenu from "../ui/MomentMenu";
 import ReactionBar from "../ui/ReactionBar";
+import SendSheet from "../ui/SendSheet";
 import VideoPicker from "../ui/VideoPicker";
 import { track } from "../track";
 import LoginNudge from "../ui/LoginNudge";
@@ -148,7 +134,8 @@ const SongPage = () => {
 	);
 	const [posting, setPosting] = useState(false);
 	const [formError, setFormError] = useState<string | null>(null);
-	const [copied, setCopied] = useState(false);
+	// 投稿したあとの「友だちに送る」
+	const [sending, setSending] = useState(false);
 	const [posted, setPosted] = useState<Posted | null>(null);
 	const [note, setNote] = useState("");
 	const [typed, setTyped] = useState("");
@@ -299,7 +286,6 @@ const SongPage = () => {
 			update({ ...detail, moments: [moment, ...detail.moments] });
 			setPosted({ moment, token: editToken });
 			track("clip_post", { songId: song.id, momentId: moment.id, detail: kind });
-			setCopied(false);
 			setDraft(null);
 			setNote("");
 		} catch (err) {
@@ -320,19 +306,6 @@ const SongPage = () => {
 		} catch (err) {
 			setFormError((err as Error).message);
 		}
-	};
-
-	const share = async (m: Moment) => {
-		const url = clipUrl(m.id);
-		const text = shareText(song, m);
-		if (navigator.share) {
-			track("share", { momentId: m.id, detail: "native" });
-			await navigator.share({ title: "cool", text, url }).catch(() => undefined);
-			return;
-		}
-		track("share", { momentId: m.id, detail: "copy" });
-		await navigator.clipboard.writeText(`${text}\n${url}`);
-		setCopied(true);
 	};
 
 	const markTyped = (e: FormEvent) => {
@@ -600,20 +573,16 @@ const SongPage = () => {
 						</div>
 					)}
 					<div className="posted-actions">
-						<button type="button" className="btn dark" onClick={() => share(posted.moment)}>
-							<Share />
-							共有する
+						<button type="button" className="btn dark" onClick={() => setSending(true)}>
+							<Send size={18} aria-hidden="true" />
+							友だちに送る
 						</button>
 						<Link to="/" className="btn pale">
 							<NavIcon d={NAV_ICONS.feed} size={18} />
 							フィードで見る
 						</Link>
 					</div>
-					{copied && (
-						<p className="sub small" role="status" style={{ margin: 0, textAlign: "center" }}>
-							リンクをコピーしました
-						</p>
-					)}
+					{sending && <SendSheet moment={posted.moment} song={song} onClose={() => setSending(false)} />}
 					<LoginNudge />
 					<div className="sg-foot">
 						<button type="button" className="text-btn" onClick={undoPost}>

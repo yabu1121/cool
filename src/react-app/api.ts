@@ -273,3 +273,25 @@ export const shareText = (song: Pick<Song, "title" | "artistName">, m: { seconds
 	const body = m.body?.trim();
 	return body ? `${body}\n${head} #cool_music` : `${head} の ${clock(m.seconds)}〜${clock(m.endSeconds)} #cool_music`;
 };
+
+// 友だちに直接送る文。人に見せる投稿ではないので、ハッシュタグは付けない
+export const friendText = (song: Pick<Song, "title">, m: { seconds: number }) => `ここ聴いて！「${song.title}」${clock(m.seconds)}`;
+
+// LINE で相手を選ぶ画面。LINE のアプリはスマホにしかないので、パソコンでは LINE の共有のページを開く。
+// 送るリンクは、LINE の中のブラウザではなく Safari などで開かせる（cool のアプリが入っていればアプリで開けるように）
+export const lineShareUrl = (momentId: number, text: string, wide: boolean) => {
+	const url = `${clipUrl(momentId)}?openExternalBrowser=1`;
+	return wide
+		? `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`
+		: `https://line.me/R/share?text=${encodeURIComponent(`${text}\n${url}`)}`;
+};
+
+// 音楽アプリで開くリンク。曲のリンクを持っているのは Apple Music だけなので、ほかは曲名での検索を開く
+export const musicApps = (song: Pick<Song, "title" | "artistName" | "storeUrl">) => {
+	const q = encodeURIComponent(`${song.title} ${song.artistName}`);
+	return [
+		...(song.storeUrl ? [{ label: "Apple Music", url: song.storeUrl }] : []),
+		{ label: "Spotify", url: `https://open.spotify.com/search/${q}` },
+		{ label: "YouTube Music", url: `https://music.youtube.com/search?q=${q}` },
+	];
+};

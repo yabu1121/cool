@@ -44,7 +44,7 @@ test("曲を探して、時間で区間を決めて投稿し、反応して、�
 	await expect(intro).toBeDisabled();
 	await page.getByRole("checkbox", { name: /利用規約/ }).check();
 	await page.getByRole("button", { name: "イントロ", exact: true }).click();
-	await expect(page.getByRole("button", { name: "共有する" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "友だちに送る" })).toBeVisible();
 	await expect(page.getByRole("status").filter({ hasText: "投稿しました" })).toBeVisible();
 	// 投稿したらそのままフィードへ。いま投稿した切り抜きが先頭に来る
 	await page.getByRole("link", { name: "フィードで見る" }).click();
