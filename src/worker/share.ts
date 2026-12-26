@@ -5,6 +5,8 @@ import { clock, cut, esc, KIND_LABEL, momentCard, songCard } from "./cards";
 import { moments, songs } from "./db/schema";
 
 const SITE = "cool";
+// App Store の番号（index.html の apple-itunes-app と同じ）
+const APP_ID = "6846746829";
 const MOMENT_ID = /^\d{1,12}$/;
 const SONG_ID = /^\d{1,20}$/;
 const IMAGE_TTL = 60 * 60 * 24 * 7;
@@ -18,6 +20,8 @@ type Meta = {
 	image: string;
 	imageAlt: string;
 	jsonLd: unknown;
+	// iPhone の Safari の上に出る「開く」で、アプリに渡す行き先
+	appUrl: string;
 	// JavaScript を動かさない検索のロボット向けの本文（HTML）。画面には出ない
 	body: string;
 };
@@ -76,6 +80,7 @@ const rewrite = async (c: Context<{ Bindings: Env }>, meta: Meta | null) => {
 		set('meta[property="og:image"]', meta.image),
 		set('meta[property="og:image:alt"]', meta.imageAlt),
 		set('meta[property="og:type"]', "article"),
+		set('meta[name="apple-itunes-app"]', `app-id=${APP_ID}, app-argument=${meta.appUrl}`),
 	];
 	let out = new HTMLRewriter()
 		.on("title", { element: (el) => void el.setInnerContent(meta.title) })
@@ -146,6 +151,7 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 			title,
 			description,
 			url,
+			appUrl: `cool://c/${moment.id}?from=link`,
 			image: `${origin}/og/c/${moment.id}.png?v=${CARD_VERSION}`,
 			imageAlt: `${song.title} ${range} ${kind}`,
 			body: [
@@ -192,6 +198,7 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 			title,
 			description,
 			url,
+			appUrl: `cool://songs/${song.id}?from=link`,
 			image: `${origin}/og/s/${song.id}.png?v=${CARD_VERSION}`,
 			imageAlt: `${song.title} ${song.artistName}`,
 			body: [

@@ -67,3 +67,16 @@ test("ないページは 404、サイトマップと robots と llms.txt があ�
 	const manifest = await (await request.get("/manifest.webmanifest")).json();
 	expect(manifest.icons.length).toBe(3);
 });
+
+test("shared links tell iPhone which app and clip to open", async ({ request }) => {
+	const aasa = await request.get("/.well-known/apple-app-site-association");
+	expect(aasa.status()).toBe(200);
+	const { applinks } = JSON.parse(await aasa.text()) as { applinks: { details: { appIDs: string[]; components: { "/": string }[] }[] } };
+	expect(applinks.details[0].appIDs).toEqual(["RXR97CY9GS.net.y4bu.cool"]);
+	expect(applinks.details[0].components.map((c) => c["/"])).toContain("/c/*");
+
+	const { moments } = (await (await request.get("/api/moments")).json()) as { moments: { id: number; songId: string }[] };
+	const m = moments[0];
+	expect(await (await request.get(`/c/${m.id}`)).text()).toContain(`app-argument=cool://c/${m.id}?from=link`);
+	expect(await (await request.get(`/songs/${m.songId}`)).text()).toContain(`app-argument=cool://songs/${m.songId}?from=link`);
+});

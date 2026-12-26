@@ -41,7 +41,7 @@ const toSong = (t: ItunesTrack): ItunesSong | null => {
 	};
 };
 
-const fetchItunes = async (url: string): Promise<ItunesTrack[]> => {
+const fetchCachedJson = async <T>(url: string): Promise<T> => {
 	const cache = caches.default;
 	const key = new Request(url);
 	const hit = await cache.match(key);
@@ -54,8 +54,26 @@ const fetchItunes = async (url: string): Promise<ItunesTrack[]> => {
 		copy.headers.set("Cache-Control", `public, max-age=${CACHE_SECONDS}`);
 		await cache.put(key, copy);
 	}
-	const data = (await res.json()) as { results?: ItunesTrack[] };
-	return data.results ?? [];
+	return (await res.json()) as T;
+};
+
+const fetchItunes = async (url: string) => (await fetchCachedJson<{ results?: ItunesTrack[] }>(url)).results ?? [];
+
+const MOST_PLAYED = "https://rss.marketingtools.apple.com/api/v2/jp/music/most-played/50/songs.json";
+
+// Apple Music の日本でよく聴かれている曲の番号（多い順）。同じアーティストは1曲だけ。
+// このランキングはブラウザから直接読めないので、サーバーで読んで番号だけ渡す（曲の情報はブラウザが iTunes から引く）
+export const mostPlayedIds = async (): Promise<string[]> => {
+	const data = await fetchCachedJson<{ feed?: { results?: { id: string; artistId?: string }[] } }>(MOST_PLAYED);
+	const artists = new Set<string>();
+	return (data.feed?.results ?? [])
+		.filter((s) => {
+			const artist = s.artistId ?? s.id;
+			if (!/^\d{1,20}$/.test(s.id) || artists.has(artist)) return false;
+			artists.add(artist);
+			return true;
+		})
+		.map((s) => s.id);
 };
 
 export const searchSongs = async (term: string): Promise<ItunesSong[]> => {
