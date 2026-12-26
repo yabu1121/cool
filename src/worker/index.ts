@@ -22,7 +22,7 @@ import {
 	type Reaction,
 } from "./db/schema";
 import { appleClientSecret, appleWebEnabled, createAuth, currentUser, googleEnabled } from "./auth";
-import { lookupSong, searchSongs } from "./itunes";
+import { lookupSong, mostPlayedIds, searchSongs } from "./itunes";
 import { makeRankingNotices, mountNotices, noteReaction } from "./notices";
 import { mountPush, sendPushes } from "./push";
 import { mountShare } from "./share";
@@ -1218,6 +1218,15 @@ app.get("/api/ranking", async (c) => {
 			return song ? [{ song, posts: r.posts, likes: r.likes, score: r.score, sample: topMoment.get(r.songId) ?? null }] : [];
 		}),
 	});
+});
+
+// 切り抜く画面で、文字を打つ前から選べる「いま人気の曲」の番号
+app.get("/api/popular-songs", async (c) => {
+	try {
+		return c.json({ ids: await mostPlayedIds() }, 200, { "Cache-Control": "public, max-age=3600" });
+	} catch {
+		return c.json({ error: "人気の曲を読めませんでした" }, 502);
+	}
 });
 
 app.get("/api/songs", async (c) => {

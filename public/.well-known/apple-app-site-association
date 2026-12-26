@@ -1,0 +1,10 @@
+{
+	"applinks": {
+		"details": [
+			{
+				"appIDs": ["RXR97CY9GS.net.y4bu.cool"],
+				"components": [{ "/": "/songs/*/cut", "exclude": true }, { "/": "/c/*" }, { "/": "/songs/*" }]
+			}
+		]
+	}
+}
