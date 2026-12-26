@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 import WidgetKit
 
@@ -6,6 +7,7 @@ struct ReactionBar: View {
     /// 2×2 の横長の札（アイコン・名前・数）で並べる。フィードで使う
     var tiles = false
     @State var counts: ReactionCounts
+    @Environment(\.requestReview) private var requestReview
     @ObservedObject private var mine = Stores.reactions
     @State private var bounce: Reaction?
     /// 押すたびに増やす。続けて押したとき、先に押した分の古い数で上書きしないように
@@ -88,6 +90,11 @@ struct ReactionBar: View {
                 let new = try await API.react(momentId, r, on: on)
                 if tap == taps { counts = new }
                 WidgetCenter.shared.reloadAllTimelines()
+                if on, ReviewPrompt.reacted() {
+                    // ボタンの動きが終わってから出す
+                    try? await Task.sleep(for: .seconds(1))
+                    requestReview()
+                }
             } catch {
                 mine.set(key, !on)
                 // 押した分だけ戻す（その間に押したほかのリアクションは残す）
