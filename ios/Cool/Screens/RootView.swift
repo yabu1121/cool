@@ -54,31 +54,39 @@ struct RootView: View {
         }
         .sheet(item: $opened) { o in
             NavigationStack {
-                SongView(songId: o.songId, clip: (o.start, o.end), video: o.youtubeId)
-                    .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
+                Group {
+                    if o.arrived {
+                        SongDetailView(songId: o.songId, clip: (o.start, o.end), video: o.youtubeId, arrived: true)
+                    } else {
+                        SongView(songId: o.songId, clip: (o.start, o.end), video: o.youtubeId)
+                    }
+                }
+                .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
             }
             .environment(\.navigate, go)
         }
         .sheet(item: $openedSong) { o in
             NavigationStack {
-                SongView(songId: o.id)
-                    .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
+                Group {
+                    if o.arrived { SongDetailView(songId: o.id) } else { SongView(songId: o.id) }
+                }
+                .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
             }
             .environment(\.navigate, go)
         }
         .onOpenURL { url in
+            switch SharedLink(url) {
+            case .clip(let id): openClip(id, arrived: true); return
+            case .song(let id): openedSong = OpenedSong(id: id, arrived: true); return
+            case nil: break
+            }
             guard url.scheme == "cool" else { return }
             if url.host() == "post" { go(.post); return }
             if url.host() == "me" { tab = .collection; return }
             if url.host() == "ranking" { tab = .ranking; return }
             if url.host() == "songs", url.lastPathComponent.allSatisfy(\.isNumber) { openedSong = OpenedSong(id: url.lastPathComponent); return }
             guard url.host() == "c", let id = Int(url.lastPathComponent) else { return }
-            Task {
-                if let r = try? await API.moment(id) {
-                    Track.send(.share_open, momentId: r.moment.id, songId: r.song.id)
-                    opened = OpenedClip(id: id, songId: r.song.id, start: r.moment.seconds, end: r.moment.endSeconds, youtubeId: r.moment.youtubeId)
-                }
-            }
+            openClip(id, arrived: false)
         }
         .environment(\.navigate, go)
         // ログインの状態と、付けたリアクションの印をサーバーにそろえる
@@ -104,6 +112,15 @@ struct RootView: View {
                 .allowsHitTesting(on)
                 .accessibilityHidden(!on)
                 .environment(\.tabActive, on)
+        }
+    }
+
+    /// 切り抜きを、上に重ねて開く。arrived は友だちなどから届いたリンクのとき
+    private func openClip(_ id: Int, arrived: Bool) {
+        Task {
+            guard let r = try? await API.moment(id) else { return }
+            Track.send(.share_open, momentId: r.moment.id, songId: r.song.id)
+            opened = OpenedClip(id: id, songId: r.song.id, start: r.moment.seconds, end: r.moment.endSeconds, youtubeId: r.moment.youtubeId, arrived: arrived)
         }
     }
 
@@ -177,6 +194,8 @@ extension EnvironmentValues {
 
 struct OpenedSong: Identifiable {
     let id: String
+    /// 共有されたリンクから開いた
+    var arrived = false
 }
 
 struct OpenedClip: Identifiable {
@@ -185,6 +204,8 @@ struct OpenedClip: Identifiable {
     let start: Double
     let end: Double
     let youtubeId: String?
+    /// 共有されたリンクから開いた
+    var arrived = false
 }
 
 /// 下のメニュー（独自）。高さ56、真ん中の「切り抜く」は62の丸。アイコンは SF Symbols
