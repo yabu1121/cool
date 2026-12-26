@@ -117,6 +117,7 @@ const pages: [string, (page: Page) => Promise<string>][] = [
 	["プライバシー", async () => "/privacy"],
 	["見つからない", async () => "/nothing-here"],
 	["曲のページ", async (page) => `/songs/${(await firstMoment(page)).songId}`],
+	["切り抜く画面", async (page) => `/songs/${(await firstMoment(page)).songId}/cut`],
 	["届いた切り抜き", async (page) => `/c/${(await firstMoment(page)).id}`],
 ];
 

@@ -15,6 +15,7 @@ import SettingsPage from "./pages/SettingsPage";
 import AccountPane from "./pages/settings/AccountPane";
 import NoticesPane from "./pages/settings/NoticesPane";
 import { ContactPane, HelpPane, HiddenPane, LicensesPane, NotifyPane, PlayPane, ReleasesPane } from "./pages/settings/panes";
+import SongListenPage from "./pages/SongListenPage";
 import SongPage from "./pages/SongPage";
 import TermsPage from "./pages/TermsPage";
 import { entryOf, stopTracking, track } from "./track";
@@ -26,7 +27,8 @@ const router = createBrowserRouter([
 			{ path: "/", element: <FeedPage /> },
 			{ path: "/post", element: <PostPage /> },
 			{ path: "/songs", element: <ExplorePage /> },
-			{ path: "/songs/:id", element: <SongPage /> },
+			{ path: "/songs/:id", element: <SongListenPage /> },
+			{ path: "/songs/:id/cut", element: <SongPage /> },
 			{ path: "/c/:id", element: <FeedPage /> },
 			{ path: "/ranking", element: <RankingPage /> },
 			{ path: "/ranking/:kind", loader: ({ params }) => redirect(`/ranking?kind=${encodeURIComponent(params.kind ?? "")}`) },

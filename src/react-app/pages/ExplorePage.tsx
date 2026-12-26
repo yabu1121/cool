@@ -1,7 +1,7 @@
 import { ChevronRight, Link2, MicVocal, Scissors, Search, CircleX } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { api, clock, isYoutubeLink, KINDS, kindOf, songLength, type Kind, type Song, type SongSummary } from "../api";
+import { cutPath, api, clock, isYoutubeLink, KINDS, kindOf, songLength, type Kind, type Song, type SongSummary } from "../api";
 import { rememberSongs, useCached } from "../cache";
 import { artistSongsItunes } from "../itunes";
 import { oneEach, useSongSearch } from "../searchSongs";
@@ -61,7 +61,7 @@ const NotYetRow = ({ song }: { song: Song }) => (
 					) : null}
 				</span>
 			</span>
-			<Link to={`/songs/${song.id}`} state={{ song }} className="btn yellow small ex-cut" aria-label={`${song.title} を切り抜く`}>
+			<Link to={cutPath(song.id)} state={{ song }} className="btn yellow small ex-cut" aria-label={`${song.title} を切り抜く`}>
 				<Scissors size={15} aria-hidden="true" />
 				切り抜く
 			</Link>

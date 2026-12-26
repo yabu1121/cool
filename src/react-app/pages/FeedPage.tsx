@@ -1,7 +1,7 @@
 import { ChevronRight, Crown, Ellipsis, Quote, Scissors, Share } from "lucide-react";
-import { type PointerEvent as RPE, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useParams } from "react-router";
-import { api, clock, kindOf, songLength, type FeedMoment, type Moment } from "../api";
+import { api, clock, cutPath, kindOf, momentPath, songLength, type FeedMoment, type Moment } from "../api";
 import { fetchCached, peek, rememberSongs, useCached } from "../cache";
 import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
@@ -11,6 +11,7 @@ import PullToRefresh from "../ui/PullToRefresh";
 import MomentActions from "../ui/MomentActions";
 import SettingsButton from "../ui/SettingsButton";
 import Logo from "../ui/Logo";
+import RangeProgress from "../ui/RangeProgress";
 import ReactionBar from "../ui/ReactionBar";
 import { autoNext, blockedAuthors, repeatCount, visibleTo, volume } from "../ui/store";
 import VolumeControl from "../ui/VolumeControl";
@@ -90,52 +91,15 @@ const Progress = ({ m, live, rank, onSeek }: { m: FeedMoment; live: boolean; ran
 	const jumps = useSyncExternalStore(playhead.subscribe, playhead.jumps);
 	// 位置は間をあけて届くので、流れている間はつまみを毎フレームなめらかに動かす（止めたとき・動かしたときはすぐその位置へ）
 	const t = useSmoothTime(raw, live && playing, jumps);
-	const bar = useRef<HTMLDivElement>(null);
-	const len = Math.max(1, m.endSeconds - m.seconds);
-	const now = live ? Math.min(m.endSeconds, Math.max(m.seconds, t)) : m.seconds;
-	const pct = ((now - m.seconds) / len) * 100;
-	const at = (e: RPE<HTMLDivElement>) => {
-		const r = bar.current?.getBoundingClientRect();
-		if (!r) return m.seconds;
-		return Math.round(m.seconds + Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * len);
-	};
 	return (
-		<div className="fd-progress">
+		<RangeProgress start={m.seconds} end={m.endSeconds} now={live ? t : m.seconds} live={live} onSeek={onSeek}>
 			{rank !== null && (
 				<span className="fd-rank">
 					<Crown size={13} aria-hidden="true" />
 					今週 <span className="num">{rank}</span>位
 				</span>
 			)}
-			<span className="num fd-edge">{clock(m.seconds)}</span>
-			<div
-				ref={bar}
-				className="fd-bar"
-				role="slider"
-				tabIndex={live ? 0 : -1}
-				aria-label="区間の中の再生位置"
-				aria-valuemin={m.seconds}
-				aria-valuemax={m.endSeconds}
-				aria-valuenow={Math.floor(now)}
-				aria-valuetext={clock(now)}
-				onPointerDown={(e) => {
-					if (!live) return;
-					e.currentTarget.setPointerCapture(e.pointerId);
-					onSeek(at(e));
-				}}
-				onPointerMove={(e) => {
-					if (live && e.currentTarget.hasPointerCapture(e.pointerId)) onSeek(at(e));
-				}}
-				onKeyDown={(e) => {
-					if (e.key === "ArrowRight") onSeek(Math.min(m.endSeconds, Math.floor(now) + 1));
-					if (e.key === "ArrowLeft") onSeek(Math.max(m.seconds, Math.floor(now) - 1));
-				}}
-			>
-				<span className="fd-bar-fill" style={{ width: `${pct}%` }} />
-				<span className="fd-bar-knob" style={{ left: `${pct}%` }} />
-			</div>
-			<span className="num fd-edge">{clock(m.endSeconds)}</span>
-		</div>
+		</RangeProgress>
 	);
 };
 
@@ -518,7 +482,7 @@ const FeedPage = () => {
 					const isActive = i === active;
 					// 今週の人気は、並びの順がそのまま順位
 					const rank = tab === "top" && list ? (i % list.length) + 1 : null;
-					const songLink = `/songs/${m.song.id}${m.youtubeId ? `?v=${m.youtubeId}` : ""}`;
+					const songLink = cutPath(m.song.id, m.youtubeId);
 					const reactions = <ReactionBar momentId={m.id} counts={m.reactions} variant="cards" />;
 					const actions = (
 						<div className="fd-actions">
@@ -571,7 +535,7 @@ const FeedPage = () => {
 												<span className="num sub">{m.endSeconds - m.seconds}秒</span>
 												{isArrived && <span className="arrived-tag">届いた切り抜き</span>}
 											</div>
-											<Link to={`/songs/${m.song.id}`} className="fd-song">
+											<Link to={momentPath(m.song.id, m.seconds, m.endSeconds, m.youtubeId)} state={{ song: m.song }} className="fd-song">
 												<span className="title ellipsis">{m.song.title}</span>
 												<ChevronRight size={14} aria-hidden="true" />
 												<span className="sub small ellipsis fd-artist">{m.song.artistName}</span>

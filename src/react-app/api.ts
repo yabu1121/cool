@@ -255,8 +255,17 @@ export const clipUrl = (momentId: number) => `${location.origin}/c/${momentId}`;
 
 export const songLength = (song: Song) => (song.durationMs ? Math.ceil(song.durationMs / 1000) : 300);
 
-export const momentPath = (songId: string, start: number, end?: number, video?: string | null) =>
-	`/songs/${songId}?t=${start}${end !== undefined ? `&e=${end}` : ""}${video ? `&v=${video}` : ""}`;
+// 曲のページ（聴く画面）を、その区間から流して開く
+export const momentPath = (songId: string, start: number, end: number, video?: string | null) =>
+	`/songs/${songId}?t=${start}&e=${end}${video ? `&v=${video}` : ""}`;
+
+// 切り抜く画面。動画と始まりの位置を渡せる
+export const cutPath = (songId: string, video?: string | null, start?: number | null) => {
+	const q = new URLSearchParams();
+	if (start !== undefined && start !== null) q.set("t", String(start));
+	if (video) q.set("v", video);
+	return `/songs/${songId}/cut${q.size > 0 ? `?${q}` : ""}`;
+};
 
 // 共有の文。書いた一言が先頭、そのあと曲名とアーティスト。ハッシュタグは cool のものだけ（こちらで探せるように）
 export const shareText = (song: Pick<Song, "title" | "artistName">, m: { seconds: number; endSeconds: number; body?: string | null }) => {

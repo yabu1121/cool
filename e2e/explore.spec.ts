@@ -35,7 +35,7 @@ test("打つと、アーティスト・cool で切り抜かれた曲・まだの
 	await page.getByRole("searchbox").fill("ヨルシカ");
 	const heads = page.locator(".ex-sec");
 	await expect(heads).toHaveText(["アーティスト", "曲・cool で切り抜かれた", "曲・まだ切り抜かれていない"]);
-	await expect(page.getByRole("link", { name: "春泥棒 を切り抜く" })).toHaveAttribute("href", "/songs/92");
+	await expect(page.getByRole("link", { name: "春泥棒 を切り抜く" })).toHaveAttribute("href", "/songs/92/cut");
 	await expect(page.getByText("曲の情報は Apple Music から")).toBeVisible();
 
 	await page.getByRole("group", { name: "探すもの" }).getByRole("button", { name: "アーティスト" }).click();

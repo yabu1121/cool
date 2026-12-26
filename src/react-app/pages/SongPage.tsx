@@ -1,5 +1,5 @@
-import { Clock, Ellipsis, List, Minus, Music, Plus, RotateCcw, RotateCw, Scissors, Share as ShareIcon, SquarePlay } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Clock, List, Minus, Plus, RotateCcw, RotateCw, Scissors, SquarePlay } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import {
 	api,
@@ -20,7 +20,7 @@ import {
 import { fetchCached, keep, peek, seenSong } from "../cache";
 import YouTubePlayer, { type PlayerHandle, type Range } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
-import { Back, Check, Chevron, NavIcon, Pause, Play, Share } from "../ui/Icons";
+import { Check, Chevron, NavIcon, Pause, Play, Share } from "../ui/Icons";
 import { NAV_ICONS } from "../ui/navIcons";
 import MomentMenu from "../ui/MomentMenu";
 import ReactionBar from "../ui/ReactionBar";
@@ -31,6 +31,7 @@ import Consent from "../ui/Consent";
 import { useAgreed } from "../ui/agreements";
 import Scrubber from "../ui/Scrubber";
 import Sheet from "../ui/Sheet";
+import { SongHead, SongMore } from "../ui/SongHead";
 import { blockedAuthors, visibleTo } from "../ui/store";
 import { tokens } from "../ui/tokens";
 import { useWide } from "../ui/useWide";
@@ -89,78 +90,13 @@ const Steps = ({ step }: { step: number }) => (
 	</ol>
 );
 
-// 上の段：戻る・曲名。右側に置くもの（PC はボタン、スマホは切り抜きと「…」）は呼ぶ側から渡す
-const SongHead = ({ song, children }: { song: Song; children?: ReactNode }) => (
-	<header className="sg-head">
-		<Link to="/" className="icon-btn sg-round" aria-label="戻る">
-			<Back />
-		</Link>
-		<div className="sg-title">
-			<h1 className="ellipsis">{song.title}</h1>
-			<div className="sub ellipsis">{song.artistName}</div>
-		</div>
-		{children}
-	</header>
-);
-
-// スマホの「…」：動画を変える・Apple Music・曲を送る
-const SongMore = ({ song, onChangeVideo }: { song: Song; onChangeVideo?: () => void }) => {
-	const [open, setOpen] = useState(false);
-	const [copied, setCopied] = useState(false);
-	const send = async () => {
-		const url = `${location.origin}/songs/${song.id}`;
-		if (navigator.share) await navigator.share({ title: song.title, text: `${song.title} / ${song.artistName}`, url }).catch(() => undefined);
-		else {
-			await navigator.clipboard.writeText(url).catch(() => undefined);
-			setCopied(true);
-		}
-	};
-	return (
-		<div className="sg-more">
-			<button type="button" className="icon-btn sg-round" aria-label="曲のメニュー" aria-expanded={open} onClick={() => setOpen(!open)}>
-				<Ellipsis size={18} aria-hidden="true" />
-			</button>
-			{open && (
-				<>
-					<button type="button" className="sg-more-shade" aria-label="閉じる" onClick={() => setOpen(false)} />
-					<div className="sg-more-pop" role="menu">
-						{onChangeVideo && (
-							<button
-								type="button"
-								role="menuitem"
-								onClick={() => {
-									setOpen(false);
-									onChangeVideo();
-								}}
-							>
-								<SquarePlay size={16} aria-hidden="true" />
-								動画を変える
-							</button>
-						)}
-						{song.storeUrl && (
-							<a role="menuitem" href={song.storeUrl} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>
-								<Music size={16} aria-hidden="true" />
-								Apple Music で聴く
-							</a>
-						)}
-						<button type="button" role="menuitem" onClick={send}>
-							<ShareIcon size={16} aria-hidden="true" />
-							{copied ? "リンクをコピーしました" : "曲を送る"}
-						</button>
-					</div>
-				</>
-			)}
-		</div>
-	);
-};
-
 // 曲の詳しい情報（動画と切り抜き）が届くまで、手元にある曲名・ジャケット・長さで先に組んでおく
 const SongPreview = ({ song }: { song: Song }) => {
 	const wide = useWide();
 	return (
 		<div className="song-page sg" aria-busy="true">
 			<div className="sg-main">
-				<SongHead song={song} />
+				<SongHead song={song} back={`/songs/${song.id}`} />
 				<div className="sg-video">
 					<div className="video">
 						<div className="poster">
@@ -187,6 +123,7 @@ const SongPreview = ({ song }: { song: Song }) => {
 	);
 };
 
+// 切り抜く画面（/songs/:id/cut）。曲を聴く画面は SongListenPage
 const SongPage = () => {
 	const { id = "" } = useParams();
 	const [params, setParams] = useSearchParams();
@@ -232,7 +169,7 @@ const SongPage = () => {
 		fetchCached(detailKey(id), () => api.song(id, known))
 			.then((detail) => {
 				if (!on) return;
-				if ("redirect" in detail) navigate(`/songs/${detail.redirect}${search}`, { replace: true });
+				if ("redirect" in detail) navigate(`/songs/${detail.redirect}/cut${search}`, { replace: true });
 				else setLoaded({ id, detail, error: null });
 			})
 			.catch((e: Error) => on && setLoaded({ id, detail: null, error: e.message }));
@@ -241,11 +178,10 @@ const SongPage = () => {
 		};
 	}, [id, known, navigate, search]);
 
-	// 共有された区間（?t=）から開いたかも残す
-	const fromLink = startAt !== undefined;
+	// 聴く画面（/songs/:id）と分けて数えられるように残す
 	useEffect(() => {
-		track("song_open", { songId: id, detail: fromLink ? "link" : "" });
-	}, [id, fromLink]);
+		track("song_open", { songId: id, detail: "cut" });
+	}, [id]);
 
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
@@ -803,7 +739,7 @@ const SongPage = () => {
 		return (
 			<div className="song-page sg">
 				<div className="sg-main">
-					<SongHead song={song}>
+					<SongHead song={song} back={`/songs/${song.id}`}>
 						{current && song.storeUrl && (
 							<a className="sg-pill link" href={song.storeUrl} target="_blank" rel="noopener noreferrer">
 								Apple Music で聴く
@@ -842,7 +778,7 @@ const SongPage = () => {
 
 	return (
 		<div className="song-page sg">
-			<SongHead song={song}>
+			<SongHead song={song} back={`/songs/${song.id}`}>
 				<button type="button" className="sg-pill" onClick={() => setClipsOpen(true)} aria-label={`この曲の切り抜き ${forVideo.length}件`}>
 					<List size={14} aria-hidden="true" />
 					切り抜き <span className="num">{forVideo.length}</span>

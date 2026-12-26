@@ -107,8 +107,5 @@ test("一覧から曲を開くと、動画と切り抜きが届く前に曲名�
 		),
 	);
 	await expect(page.getByText("動画を読み込み中…")).toHaveCount(0);
-	// スマホは、この曲の切り抜きを上のボタンからシートで出す
-	const sheet = page.getByRole("button", { name: /この曲の切り抜き/ });
-	if (await sheet.isVisible()) await sheet.click();
 	await expect(page.getByText("速さの切り抜き2")).toBeVisible();
 });
