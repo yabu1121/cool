@@ -1,4 +1,4 @@
-import { ChevronRight, Crown, Ellipsis, Quote, Scissors, Share } from "lucide-react";
+import { ChevronRight, Crown, Ellipsis, Quote, Scissors, Send } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useParams } from "react-router";
 import { api, clock, cutPath, kindOf, momentPath, songLength, type FeedMoment, type Moment } from "../api";
@@ -13,6 +13,8 @@ import SettingsButton from "../ui/SettingsButton";
 import Logo from "../ui/Logo";
 import RangeProgress from "../ui/RangeProgress";
 import ReactionBar from "../ui/ReactionBar";
+import ReplyCard from "../ui/ReplyCard";
+import SendSheet from "../ui/SendSheet";
 import { autoNext, blockedAuthors, repeatCount, visibleTo, volume } from "../ui/store";
 import VolumeControl from "../ui/VolumeControl";
 import EmptyArt from "../ui/EmptyArt";
@@ -221,6 +223,11 @@ const FeedPage = () => {
 	const wide = useWide();
 	// 「その他」を開いている切り抜き（スライドの番号）
 	const [menuAt, setMenuAt] = useState<number | null>(null);
+	// 「友だちに送る」を開いている切り抜き（スライドの番号）
+	const [sendAt, setSendAt] = useState<number | null>(null);
+	// 聴き終わって「お返しに1曲送る」を出している、届いた切り抜き
+	const [replyTo, setReplyTo] = useState<number | null>(null);
+	const [reacting, setReacting] = useState<number | null>(null);
 
 	// 出す一覧。見ている途中に読み直した一覧が届いても並びは変えない（今の1枚が別の切り抜きに入れ替わらないように）。先頭にいるときはそのまま差し替える
 	const [held, setHeld] = useState<{ key: string; from: FeedMoment[]; list: FeedMoment[] } | null>(null);
@@ -391,7 +398,8 @@ const FeedPage = () => {
 		const slide = slides.current[active];
 		if (slide) ro.observe(slide);
 		return () => ro.disconnect();
-	}, [active, shown, currentVideo]);
+		// お返しに替わると、枠の大きさは同じまま位置だけ動くので、そのときも合わせ直す
+	}, [active, shown, currentVideo, replyTo, reacting]);
 	useEffect(() => {
 		if (activeId) track("feed_view", { momentId: activeId, detail: tab });
 	}, [activeId, active, tab]);
@@ -401,7 +409,13 @@ const FeedPage = () => {
 	const ended = () => {
 		if (activeId) track("feed_complete", { momentId: activeId, detail: tab });
 		loops.current = { key: activeKey, n: loops.current.key === activeKey ? loops.current.n + 1 : 1 };
-		if (loops.current.n >= repeat) next?.();
+		// 届いた切り抜きは、聴き終わっても次へ送らずに「お返し」を出す
+		if (activeId !== undefined && activeId === arrivedMomentId && activeRound === 0) {
+			setReplyTo(activeId);
+			return;
+		}
+		// 送る先を選んでいる間は、後ろで別の切り抜きに替わらないようにする
+		if (sendAt === null && loops.current.n >= repeat) next?.();
 	};
 
 	const pickTab = (t: Tab) => {
@@ -486,19 +500,29 @@ const FeedPage = () => {
 					const reactions = <ReactionBar momentId={m.id} counts={m.reactions} variant="cards" />;
 					const actions = (
 						<div className="fd-actions">
-							<Link to={songLink} className="btn yellow fd-cut">
-								<Scissors size={18} aria-hidden="true" />
-								この曲で切り抜く
-							</Link>
-							<VolumeControl videoMuted={videoMuted} onUnmuteVideo={() => player.current?.unmute()} />
-							<button type="button" className="fd-round" aria-label="送る" onClick={() => setMenuAt(i)}>
-								<Share size={19} aria-hidden="true" />
+							<button type="button" className="btn yellow fd-cut" onClick={() => setSendAt(i)}>
+								<Send size={18} aria-hidden="true" />
+								友だちに送る
 							</button>
+							<VolumeControl videoMuted={videoMuted} onUnmuteVideo={() => player.current?.unmute()} />
+							<Link to={songLink} className="fd-round" aria-label="この曲で切り抜く">
+								<Scissors size={19} aria-hidden="true" />
+							</Link>
 							<button type="button" className="fd-round" aria-label="その他" aria-expanded={menuAt === i} onClick={() => setMenuAt(menuAt === i ? null : i)}>
 								<Ellipsis size={20} aria-hidden="true" />
 							</button>
 							<MomentActions moment={m} song={m.song} open={menuAt === i} onClose={() => setMenuAt(null)} wide={wide} />
+							{sendAt === i && <SendSheet moment={m} song={m.song} onClose={() => setSendAt(null)} />}
 						</div>
+					);
+					const replying = isArrived && replyTo === m.id && reacting !== m.id;
+					const under = replying ? (
+						<ReplyCard song={m.song} video={m.youtubeId} onReact={() => setReacting(m.id)} />
+					) : (
+						<>
+							{reactions}
+							{actions}
+						</>
 					);
 					const upcoming =
 						wide && list && Math.abs(i - active) <= 1
@@ -523,9 +547,9 @@ const FeedPage = () => {
 								</div>
 								<Progress m={m} live={isActive} rank={rank} onSeek={seek} />
 
-								<section className={`slide-info fd-card ${isArrived ? "arrived" : ""}`}>
+								<section className={`slide-info fd-card ${isArrived ? "arrived" : ""} ${replying ? "replying" : ""}`}>
 									<div className="fd-top">
-										<Dial size={wide ? 212 : 148} len={len} start={m.seconds} end={m.endSeconds} art={m.song.artworkUrl} playing={isActive} />
+										<Dial size={wide ? 212 : replying ? 84 : 148} len={len} start={m.seconds} end={m.endSeconds} art={m.song.artworkUrl} playing={isActive} />
 										<div className="fd-meta">
 											<div className="num fd-range">
 												{clock(m.seconds)} – {clock(m.endSeconds)}
@@ -551,16 +575,15 @@ const FeedPage = () => {
 											</div>
 										)}
 									</div>
-									{!wide && m.body && (
+									{!wide && !replying && m.body && (
 										<p className="slide-body">
 											<Quote size={16} aria-hidden="true" />
 											{m.body}
 										</p>
 									)}
-									{!wide && reactions}
-									{!wide && actions}
+									{!wide && under}
 
-									{isArrived && arrived && arrived.others.length > 0 && (
+									{isArrived && !replying && arrived && arrived.others.length > 0 && (
 										<div className="arrived-others">
 											<span className="small sub">この曲のほかの切り抜き</span>
 											{arrived.others.map((o) => (
@@ -584,8 +607,7 @@ const FeedPage = () => {
 
 							{wide && (
 								<aside className="fd-panel" aria-label="この切り抜きへの反応">
-									{reactions}
-									{actions}
+									{under}
 									<h2 className="fd-next-head">このあと</h2>
 									<Upcoming items={upcoming} onGo={go} />
 									<nav className="slide-nav" aria-label="切り抜きの移動">

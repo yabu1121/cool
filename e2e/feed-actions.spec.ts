@@ -55,13 +55,11 @@ test("リアクションの札を押すと色が付き、数が1つ増える", a
 	await expect.poll(async () => Number((await card.getAttribute("aria-label"))!.split(" ")[1])).toBeGreaterThanOrEqual(before + 1);
 });
 
-test("その他から、X と LINE で送れ、報告と投稿者を出さないが選べる", async ({ page }) => {
+test("その他から、曲のページと、報告が選べる", async ({ page }) => {
 	await page.goto("/");
 	await first(page).getByRole("button", { name: "その他" }).click();
 	const menu = page.getByRole("dialog", { name: "切り抜きのその他" });
 	await expect(menu).toBeVisible();
-	await expect(menu.getByRole("link", { name: "X" })).toHaveAttribute("href", /x\.com\/intent\/post/);
-	await expect(menu.getByRole("link", { name: "LINE" })).toHaveAttribute("href", /line\.me/);
 	await expect(menu.getByRole("link", { name: "曲のページを見る" })).toBeVisible();
 	await menu.getByRole("button", { name: /報告する/ }).click();
 	await expect(menu.getByRole("group", { name: "報告の理由" })).toBeVisible();
@@ -107,3 +105,71 @@ test("進みの行のつまみは、位置が届くあいだも毎フレーム�
 	await expect.poll(async () => parseFloat(await knob.evaluate((el) => (el as HTMLElement).style.left)), { timeout: 400 }).toBeGreaterThanOrEqual(73);
 	expect(parseFloat(await knob.evaluate((el) => (el as HTMLElement).style.left))).toBeLessThanOrEqual(82);
 });
+
+test("send to a friend offers LINE first with a plain message", async ({ page }, info) => {
+	await page.route("**/api/moments", (r) => r.fulfill({ json: { moments: three } }));
+	await page.goto("/");
+	await first(page).getByRole("button", { name: "友だちに送る" }).click();
+	const sheet = page.getByRole("dialog", { name: "友だちに送る" });
+	await expect(sheet.getByText("ここ聴いて！「テスト曲1」0:10")).toBeVisible();
+	const line = new URL((await sheet.getByRole("link", { name: "LINE で送る" }).getAttribute("href"))!);
+	const message = line.searchParams.get("text")!;
+	expect(message).toContain("ここ聴いて！「テスト曲1」0:10");
+	expect(message).not.toContain("#");
+	// LINE の中のブラウザではなく、いつものブラウザ（かアプリ）で開かせる
+	expect(info.project.name === "phone" ? message : line.searchParams.get("url")).toContain("/c/9101?openExternalBrowser=1");
+	await expect(sheet.getByRole("link", { name: "X" })).toHaveAttribute("href", /x\.com\/intent\/post/);
+	await page.keyboard.press("Escape");
+	await expect(sheet).toHaveCount(0);
+});
+
+test("a received clip offers a song in return after it ends and does not move on", async ({ page }) => {
+	const clip = { ...three[2], endSeconds: 12, song: { ...three[2].song, storeUrl: "https://music.apple.com/jp/album/1" } };
+	await page.route("**/api/moments", (r) => r.fulfill({ json: { moments: three } }));
+	await page.route("**/api/moments/9103", (r) => r.fulfill({ json: { moment: clip, song: clip.song } }));
+	await page.route("**/api/songs/song-3", (r) => r.fulfill({ json: { song: clip.song, moments: [clip], videos: [] } }));
+	await page.goto("/");
+	await page.evaluate(() => {
+		history.pushState(null, "", "/c/9103?openExternalBrowser=1");
+		dispatchEvent(new PopStateEvent("popstate"));
+	});
+	const slide = first(page);
+	await expect(slide.getByText("届いた切り抜き")).toBeVisible();
+	await expect(slide.getByRole("button", { name: "友だちに送る" })).toBeVisible();
+	await expect(slide.getByRole("link", { name: "お返しに1曲送る" })).toBeVisible();
+	await expect(slide).toBeInViewport({ ratio: 0.6 });
+	await expect(slide.getByRole("link", { name: "この曲を最初から聴く" })).toHaveAttribute("href", "/songs/song-3?t=0&e=200&v=vid3");
+	await expect(slide.getByRole("link", { name: "Apple Music" })).toHaveAttribute("href", "https://music.apple.com/jp/album/1");
+	await expect(slide.getByRole("link", { name: "Spotify" })).toBeVisible();
+	await expect(slide.getByRole("link", { name: "YouTube Music" })).toBeVisible();
+	// 反応を付けたい人は、いつもの札に戻せる
+	await slide.getByRole("button", { name: "この切り抜きに反応する" }).click();
+	await expect(slide.getByRole("button", { name: /^カッケー！/ })).toBeVisible();
+	await slide.getByRole("button", { name: "友だちに送る" }).click();
+	await expect(page.getByRole("dialog", { name: "友だちに送る" })).toBeVisible();
+});
+
+for (const height of [553, 600, 664, 740]) {
+	test(`the send button stays above the bottom menu on a ${height}px tall phone`, async ({ page }, info) => {
+		test.skip(info.project.name !== "phone", "スマホだけ");
+		await page.setViewportSize({ width: 375, height });
+		const clip = { ...three[0], body: "ここが好き" };
+		await page.route("**/api/moments", (r) => r.fulfill({ json: { moments: [clip, three[1]] } }));
+		await page.route("**/api/moments/9101", (r) => r.fulfill({ json: { moment: clip, song: clip.song } }));
+		await page.route("**/api/songs/song-1", (r) => r.fulfill({ json: { song: clip.song, moments: [clip], videos: [] } }));
+		for (const path of ["/", "/c/9101"]) {
+			await page.goto("/");
+			await page.evaluate((to) => {
+				history.pushState(null, "", to);
+				dispatchEvent(new PopStateEvent("popstate"));
+			}, path);
+			if (path !== "/") await expect(page.locator(".slide-info.arrived")).toBeVisible();
+			const send = (await first(page).getByRole("button", { name: "友だちに送る" }).boundingBox())!;
+			const nav = (await page.locator(".bottomnav").boundingBox())!;
+			expect(send.y + send.height, path).toBeLessThanOrEqual(nav.y);
+			// 上の段（ロゴとタブ）にも動画が重ならない
+			const head = (await page.locator(".fd-tabs").boundingBox())!;
+			expect((await first(page).locator(".video").boundingBox())!.y, path).toBeGreaterThanOrEqual(head.y + head.height);
+		}
+	});
+}
