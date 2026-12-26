@@ -77,5 +77,6 @@ struct Release: Identifiable {
     /// 入っているアプリの版
     static var current: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1" }
 
-    static var latest: Release? { all.first { $0.version == current } ?? all.first }
+    /// 入っている版で新しくなったこと。書くことがない版では nil（前の版の中身を出さない）
+    static var latest: Release? { all.first { $0.version == current } }
 }
