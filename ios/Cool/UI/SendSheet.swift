@@ -1,0 +1,112 @@
+import SwiftUI
+
+/// 「友だちに送る」：届く文 → LINE → リンクをコピー・X・ほかのアプリ
+struct SendSheet: View {
+    let m: FeedMoment
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var copied = false
+
+    private var url: URL { API.base.appending(path: "c/\(m.id)") }
+    private var message: String { friendText(title: m.song.title, start: m.seconds) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("友だちに送る").font(AppFont.jp(20)).accessibilityAddTraits(.isHeader)
+            preview
+            Button(action: line) {
+                HStack(spacing: 8) {
+                    Image("brand-line").resizable().renderingMode(.template).scaledToFit().frame(width: 24, height: 24)
+                    Text("LINE で送る").font(AppFont.jp(17))
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity).frame(height: 54)
+                .background(Color(hex: 0x06C755), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            HStack(alignment: .top) {
+                Button(action: copy) {
+                    circle(copied ? "コピーした" : "リンクをコピー", fill: .white) {
+                        Image(systemName: copied ? "checkmark" : "link").font(.system(size: 18, weight: .semibold))
+                    }
+                }
+                .buttonStyle(.plain)
+                Button(action: x) {
+                    circle("X", fill: .black) {
+                        Image("brand-x").resizable().renderingMode(.template).scaledToFit().foregroundStyle(.white).frame(width: 20, height: 20)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("X で送る")
+                ShareLink(item: url, message: Text(message)) {
+                    circle("ほかのアプリ", fill: .white) {
+                        Image(systemName: "square.and.arrow.up").font(.system(size: 18, weight: .semibold))
+                    }
+                }
+                .buttonStyle(.plain)
+                .simultaneousGesture(TapGesture().onEnded { Track.send(.share, momentId: m.id, detail: "native") })
+            }
+        }
+        .foregroundStyle(Color.ink)
+        .padding(.horizontal, 18).padding(.top, 28)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .coolHaptic(trigger: copied)
+    }
+
+    /// 友だちに届く文を、送る前に見せる
+    private var preview: some View {
+        HStack(spacing: 12) {
+            AsyncImage(url: m.song.artwork(200)) { $0.resizable().scaledToFill() } placeholder: { Color.pale }
+                .frame(width: 60, height: 60)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(message).font(AppFont.jp(15)).lineLimit(2)
+                Text(m.song.artistName).font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func circle<Icon: View>(_ label: String, fill: Color, @ViewBuilder icon: () -> Icon) -> some View {
+        VStack(spacing: 6) {
+            icon().frame(width: 50, height: 50).background(fill, in: Circle())
+            Text(label).font(AppFont.jp(12))
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+    }
+
+    /// LINE が入っていれば、送る相手を選ぶ画面が LINE で開く
+    private func line() {
+        Track.send(.share, momentId: m.id, detail: "line")
+        open("https://line.me/R/share", ["text": "\(message)\n\(url.absoluteString)"])
+    }
+
+    private func x() {
+        Track.send(.share, momentId: m.id, detail: "x")
+        open("https://x.com/intent/post", [
+            "text": shareText(title: m.song.title, artist: m.song.artistName, start: m.seconds, end: m.endSeconds, kind: m.kind),
+            "url": url.absoluteString,
+        ])
+    }
+
+    private func copy() {
+        Track.send(.share, momentId: m.id, detail: "copy")
+        UIPasteboard.general.string = "\(message)\n\(url.absoluteString)"
+        copied = true
+    }
+
+    private func open(_ base: String, _ query: KeyValuePairs<String, String>) {
+        var c = URLComponents(string: base)!
+        c.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+        // URLComponents は「+」をそのまま残し、受け取る側で空白になる
+        c.percentEncodedQuery = c.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        guard let u = c.url else { return }
+        openURL(u)
+        dismiss()
+    }
+}

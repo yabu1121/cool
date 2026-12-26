@@ -32,3 +32,8 @@ func shareText(title: String, artist: String, start: Double, end: Double, kind: 
     let (lead, ask) = shareLines.randomElement()!
     return "「\(title)」\(artist)\n\(clock(start))〜\(clock(end)) \(lead)\n\n\(ask)\n\(shareTags(artist: artist, kind: kind))"
 }
+
+/// 友だちに直接送る文。人に見せる投稿ではないので、ハッシュタグは付けない
+func friendText(title: String, start: Double) -> String {
+    "ここ聴いて！「\(title)」\(clock(start))"
+}
