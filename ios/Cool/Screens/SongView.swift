@@ -27,6 +27,8 @@ struct SongView: View {
     @State private var draft: (Double, Double)?
     @State private var posting = false
     @State private var posted: Moment?
+    /// 投稿したあとの「友だちに送る」
+    @State private var sending = false
     @State private var formError: String?
     /// ほかのタブや画面へ移ったとき流れていたか。戻ったら流し直す
     @State private var resumeOnReturn = false
@@ -457,12 +459,17 @@ struct SongView: View {
                 Text(m.body).font(AppFont.jp(15)).frame(maxWidth: .infinity, alignment: .leading).lineLimit(2)
             }
             HStack(spacing: 8) {
-                if let s = song {
-                    ShareLink(item: API.base.appending(path: "c/\(m.id)"), message: Text(shareText(title: s.title, artist: s.artistName, start: m.seconds, end: m.endSeconds, kind: m.kind))) {
-                        Label("共有する", systemImage: "square.and.arrow.up").font(AppFont.jp(15)).frame(maxWidth: .infinity, minHeight: 46)
+                Button { sending = true } label: {
+                    Label("友だちに送る", systemImage: "paperplane.fill").font(AppFont.jp(15)).frame(maxWidth: .infinity, minHeight: 46)
+                }
+                .buttonStyle(BigButton(fill: .ink, text: .white))
+                .sheet(isPresented: $sending) {
+                    if let song {
+                        SendSheet(id: m.id, song: song, start: m.seconds, end: m.endSeconds, kind: m.kind)
+                            .presentationDetents([.height(370)])
+                            .presentationDragIndicator(.visible)
+                            .presentationBackground(Color.paper)
                     }
-                    .simultaneousGesture(TapGesture().onEnded { Track.send(.share, momentId: m.id, detail: "native") })
-                    .buttonStyle(BigButton(fill: .ink, text: .white))
                 }
                 Button { navigate(.feed) } label: { Text("フィードで見る").font(AppFont.jp(15)).frame(maxWidth: .infinity, minHeight: 46) }
                     .buttonStyle(BigButton(fill: .pale, text: .ink))

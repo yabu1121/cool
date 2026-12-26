@@ -2,13 +2,29 @@ import SwiftUI
 
 /// 「友だちに送る」：届く文 → LINE → リンクをコピー・X・ほかのアプリ
 struct SendSheet: View {
-    let m: FeedMoment
+    let id: Int
+    let song: Song
+    let start: Double
+    let end: Double
+    let kind: Kind
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var copied = false
 
-    private var url: URL { API.base.appending(path: "c/\(m.id)") }
-    private var message: String { friendText(title: m.song.title, start: m.seconds) }
+    init(m: FeedMoment) {
+        self.init(id: m.id, song: m.song, start: m.seconds, end: m.endSeconds, kind: m.kind)
+    }
+
+    init(id: Int, song: Song, start: Double, end: Double, kind: Kind) {
+        self.id = id
+        self.song = song
+        self.start = start
+        self.end = end
+        self.kind = kind
+    }
+
+    private var url: URL { API.base.appending(path: "c/\(id)") }
+    private var message: String { friendText(title: song.title, start: start) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -44,7 +60,7 @@ struct SendSheet: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .simultaneousGesture(TapGesture().onEnded { Track.send(.share, momentId: m.id, detail: "native") })
+                .simultaneousGesture(TapGesture().onEnded { Track.send(.share, momentId: id, detail: "native") })
             }
         }
         .foregroundStyle(Color.ink)
@@ -56,13 +72,13 @@ struct SendSheet: View {
     /// 友だちに届く文を、送る前に見せる
     private var preview: some View {
         HStack(spacing: 12) {
-            AsyncImage(url: m.song.artwork(200)) { $0.resizable().scaledToFill() } placeholder: { Color.pale }
+            AsyncImage(url: song.artwork(200)) { $0.resizable().scaledToFill() } placeholder: { Color.pale }
                 .frame(width: 60, height: 60)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(message).font(AppFont.jp(15)).lineLimit(2)
-                Text(m.song.artistName).font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
+                Text(song.artistName).font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
@@ -80,22 +96,23 @@ struct SendSheet: View {
         .contentShape(Rectangle())
     }
 
-    /// LINE が入っていれば、送る相手を選ぶ画面が LINE で開く
+    /// LINE が入っていれば、送る相手を選ぶ画面が LINE で開く。
+    /// 送るリンクは LINE の中のブラウザではなく外で開かせる（中のブラウザからは cool のアプリへ移れない）
     private func line() {
-        Track.send(.share, momentId: m.id, detail: "line")
-        open("https://line.me/R/share", ["text": "\(message)\n\(url.absoluteString)"])
+        Track.send(.share, momentId: id, detail: "line")
+        open("https://line.me/R/share", ["text": "\(message)\n\(url.absoluteString)?openExternalBrowser=1"])
     }
 
     private func x() {
-        Track.send(.share, momentId: m.id, detail: "x")
+        Track.send(.share, momentId: id, detail: "x")
         open("https://x.com/intent/post", [
-            "text": shareText(title: m.song.title, artist: m.song.artistName, start: m.seconds, end: m.endSeconds, kind: m.kind),
+            "text": shareText(title: song.title, artist: song.artistName, start: start, end: end, kind: kind),
             "url": url.absoluteString,
         ])
     }
 
     private func copy() {
-        Track.send(.share, momentId: m.id, detail: "copy")
+        Track.send(.share, momentId: id, detail: "copy")
         UIPasteboard.general.string = "\(message)\n\(url.absoluteString)"
         copied = true
     }

@@ -37,3 +37,43 @@ func shareText(title: String, artist: String, start: Double, end: Double, kind: 
 func friendText(title: String, start: Double) -> String {
     "ここ聴いて！「\(title)」\(clock(start))"
 }
+
+/// 音楽アプリで開くリンク。曲のリンクを持っているのは Apple Music だけなので、ほかは曲名での検索を開く
+func musicApps(_ song: Song) -> [(name: String, url: URL)] {
+    var spotify = URL(string: "https://open.spotify.com/search")!
+    spotify.append(path: "\(song.title) \(song.artistName)".replacingOccurrences(of: "/", with: " "))
+    var youtube = URLComponents(string: "https://music.youtube.com/search")!
+    youtube.queryItems = [URLQueryItem(name: "q", value: "\(song.title) \(song.artistName)")]
+    return [
+        ("Apple Music", song.storeUrl.flatMap(URL.init(string:))),
+        ("Spotify", spotify),
+        ("YouTube Music", youtube.url),
+    ].compactMap { app in app.1.map { (app.0, $0) } }
+}
+
+/// 共有されたリンクの行き先。ブラウザから渡されるもの（https://cool.y4bu.net/…）と、
+/// Safari の上の「開く」から渡されるもの（cool://…?from=link）がある
+enum SharedLink: Equatable {
+    case clip(Int)
+    case song(String)
+
+    init?(_ url: URL) {
+        let parts: [String]
+        switch url.scheme {
+        case "https" where url.host() == "cool.y4bu.net":
+            parts = url.pathComponents.filter { $0 != "/" }
+        case "cool" where url.query()?.contains("from=link") == true:
+            parts = [url.host() ?? ""] + url.pathComponents.filter { $0 != "/" }
+        default:
+            return nil
+        }
+        guard parts.count == 2 else { return nil }
+        if parts[0] == "c", let id = Int(parts[1]) {
+            self = .clip(id)
+        } else if parts[0] == "songs", !parts[1].isEmpty, parts[1].allSatisfy(\.isNumber) {
+            self = .song(parts[1])
+        } else {
+            return nil
+        }
+    }
+}

@@ -7,6 +7,8 @@ struct SongDetailView: View {
     /// 切り抜きから来たときの区間と動画
     var clip: (Double, Double)? = nil
     var video: String? = nil
+    /// 友だちなどから届いたリンクで開いた。聴き終わったら「お返しに1曲送る」を出す
+    var arrived = false
 
     @State private var detail: SongDetail?
     @State private var error: String?
@@ -15,9 +17,12 @@ struct SongDetailView: View {
     /// 切り抜きから来たときは、その区間を一覧にない仮の切り抜きとして流す（一覧から押すまで）
     @State private var start: (Double, Double)?
     @State private var cutting = false
+    /// 届いた切り抜きを聴き終わった
+    @State private var heard = false
     @StateObject private var player = PlayerController()
     @ObservedObject private var blocked = Stores.blocked
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.navigate) private var navigate
     @Environment(\.openURL) private var openURL
     @Environment(\.tabActive) private var tabActive
     @Environment(\.accessibilityReduceMotion) private var still
@@ -50,6 +55,7 @@ struct SongDetailView: View {
                                 .padding(.horizontal, 14)
                         }
                         stage(detail)
+                        if heard { afterHeard(detail) }
                         list
                     }
                     .padding(.top, 8)
@@ -66,7 +72,7 @@ struct SongDetailView: View {
                 Spacer()
             }
         }
-        .overlay(alignment: .bottom) { if detail != nil { cutButton } }
+        .overlay(alignment: .bottom) { if detail != nil { bottomButton } }
         .background(SkyBackground())
         .ignoresSafeArea(edges: .bottom)
         .foregroundStyle(Color.ink)
@@ -77,6 +83,10 @@ struct SongDetailView: View {
             SongView(songId: songId, known: song)
         }
         .task { await load() }
+        .onChange(of: player.loopEnds) {
+            guard arrived, !heard else { return }
+            withAnimation(still ? nil : .easeOut(duration: 0.25)) { heard = true }
+        }
         .onAppear {
             NavChrome.shared.hide(chromeKey, tabActive)
             player.release()
@@ -175,6 +185,43 @@ struct SongDetailView: View {
         .accessibilityElement(children: .combine)
     }
 
+    // MARK: 聴き終わったあと
+
+    /// cool の中で続きを聴くのを先に、ほかのアプリはその下に小さく出す
+    private func afterHeard(_ detail: SongDetail) -> some View {
+        VStack(spacing: 10) {
+            Button { playWhole(detail) } label: {
+                Label("この曲を最初から聴く", systemImage: "play.fill").font(AppFont.jp(15))
+                    .frame(maxWidth: .infinity).frame(height: 48)
+                    .background(.white, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            VStack(spacing: 2) {
+                Text("いつものアプリで開く").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+                HStack(spacing: 18) {
+                    ForEach(musicApps(detail.song), id: \.name) { app in
+                        Button(app.name) { openURL(app.url) }.font(AppFont.jp(14)).frame(minHeight: 36)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 20)
+        .transition(.opacity)
+    }
+
+    private func playWhole(_ detail: SongDetail) {
+        let before = currentVideo
+        playing = nil
+        let end = detail.videos?.first { $0.youtubeId == currentVideo }?.seconds ?? detail.song.length
+        start = (0, end)
+        // 違う動画に替わるときは、作り直したプレーヤーが頭から流す（.id）
+        if before == currentVideo {
+            player.setLoop(0, end)
+            player.release()
+        }
+    }
+
     // MARK: この曲の切り抜き
 
     private var list: some View {
@@ -239,9 +286,12 @@ struct SongDetailView: View {
 
     // MARK: 下
 
-    private var cutButton: some View {
-        Button { cutting = true } label: {
-            Label("この曲で切り抜く", systemImage: "scissors").font(AppFont.jp(16))
+    /// 聴き終わる前は「この曲で切り抜く」、届いた切り抜きを聴き終わったら「お返しに1曲送る」
+    private var bottomButton: some View {
+        Button {
+            if heard { navigate(.post) } else { cutting = true }
+        } label: {
+            Label(heard ? "お返しに1曲送る" : "この曲で切り抜く", systemImage: heard ? "paperplane.fill" : "scissors").font(AppFont.jp(16))
                 .frame(maxWidth: .infinity).frame(height: 54)
                 .background(Color.sun, in: Capsule())
                 .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
