@@ -61,3 +61,29 @@ test("変換候補を選んでいる間に送った語は、返事を待つ間�
 	await page.waitForTimeout(800);
 	expect(terms).toEqual(["溺愛"]);
 });
+
+const chartSong = (id: number) => ({ kind: "song", trackId: id, trackName: `人気の曲${id}`, artistId: id, artistName: "テスト", trackTimeMillis: 200_000 });
+
+test("cut page lists popular songs before typing and hides them while typing", async ({ page }) => {
+	await page.route("**/api/popular-songs", (r) => r.fulfill({ json: { ids: ["12", "11"] } }));
+	await page.route(/itunes\.apple\.com\/lookup/, (r) =>
+		r.fulfill({ json: { results: [chartSong(11), chartSong(12)] }, headers: { "access-control-allow-origin": "*" } }),
+	);
+	await recordSearches(page);
+	await page.goto("/post");
+	await expect(page.getByRole("heading", { name: "いま人気の曲" })).toBeVisible();
+	// ランキングの順に並ぶ
+	await expect(page.locator(".results .title")).toHaveText(["人気の曲12", "人気の曲11"]);
+	await expect(page.getByRole("link", { name: /人気の曲12/ })).toHaveAttribute("href", "/songs/12/cut");
+	await page.getByRole("searchbox").fill("あ");
+	await expect(page.getByRole("heading", { name: "いま人気の曲" })).toHaveCount(0);
+	await page.getByRole("searchbox").fill("");
+	await expect(page.getByRole("heading", { name: "いま人気の曲" })).toBeVisible();
+});
+
+test("cut page falls back to songs clipped on cool when the chart is unavailable", async ({ page }) => {
+	await page.route("**/api/popular-songs", (r) => r.fulfill({ status: 502, json: { error: "x" } }));
+	await page.goto("/post");
+	await expect(page.getByRole("heading", { name: "よく切り抜かれている曲" })).toBeVisible();
+	await expect(page.locator(".results .result").first()).toBeVisible();
+});

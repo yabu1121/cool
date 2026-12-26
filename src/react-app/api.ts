@@ -225,6 +225,7 @@ export const api = {
 	artist: (id: string) =>
 		request<{ artist: { id: string; name: string } | null; songs: SongSummary[]; others: Song[] }>(`/api/artists/${encodeURIComponent(id)}`),
 	songs: (sort: "new" | "popular", kind?: Kind) => request<{ songs: SongSummary[] }>(`/api/songs?sort=${sort}${kind ? `&kind=${kind}` : ""}`),
+	popularSongs: () => request<{ ids: string[] }>("/api/popular-songs"),
 	report: (momentId: number, reason: string) => request<{ ok: true }>(`/api/moments/${momentId}/report`, sendJson("POST", { reason })),
 	contact: (body: string, replyTo: string) => request<{ ok: true }>("/api/contact", sendJson("POST", { body, replyTo })),
 };
