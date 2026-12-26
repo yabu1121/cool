@@ -106,3 +106,35 @@ test("開いてすぐ一時停止しても、自動再生の流し直しでま�
 	expect(await page.evaluate(() => (window as unknown as { __ytPlayer: { state: number } }).__ytPlayer.state)).toBe(2);
 	await expect(page.getByRole("button", { name: "再生", exact: true })).toBeVisible();
 });
+
+test("自分の切り抜きにも、この曲の切り抜きの一覧からリアクションを付けて取り消せる", async ({ page }, info) => {
+	await openSong(page);
+	await page.getByRole("textbox", { name: "時間" }).fill("0:20");
+	await page.getByRole("button", { name: "決める" }).click();
+	await page.getByRole("checkbox", { name: /利用規約/ }).check();
+	await page.getByRole("button", { name: "イントロ", exact: true }).click();
+	await expect(page.getByRole("status").filter({ hasText: "投稿しました" })).toBeVisible();
+
+	const phone = info.project.name === "phone";
+	if (phone) await page.getByRole("button", { name: /この曲の切り抜き/ }).click();
+	const list = phone ? page.getByRole("dialog", { name: "この曲の切り抜き" }) : page.locator(".sg-clips-card");
+	const cool = list
+		.getByRole("listitem")
+		.filter({ hasText: "自分の切り抜き" })
+		.first()
+		.getByRole("group", { name: "リアクション" })
+		.getByRole("button")
+		.first();
+	await expect(cool).toHaveAttribute("aria-pressed", "false");
+	await cool.click();
+	await expect(cool).toHaveAttribute("aria-pressed", "true");
+	await expect(cool).toHaveAccessibleName(/ 1$/);
+	await cool.click();
+	await expect(cool).toHaveAttribute("aria-pressed", "false");
+	await expect(cool).toHaveAccessibleName(/ 0$/);
+
+	// 後のテストに残さないよう、投稿を取り消す
+	if (phone) await page.keyboard.press("Escape");
+	await page.getByRole("button", { name: "取り消して直す" }).click();
+	await expect(page.getByText("種類を押すと投稿")).toBeVisible();
+});

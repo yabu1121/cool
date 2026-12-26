@@ -747,9 +747,9 @@ const SongPage = () => {
 									</div>
 								</div>
 								<MomentMenu moment={m} song={song} mine={mine} onDelete={mine ? () => removeMoment(m) : undefined} />
-								{/* リアクションは iOS と同じく、この曲の切り抜きの一覧でも付けられる（自分の切り抜きには付けない） */}
+								{/* リアクションは iOS と同じく、この曲の切り抜きの一覧でも付けられる（自分の切り抜きにも） */}
 								<div className="sg-clip-rx">
-									<ReactionBar momentId={m.id} counts={m.reactions} disabled={mine} />
+									<ReactionBar momentId={m.id} counts={m.reactions} />
 								</div>
 							</li>
 						);
