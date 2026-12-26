@@ -19,6 +19,8 @@ struct FeedView: View {
     @State private var path = NavigationPath()
     /// 「…」のシートを出している切り抜き
     @State private var more: FeedMoment?
+    /// 「友だちに送る」のシートを出している切り抜き
+    @State private var sending: FeedMoment?
     /// 引っぱって読み直し終えたら増やす（軽く震わせる）
     @State private var refreshed = 0
     /// いちばん上の1枚を下に引っぱっている量と、読み直している間
@@ -38,6 +40,9 @@ struct FeedView: View {
         let m: FeedMoment
         var id: String { "\(round)-\(m.id)" }
     }
+
+    /// 切り抜きのシートを出している間は、次へ進めない
+    private var sheetOpen: Bool { more != nil || sending != nil }
 
     private var looped: Bool { (list?.count ?? 0) > 1 }
 
@@ -90,6 +95,7 @@ struct FeedView: View {
                                         rank: top ? (list.firstIndex { $0.id == item.m.id }).map { $0 + 1 } : nil,
                                         onSong: { path.append(clip(item.m)) },
                                         onCut: { path.append(item.m.song) },
+                                        onSend: { sending = item.m },
                                         onMore: { more = item.m }
                                     )
                                     // 読み上げでは、上になぞる代わりに操作で前後へ
@@ -142,7 +148,13 @@ struct FeedView: View {
             }
             .sheet(item: $more) { m in
                 FeedMoreSheet(m: m) { path.append(clip(m)) }
-                    .presentationDetents([.height(400)])
+                    .presentationDetents([.height(300)])
+                    .presentationBackground(Color.paper)
+            }
+            .sheet(item: $sending) { m in
+                SendSheet(m: m)
+                    .presentationDetents([.height(370)])
+                    .presentationDragIndicator(.visible)
                     .presentationBackground(Color.paper)
             }
         }
@@ -150,15 +162,15 @@ struct FeedView: View {
         .onAppear { player.setHidden(!onScreen || !path.isEmpty) }
         .onChange(of: onScreen) { _, v in player.setHidden(!v || !path.isEmpty) }
         .onChange(of: path.isEmpty) { _, atRoot in player.setHidden(!onScreen || !atRoot) }
-        // 「…」のシートを出している間も流しておく（送る前に聴き直せるように）
+        // シートを出している間も流しておく（送る前に聴き直せるように）
         // 区間を流し終えたら次の切り抜きへ。設定で切っているときと、1件しかないときはその区間をくり返す
         .onChange(of: player.loopEnds) {
             skips = 0
             guard let m = current else { return }
             Track.send(.feed_complete, momentId: m.id, detail: top ? "top" : "new")
             plays += 1
-            // 「…」のシートを出している間は次へ進まない（シートの切り抜きと、後ろで流れる動画がずれないように）
-            if prefs.autoNext, looped, more == nil, plays >= prefs.repeatCount { advance() }
+            // シートを出している間は次へ進まない（シートの切り抜きと、後ろで流れる動画がずれないように）
+            if prefs.autoNext, looped, !sheetOpen, plays >= prefs.repeatCount { advance() }
         }
         // 流せない動画は飛ばす
         .onChange(of: player.failed) { _, failed in
@@ -171,7 +183,7 @@ struct FeedView: View {
         .task(id: active) {
             guard let m = current, m.youtubeId ?? m.song.youtubeId == nil, looped else { return }
             try? await Task.sleep(for: .seconds(max(3, m.endSeconds - m.seconds)))
-            guard !Task.isCancelled, onScreen, path.isEmpty, more == nil, prefs.autoNext, current?.id == m.id else { return }
+            guard !Task.isCancelled, onScreen, path.isEmpty, !sheetOpen, prefs.autoNext, current?.id == m.id else { return }
             advance()
         }
         // 出さないにした人の切り抜きが今の1枚だったら、並びから消えて行き場がなくなる。同じ位置の1枚へ移す
@@ -268,7 +280,7 @@ struct FeedView: View {
     }
 }
 
-/// 1枚：動画 → 進みの行 → 円盤と区間・曲 → 一言 → リアクション → この曲で切り抜く・送る・その他。
+/// 1枚：動画 → 進みの行 → 円盤と区間・曲 → 一言 → リアクション → 友だちに送る・この曲で切り抜く・その他。
 /// かたまりを、上の段と下のメニューのあいだの縦の真ん中に置く。背の高い iPhone では余った高さで円盤を大きくする
 struct FeedSlide: View {
     let m: FeedMoment
@@ -283,6 +295,8 @@ struct FeedSlide: View {
     var onSong: () -> Void = {}
     /// 「この曲で切り抜く」
     var onCut: () -> Void = {}
+    /// 「友だちに送る」
+    var onSend: () -> Void = {}
     var onMore: () -> Void = {}
 
     /// 上の段と下のメニューの分
@@ -375,19 +389,19 @@ struct FeedSlide: View {
 
     private var actions: some View {
         HStack(spacing: 10) {
-            Button(action: onCut) {
-                Label("この曲で切り抜く", systemImage: "scissors").font(AppFont.jp(15))
+            Button(action: onSend) {
+                Label("友だちに送る", systemImage: "paperplane.fill").font(AppFont.jp(15))
                     .padding(.horizontal, 18).frame(height: 44)
                     .background(Color.sun, in: Capsule())
             }
             .buttonStyle(.plain)
             Spacer()
-            ShareLink(item: API.base.appending(path: "c/\(m.id)"), message: Text(shareText(title: m.song.title, artist: m.song.artistName, start: m.seconds, end: m.endSeconds, kind: m.kind))) {
-                Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .semibold))
+            Button(action: onCut) {
+                Image(systemName: "scissors").font(.system(size: 16, weight: .semibold))
                     .frame(width: 44, height: 44).background(.white.opacity(0.85), in: Circle())
             }
-            .simultaneousGesture(TapGesture().onEnded { Track.send(.share, momentId: m.id, detail: "native") })
-            .accessibilityLabel("送る")
+            .buttonStyle(.plain)
+            .accessibilityLabel("この曲で切り抜く")
             Button(action: onMore) {
                 Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold))
                     .frame(width: 44, height: 44).background(.white.opacity(0.85), in: Circle())
