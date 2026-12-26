@@ -5,9 +5,9 @@ import { myReactions } from "./store";
 
 const ZERO: ReactionCounts = { cool: 0, shimiru: 0, agaru: 0, toriha: 0 };
 
-type Props = { momentId: number; counts?: ReactionCounts; variant?: "tiles" | "pills" | "cards"; disabled?: boolean };
+type Props = { momentId: number; counts?: ReactionCounts; variant?: "tiles" | "pills" | "cards" };
 
-const ReactionBar = ({ momentId, counts, variant = "tiles", disabled = false }: Props) => {
+const ReactionBar = ({ momentId, counts, variant = "tiles" }: Props) => {
 	const mine = myReactions.use();
 	const [local, setLocal] = useState<{ id: number; counts: ReactionCounts } | null>(null);
 	const [bump, setBump] = useState<Record<string, number>>({});
@@ -42,8 +42,6 @@ const ReactionBar = ({ momentId, counts, variant = "tiles", disabled = false }: 
 						type="button"
 						aria-pressed={on}
 						aria-label={`${r.label} ${shown[r.id]}`}
-						disabled={disabled}
-						title={disabled ? "自分の切り抜きです" : undefined}
 						className={`${variant === "tiles" ? "rx-tile" : variant === "cards" ? "rx-card" : "rx-pill"} ${on ? `rx-on ${r.id}` : ""}`}
 						style={{ background: on ? r.bg : undefined }}
 						onClick={() => toggle(r.id)}
