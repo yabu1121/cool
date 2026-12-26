@@ -637,6 +637,9 @@ struct PostView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var recent: [API.MeMoment] = []
+    /// 文字を打つ前から選べる曲。はじめての人は「最近反応した曲」がないので、これがないと検索欄の下が空になる
+    @State private var suggested: (title: String, songs: [Song])?
+    private let suggestedCount = 20
 
     var body: some View {
         ZStack {
@@ -679,6 +682,23 @@ struct PostView: View {
                         }
                         .scrollIndicators(.hidden)
                     }
+                    if query.isEmpty {
+                        if let s = suggested {
+                            if !s.songs.isEmpty {
+                                Text(s.title).font(AppFont.jp(15)).padding(.leading, 4).accessibilityAddTraits(.isHeader)
+                                Card(padding: 8) {
+                                    LazyVStack(spacing: 0) {
+                                        ForEach(s.songs) { song in
+                                            NavigationLink(value: song) { SongRow(song: song) }
+                                                .buttonStyle(.plain)
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            ProgressView().frame(maxWidth: .infinity).padding(.top, 24)
+                        }
+                    }
                 }
                 .padding(18)
             }
@@ -690,6 +710,21 @@ struct PostView: View {
             var seen = Set<String>()
             recent = Array((me.reacted + me.mine).filter { seen.insert($0.song.id).inserted }.prefix(8))
         }
+        .task {
+            guard suggested == nil else { return }
+            await loadSuggested()
+        }
+    }
+
+    /// Apple のランキングが読めないときは、cool でよく切り抜かれている曲を出す
+    private func loadSuggested() async {
+        var next: (title: String, songs: [Song]) = ("いま人気の曲", (try? await ITunes.mostPlayed()) ?? [])
+        if next.songs.isEmpty {
+            next = ("よく切り抜かれている曲", ((try? await API.clippedSongs(popular: true)) ?? []).map(\.song))
+        }
+        // 画面を離れて取り消されたときは、空のまま決めてしまわず、次に開いたときに読み直す
+        guard !Task.isCancelled else { return }
+        suggested = (next.title, Array(next.songs.prefix(suggestedCount)))
     }
 
     private func step(_ n: Int, _ label: String, on: Bool) -> some View {

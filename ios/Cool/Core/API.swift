@@ -448,6 +448,22 @@ enum ITunes {
     static func lookup(_ id: String) async throws -> Song? {
         try await get("lookup", ["id": id]).first
     }
+
+    /// Apple Music の日本でよく聴かれている曲。同じアーティストは1曲だけ。
+    /// ランキングには曲の長さがないので、番号でまとめて引き直す
+    static func mostPlayed() async throws -> [Song] {
+        struct Item: Decodable { let id: String }
+        struct Feed: Decodable { let results: [Item] }
+        struct Chart: Decodable { let feed: Feed }
+        let url = URL(string: "https://rss.marketingtools.apple.com/api/v2/jp/music/most-played/50/songs.json")!
+        let (data, res) = try await URLSession.shared.data(from: url)
+        guard (res as? HTTPURLResponse)?.statusCode == 200 else { throw APIError(message: "人気の曲を読めませんでした") }
+        let ids = try JSONDecoder().decode(Chart.self, from: data).feed.results.map(\.id)
+        guard !ids.isEmpty else { return [] }
+        let found = Dictionary(try await get("lookup", ["id": ids.joined(separator: ",")]).map { ($0.id, $0) }) { a, _ in a }
+        var artists = Set<String>()
+        return ids.compactMap { found[$0] }.filter { artists.insert($0.artistId).inserted }
+    }
 }
 
 extension Song {
