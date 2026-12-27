@@ -1,28 +1,9 @@
-import { ArrowRight, ArrowUp, Droplet, Pointer, Scissors, Sparkles, Volume1, Volume2, VolumeX, Zap } from "lucide-react";
+import { ArrowUp, ChevronLeft, Droplet, Music, Pointer, Scissors, Sparkles, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { siLine } from "simple-icons";
+import Brand from "./Brand";
 import Dial from "./Dial";
-import { SEEN_KEY as WELCOME_KEY } from "./welcomeStore";
-
-// フィードの見かた。初めてフィードを開いたときに一度だけ、4枚で出す（スマホは下からのシート、PC は真ん中の小窓）。
-// フィードでは「初めて来たときの案内」の代わりに出し、閉じたら案内も見たことにする（2つを続けて出さない）
-export const GUIDE_KEY = "cool:feed-guide-seen";
-
-const seen = () => {
-	try {
-		return !!localStorage.getItem(GUIDE_KEY);
-	} catch {
-		return true;
-	}
-};
-
-const markSeen = () => {
-	try {
-		localStorage.setItem(GUIDE_KEY, "1");
-		localStorage.setItem(WELCOME_KEY, "1");
-	} catch {
-		// 保存できなくても閉じる
-	}
-};
+import { markGuideSeen } from "./guideStore";
 
 const Swipe = ({ wide }: { wide: boolean }) => (
 	<div className="fg-art fg-swipe" aria-hidden="true">
@@ -41,31 +22,28 @@ const Swipe = ({ wide }: { wide: boolean }) => (
 				<span className="fg-key">↓</span>
 			) : (
 				<>
-					<ArrowUp size={20} />
-					<Pointer size={30} />
+					<ArrowUp size={28} />
+					<Pointer size={46} />
 				</>
 			)}
 		</span>
 	</div>
 );
 
-const Volume = () => (
-	<div className="fg-art fg-volume" aria-hidden="true">
-		<span className="fg-slider">
-			<Volume1 size={16} />
-			<span className="fg-track">
-				<span />
+const Send = () => (
+	<div className="fg-art fg-send" aria-hidden="true">
+		<span className="fg-message">
+			<span className="fg-jacket">
+				<Music size={22} />
 			</span>
-			<Volume2 size={16} />
+			<span className="fg-words">
+				<b>ここ聴いて！</b>
+				<span>アーティスト名</span>
+			</span>
 		</span>
-		<span className="fg-row">
-			<span className="fg-dot dark">
-				<VolumeX size={18} />
-			</span>
-			<ArrowRight size={18} className="fg-arrow" />
-			<span className="fg-dot">
-				<Volume2 size={18} />
-			</span>
+		<span className="fg-line-btn">
+			<Brand path={siLine.path} size={24} />
+			LINE で送る
 		</span>
 	</div>
 );
@@ -81,7 +59,7 @@ const Reactions = () => (
 	<div className="fg-art fg-rx" aria-hidden="true">
 		{CARDS.map(({ icon: I, label, n, on }) => (
 			<span key={label} className={`fg-rx-card ${on ? "on" : ""}`}>
-				<I size={15} />
+				<I size={17} />
 				<span className="fg-rx-name">{label}</span>
 				<span className="num">{n}</span>
 				{on && <span className="fg-plus num">+1</span>}
@@ -92,7 +70,7 @@ const Reactions = () => (
 
 const Cut = () => (
 	<div className="fg-art fg-cut" aria-hidden="true">
-		<Dial size={112} len={240} start={30} end={62} art="#2A323D" playing={false} />
+		<Dial size={132} len={240} start={30} end={62} art="#2A323D" playing={false} />
 		<span className="fg-col">
 			<span className="fg-pill dark">
 				<Scissors size={14} />
@@ -106,53 +84,82 @@ const Cut = () => (
 	</div>
 );
 
-const FeedGuide = ({ wide }: { wide: boolean }) => {
-	const [open, setOpen] = useState(() => !seen());
+const COUNT = 4;
+
+// 最初の使い方ガイド（4枚）。初めてフィードを開いたときに一度だけ出し、フィードの「？」と設定の「使い方」からもう一度開ける。
+// 暗くした画面の上に、画面いっぱいに近い大きなカードで重ねる。
+// フィードでは「初めて来たときの案内」の代わりに出し、閉じたら案内も見たことにする（2つを続けて出さない）
+// （開いている間だけ置く）
+const FeedGuide = ({ wide, onClose }: { wide: boolean; onClose: () => void }) => {
 	const [at, setAt] = useState(0);
 	const dialog = useRef<HTMLDialogElement>(null);
 
 	useEffect(() => {
 		const d = dialog.current;
-		if (open && d && !d.open) d.showModal();
-	}, [open]);
+		if (d && !d.open) d.showModal();
+	}, []);
 
-	if (!open) return null;
+	const go = (by: number) => setAt((n) => Math.min(COUNT - 1, Math.max(0, n + by)));
+
+	// 「戻る」は最初の1枚で消え、押したボタンから選択が外れるので、キーは画面全体で受ける
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === "ArrowRight") go(1);
+			if (e.key === "ArrowLeft") go(-1);
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, []);
+
 	const close = () => {
-		markSeen();
-		setOpen(false);
+		markGuideSeen();
+		onClose();
 	};
 
 	const steps = [
 		{
 			art: <Swipe wide={wide} />,
-			title: wide ? "↓ キーかスクロールで、次の切り抜きへ" : "上になぞって、次の切り抜きへ",
-			text: "みんなが切り抜いた曲の「いいところ」が、1つずつ流れます",
+			title: wide ? "↓ キーで、次の曲" : "上になぞって次の曲",
+			lines: ["曲のいいところだけ、", "次々に聴ける", "音は音量ボタンで出す"],
 		},
-		{ art: <Volume />, title: "音の大きさは、ここで", text: "最初は音なしで始まります。音量ボタンで音を出し、つまみで大きさを変えられます" },
-		{ art: <Reactions />, title: "気に入ったら、札で反応", text: "カッケー！・シミル〜・アガる！・トリハダ。押すと切り抜いた人に届きます" },
-		{ art: <Cut />, title: "この曲で、あなたも切り抜く", text: "同じ曲で、好きなところを「ここから」「ここまで」で切り抜けます" },
+		{ art: <Send />, title: "友だちに送れる", lines: ["開くと、送ったところから", "すぐ流れる"] },
+		{ art: <Reactions />, title: "いいと思ったら押す", lines: ["切り抜いた人に届く"] },
+		{ art: <Cut />, title: "自分でも切り抜ける", lines: ["好きなところで", "2回押すだけ"] },
 	];
-	const last = at === steps.length - 1;
+	const last = at === COUNT - 1;
 	const step = steps[at];
 
 	return (
 		<dialog ref={dialog} className="guide" aria-labelledby="guide-title" onClose={close} onCancel={close}>
-			<div className="guide-top" />
 			<div key={at} className="guide-step rise">
 				{step.art}
-				<h2 id="guide-title" className="guide-title">
-					{step.title}
-				</h2>
-				<p className="guide-text">{step.text}</p>
+				<div className="guide-words">
+					<h2 id="guide-title" className="guide-title">
+						{step.title}
+					</h2>
+					<p className="guide-text">
+						{step.lines.map((l) => (
+							<span key={l}>{l}</span>
+						))}
+					</p>
+				</div>
 			</div>
-			<div className="guide-dots" aria-label={`${at + 1} / ${steps.length}`}>
+			<div className="guide-dots" role="img" aria-label={`${steps.length}枚のうち${at + 1}枚目`}>
 				{steps.map((s, i) => (
 					<span key={s.title} className={i === at ? "on" : ""} />
 				))}
 			</div>
-			<button type="button" className={`btn block ${last ? "dark" : "yellow"}`} onClick={() => (last ? close() : setAt(at + 1))} autoFocus>
-				{last ? "はじめる" : "次へ"}
-			</button>
+			<div className="guide-nav">
+				{at > 0 && (
+					<button type="button" className="btn guide-back" onClick={() => go(-1)}>
+						<ChevronLeft size={20} aria-hidden="true" />
+						戻る
+					</button>
+				)}
+				<button type="button" className={`btn guide-next ${last ? "dark" : "yellow"}`} onClick={() => (last ? close() : go(1))} autoFocus>
+					{last ? "はじめる" : "次へ"}
+				</button>
+			</div>
 			{/* 「次へ」に先に選択が来るよう、とばすは後ろに置いて右上へ出す */}
 			{!last && (
 				<button type="button" className="text-btn guide-skip" onClick={close}>

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 曲の詳細（聴く画面）：動画 → 区間の中の進み → 円盤と数 → この曲の切り抜き（反応の多い順）→ 下に「この曲で切り抜く」。
+/// 曲の詳細（聴く画面）：動画 → 区間の中の進み → 円盤と数 → この曲の切り抜き（反応の多い順）→ 音楽アプリ → 下に「友だちに送る」「この曲で切り抜く」。
 /// 開いたら、渡された区間（切り抜きから来たとき）か、いちばん反応の多い切り抜きの区間から流す
 struct SongDetailView: View {
     let songId: String
@@ -17,16 +17,17 @@ struct SongDetailView: View {
     /// 切り抜きから来たときは、その区間を一覧にない仮の切り抜きとして流す（一覧から押すまで）
     @State private var start: (Double, Double)?
     @State private var cutting = false
+    /// 「友だちに送る」のシートを出している切り抜き
+    @State private var sending: Moment?
     /// 届いた切り抜きを聴き終わった
     @State private var heard = false
     @StateObject private var player = PlayerController()
     @ObservedObject private var blocked = Stores.blocked
     @Environment(\.dismiss) private var dismiss
     @Environment(\.navigate) private var navigate
-    @Environment(\.openURL) private var openURL
     @Environment(\.tabActive) private var tabActive
     @Environment(\.accessibilityReduceMotion) private var still
-    /// 下のメニューを隠す（下に「この曲で切り抜く」を固定するため）
+    /// 下のメニューを隠す（下に「友だちに送る」「この曲で切り抜く」を固定するため）
     @State private var chromeKey = UUID()
 
     private var song: Song? { detail?.song }
@@ -57,9 +58,10 @@ struct SongDetailView: View {
                         stage(detail)
                         if heard { afterHeard(detail) }
                         list
+                        MusicApps(song: detail.song)
                     }
                     .padding(.top, 8)
-                    .padding(.bottom, 110)
+                    .padding(.bottom, 170)
                 }
                 .scrollIndicators(.hidden)
             } else if let error {
@@ -72,7 +74,7 @@ struct SongDetailView: View {
                 Spacer()
             }
         }
-        .overlay(alignment: .bottom) { if detail != nil { bottomButton } }
+        .overlay(alignment: .bottom) { if detail != nil { bottomButtons } }
         .background(SkyBackground())
         .ignoresSafeArea(edges: .bottom)
         .foregroundStyle(Color.ink)
@@ -81,6 +83,9 @@ struct SongDetailView: View {
         .navigationDestination(isPresented: $cutting) {
             // 切り抜く画面。動画が2本以上なら、今までどおり先に動画を選ぶ
             SongView(songId: songId, known: song)
+        }
+        .sheet(item: $sending) { m in
+            if let song { SendSheet(m: m, song: song) }
         }
         .task { await load() }
         .onChange(of: player.loopEnds) {
@@ -117,9 +122,6 @@ struct SongDetailView: View {
             }
             Spacer(minLength: 4)
             Menu {
-                if let url = song?.storeUrl.flatMap(URL.init(string:)) {
-                    Button { openURL(url) } label: { Label("Apple Music で聴く", systemImage: "music.note") }
-                }
                 ShareLink(item: API.base.appending(path: "songs/\(songId)")) { Label("曲を送る", systemImage: "square.and.arrow.up") }
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold))
@@ -187,35 +189,13 @@ struct SongDetailView: View {
 
     // MARK: 聴き終わったあと
 
-    /// cool の中で続きを聴くのを先に、ほかのアプリはその下に小さく出す
     private func afterHeard(_ detail: SongDetail) -> some View {
-        VStack(spacing: 10) {
-            Button { playWhole(detail) } label: {
-                Label("この曲を最初から聴く", systemImage: "play.fill").font(AppFont.jp(15))
-                    .frame(maxWidth: .infinity).frame(height: 48)
-                    .background(.white, in: Capsule())
-            }
-            .buttonStyle(.plain)
-            VStack(spacing: 8) {
-                Text("いつものアプリで開く").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
-                HStack(alignment: .top, spacing: 14) {
-                    ForEach(musicApps(detail.song), id: \.name) { app in
-                        Button { openURL(app.url) } label: {
-                            VStack(spacing: 4) {
-                                Image(app.icon).resizable().scaledToFit().frame(width: 24, height: 24)
-                                    .foregroundStyle(app.color)
-                                    .frame(width: 44, height: 44)
-                                    .background(.white, in: Circle())
-                                Text(app.name).font(AppFont.jp(12))
-                            }
-                            .frame(minWidth: 88)
-                            .contentShape(Rectangle())
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-            }
+        Button { playWhole(detail) } label: {
+            Label("この曲を最初から聴く", systemImage: "play.fill").font(AppFont.jp(15))
+                .frame(maxWidth: .infinity).frame(height: 48)
+                .background(.white, in: Capsule())
         }
+        .buttonStyle(.plain)
         .padding(.horizontal, 20)
         .transition(.opacity)
     }
@@ -296,19 +276,32 @@ struct SongDetailView: View {
 
     // MARK: 下
 
-    /// 聴き終わる前は「この曲で切り抜く」、届いた切り抜きを聴き終わったら「お返しに1曲送る」
-    private var bottomButton: some View {
-        Button {
-            if heard { navigate(.post) } else { cutting = true }
-        } label: {
-            Label(heard ? "お返しに1曲送る" : "この曲で切り抜く", systemImage: heard ? "paperplane.fill" : "scissors").font(AppFont.jp(16))
-                .frame(maxWidth: .infinity).frame(height: 54)
-                .background(Color.sun, in: Capsule())
-                .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
+    /// 「友だちに送る」（いま流している切り抜き）と「この曲で切り抜く」。
+    /// 届いた切り抜きを聴き終わったら「お返しに1曲送る」だけにする。まだ切り抜きがない曲では、送るものがない
+    private var bottomButtons: some View {
+        let current = moments.first(where: isPlaying)
+        return VStack(spacing: 8) {
+            if heard {
+                bottomButton("お返しに1曲送る", "paperplane.fill") { navigate(.post) }
+            } else {
+                if let current {
+                    bottomButton("友だちに送る", "paperplane.fill") { sending = current }
+                }
+                bottomButton("この曲で切り抜く", "scissors", main: current == nil) { cutting = true }
+            }
         }
-        .buttonStyle(.plain)
         .padding(.horizontal, 20)
+        .padding(.top, 24)
         .padding(.bottom, 30)
+        .background(LinearGradient(stops: [.init(color: Color.paper.opacity(0), location: 0), .init(color: Color.paper, location: 0.2)], startPoint: .top, endPoint: .bottom))
+    }
+
+    private func bottomButton(_ label: String, _ icon: String, main: Bool = true, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(label, systemImage: icon).font(AppFont.jp(main ? 17 : 15))
+                .frame(maxWidth: .infinity).frame(height: main ? 54 : 46)
+        }
+        .buttonStyle(BigButton(fill: main ? .sun : .white, text: .ink))
     }
 
     // MARK: 動き

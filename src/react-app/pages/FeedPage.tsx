@@ -1,4 +1,4 @@
-import { ChevronRight, Crown, Ellipsis, Scissors, Send } from "lucide-react";
+import { ChevronRight, CircleQuestionMark, Crown, Ellipsis, Scissors, Send } from "lucide-react";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useParams } from "react-router";
 import { api, clock, cutPath, kindOf, momentPath, songLength, type FeedMoment, type Moment } from "../api";
@@ -7,6 +7,7 @@ import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
 import { Chevron, Play } from "../ui/Icons";
 import FeedGuide from "../ui/FeedGuide";
+import { guideSeen } from "../ui/guideStore";
 import PullToRefresh from "../ui/PullToRefresh";
 import MomentActions from "../ui/MomentActions";
 import SettingsButton from "../ui/SettingsButton";
@@ -224,6 +225,7 @@ const FeedPage = () => {
 	const wide = useWide();
 	// 「その他」を開いている切り抜き（スライドの番号）
 	const [menuAt, setMenuAt] = useState<number | null>(null);
+	const [guiding, setGuiding] = useState(() => !guideSeen());
 	// 「友だちに送る」を開いている切り抜き（スライドの番号）
 	const [sendAt, setSendAt] = useState<number | null>(null);
 	// 聴き終わって「お返しに1曲送る」を出している、届いた切り抜き
@@ -469,18 +471,24 @@ const FeedPage = () => {
 					</button>
 				</div>
 				<span className="fd-keys desk-only">↑ ↓ キーでも前後へ</span>
-				<span className="sp-only">
-					<SettingsButton />
+				<span className="fd-corner">
+					<button type="button" className="fd-help" aria-label="使い方" onClick={() => setGuiding(true)}>
+						<CircleQuestionMark size={22} aria-hidden="true" />
+					</button>
+					<span className="sp-only">
+						<SettingsButton />
+					</span>
 				</span>
 			</header>
 
-			<FeedGuide wide={wide} />
+			{guiding && <FeedGuide wide={wide} onClose={() => setGuiding(false)} />}
 			{/* スマホのブラウザは、いちばん上で下に引っぱると読み直す */}
 			<PullToRefresh enabled={!wide} scroller={feedScroller} onRefresh={() => fetched.reload()} />
 			<div className="feedbox" ref={box} role="feed" aria-label="切り抜き" aria-busy={!list}>
 				{fetched.error && <p className="error slide">{fetched.error}</p>}
 				{!list && !fetched.error && <p className="muted slide">読み込み中…</p>}
-				{stageClip && <Stage m={stageClip} stage={stage} player={player} muted={videoMuted} onMuted={setVideoMuted} onEnd={ended} onSkip={next} />}
+				{/* 使い方ガイドは動画の上に重なるので、閉じるまで動画を流さない */}
+				{stageClip && !guiding && <Stage m={stageClip} stage={stage} player={player} muted={videoMuted} onMuted={setVideoMuted} onEnd={ended} onSkip={next} />}
 				{list && list.length === 0 && (
 					<div className="slide" style={{ justifyContent: "center", alignItems: "center", textAlign: "center" }}>
 						<EmptyArt size={140} />

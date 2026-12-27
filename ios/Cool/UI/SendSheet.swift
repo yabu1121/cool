@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 「友だちに送る」：届く文 → LINE → リンクをコピー・X・ほかのアプリ
+/// 「友だちに送る」のシート
 struct SendSheet: View {
     let id: Int
     let song: Song
@@ -8,14 +8,16 @@ struct SendSheet: View {
     let end: Double
     let kind: Kind
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
-    @State private var copied = false
 
     init(m: FeedMoment) {
         self.init(id: m.id, song: m.song, start: m.seconds, end: m.endSeconds, kind: m.kind)
     }
 
-    init(id: Int, song: Song, start: Double, end: Double, kind: Kind) {
+    init(m: Moment, song: Song) {
+        self.init(id: m.id, song: song, start: m.seconds, end: m.endSeconds, kind: m.kind)
+    }
+
+    private init(id: Int, song: Song, start: Double, end: Double, kind: Kind) {
         self.id = id
         self.song = song
         self.start = start
@@ -23,12 +25,38 @@ struct SendSheet: View {
         self.kind = kind
     }
 
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("友だちに送る").font(AppFont.jp(20)).accessibilityAddTraits(.isHeader)
+            SendPanel(id: id, song: song, start: start, end: end, kind: kind, onOpen: { dismiss() })
+        }
+        .foregroundStyle(Color.ink)
+        .padding(.horizontal, 18).padding(.top, 28)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .presentationDetents([.height(370)])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Color.paper)
+    }
+}
+
+/// 送る中身：届く文 → LINE → リンクをコピー・X・ほかのアプリ。シートと、切り抜いた直後の画面（その場に出す）で使う
+struct SendPanel: View {
+    let id: Int
+    let song: Song
+    let start: Double
+    let end: Double
+    let kind: Kind
+    var tight = false
+    /// ほかのアプリへ移ったとき
+    var onOpen: () -> Void = {}
+    @Environment(\.openURL) private var openURL
+    @State private var copied = false
+
     private var url: URL { API.base.appending(path: "c/\(id)") }
     private var message: String { friendText(title: song.title, start: start) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            Text("友だちに送る").font(AppFont.jp(20)).accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: tight ? 10 : 18) {
             preview
             Button(action: line) {
                 HStack(spacing: 8) {
@@ -36,7 +64,7 @@ struct SendSheet: View {
                     Text("LINE で送る").font(AppFont.jp(17))
                 }
                 .foregroundStyle(.white)
-                .frame(maxWidth: .infinity).frame(height: 54)
+                .frame(maxWidth: .infinity).frame(height: 56)
                 .background(Color(hex: 0x06C755), in: Capsule())
             }
             .buttonStyle(.plain)
@@ -64,8 +92,6 @@ struct SendSheet: View {
             }
         }
         .foregroundStyle(Color.ink)
-        .padding(.horizontal, 18).padding(.top, 28)
-        .frame(maxHeight: .infinity, alignment: .top)
         .coolHaptic(trigger: copied)
     }
 
@@ -73,7 +99,7 @@ struct SendSheet: View {
     private var preview: some View {
         HStack(spacing: 12) {
             AsyncImage(url: song.artwork(200)) { $0.resizable().scaledToFill() } placeholder: { Color.pale }
-                .frame(width: 60, height: 60)
+                .frame(width: tight ? 44 : 60, height: tight ? 44 : 60)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
@@ -82,7 +108,7 @@ struct SendSheet: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(12)
+        .padding(tight ? 8 : 12)
         .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .accessibilityElement(children: .combine)
     }
@@ -124,6 +150,6 @@ struct SendSheet: View {
         c.percentEncodedQuery = c.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         guard let u = c.url else { return }
         openURL(u)
-        dismiss()
+        onOpen()
     }
 }

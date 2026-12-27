@@ -28,8 +28,8 @@ export const SongHead = ({ song, back, children }: { song: Song; back: string; c
 	);
 };
 
-// スマホの「…」：動画を変える・Apple Music・曲を送る
-export const SongMore = ({ song, onChangeVideo }: { song: Song; onChangeVideo?: () => void }) => {
+// 曲の「…」：動画を変える・Apple Music・曲を送る。音楽アプリを画面に出しているページでは、Apple Music を省く
+export const SongMore = ({ song, onChangeVideo, music = true }: { song: Song; onChangeVideo?: () => void; music?: boolean }) => {
 	const [open, setOpen] = useState(false);
 	const [copied, setCopied] = useState(false);
 	const send = async () => {
@@ -62,7 +62,7 @@ export const SongMore = ({ song, onChangeVideo }: { song: Song; onChangeVideo?: 
 								動画を変える
 							</button>
 						)}
-						{song.storeUrl && (
+						{music && song.storeUrl && (
 							<a role="menuitem" href={song.storeUrl} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>
 								<Music size={16} aria-hidden="true" />
 								Apple Music で聴く

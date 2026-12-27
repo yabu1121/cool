@@ -27,7 +27,7 @@ export const WelcomeSteps = () => (
 );
 
 const Welcome = () => {
-	// 初めて来たときの案内。PC は真ん中に、スマホは下から、一度だけ出す。設定の「使い方」から、もう一度出せる
+	// 初めて来たときの案内。PC は真ん中に、スマホは下から、一度だけ出す
 	const shown = useSyncExternalStore(subscribeWelcome, isWelcomeOpen);
 	const dialog = useRef<HTMLDialogElement>(null);
 
