@@ -100,4 +100,30 @@ test("まだ切り抜きがない曲は、何も流さず「この曲で切り�
 	await expect(page.locator(".sl-video iframe, .fake-yt")).toHaveCount(0);
 	await expect(page.getByRole("link", { name: "この曲で切り抜く" })).toBeVisible();
 	await expect(page.locator(".sl-stats")).toContainText("0本");
+	// 送る切り抜きがないので、「友だちに送る」は出さない
+	await expect(page.getByRole("button", { name: "友だちに送る" })).toHaveCount(0);
+});
+
+test("「友だちに送る」は、いま流している切り抜きを送る。音楽アプリはいつも出ている", async ({ page }) => {
+	await open(page);
+	for (const name of ["Spotify", "YouTube Music"]) await expect(page.getByRole("link", { name })).toBeVisible();
+	await page.getByRole("button", { name: /0:06から0:15/ }).click();
+	await page.getByRole("button", { name: "友だちに送る" }).click();
+	const sheet = page.getByRole("dialog", { name: "友だちに送る" });
+	await expect(sheet.getByText(/0:06$/)).toBeVisible();
+	const href = await sheet.getByRole("link", { name: "LINE で送る" }).getAttribute("href");
+	expect(decodeURIComponent(href ?? "")).toContain("/c/9001");
+});
+
+test("切り抜く画面の一覧の「…」からも、同じ「友だちに送る」が開く", async ({ page }, info) => {
+	await open(page);
+	await page.goto(`/songs/${SONG}/cut?v=${VIDEO}`);
+	if (info.project.name === "phone") await page.getByRole("button", { name: /この曲の切り抜き/ }).click();
+	await page.locator(".sg-clips li").first().getByRole("button", { name: "その他" }).click();
+	await page.getByRole("button", { name: "友だちに送る" }).click();
+	await expect(page.getByRole("dialog", { name: "友だちに送る" }).getByRole("link", { name: "LINE で送る" })).toBeVisible();
+	// 送る画面だけを閉じる。スマホでは、下の一覧は開いたまま
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("dialog", { name: "友だちに送る" })).toHaveCount(0);
+	await expect(page.locator(".sg-clips li").first()).toBeVisible();
 });

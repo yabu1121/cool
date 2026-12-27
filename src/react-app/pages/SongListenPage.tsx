@@ -1,12 +1,14 @@
-import { AudioLines, Scissors, Zap } from "lucide-react";
+import { AudioLines, Scissors, Send, Zap } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, clock, cutPath, kindOf, songLength, type Moment, type Song, type SongDetail } from "../api";
 import { fetchCached, peek, seenSong } from "../cache";
 import { track } from "../track";
 import Dial from "../ui/Dial";
+import MusicApps from "../ui/MusicApps";
 import RangeProgress from "../ui/RangeProgress";
 import ReactionBar from "../ui/ReactionBar";
+import SendSheet from "../ui/SendSheet";
 import { SongHead, SongMore } from "../ui/SongHead";
 import { blockedAuthors, visibleTo } from "../ui/store";
 import { useSmoothTime } from "../ui/useSmoothTime";
@@ -74,6 +76,8 @@ const Listen = ({ id }: { id: string }) => {
 	const [muted, setMuted] = useState(false);
 	// 流せなかった動画
 	const [broken, setBroken] = useState<string | null>(null);
+	// 「友だちに送る」を開いている切り抜き
+	const [sending, setSending] = useState<Moment | null>(null);
 	const player = useRef<PlayerHandle>(null);
 	const smooth = useSmoothTime(now, playing, jumps);
 
@@ -195,11 +199,26 @@ const Listen = ({ id }: { id: string }) => {
 		/>
 	);
 
-	const cut = (
-		<Link to={cutPath(id)} state={{ song }} className="btn yellow sl-cut">
-			<Scissors size={18} aria-hidden="true" />
-			この曲で切り抜く
-		</Link>
+	// 送るのは、いま流している切り抜き。まだ切り抜きがない曲では「この曲で切り抜く」だけを出す
+	const current = moments.find(isOn) ?? null;
+	const actions = (
+		<div className="sl-actions">
+			{current && (
+				<button type="button" className="btn yellow sl-cut" onClick={() => setSending(current)}>
+					<Send size={18} aria-hidden="true" />
+					友だちに送る
+				</button>
+			)}
+			<Link to={cutPath(id)} state={{ song }} className={`btn sl-cut ${current ? "pale" : "yellow"}`}>
+				<Scissors size={18} aria-hidden="true" />
+				この曲で切り抜く
+			</Link>
+		</div>
+	);
+	const apps = (
+		<div className="sl-apps">
+			<MusicApps song={song} />
+		</div>
 	);
 
 	const list = (
@@ -223,12 +242,7 @@ const Listen = ({ id }: { id: string }) => {
 		<div className="song-page sg sl" aria-busy={!detail}>
 			<div className="sg-main">
 				<SongHead song={song} back="/">
-					{wide && song.storeUrl && (
-						<a className="sg-pill link" href={song.storeUrl} target="_blank" rel="noopener noreferrer">
-							Apple Music で聴く
-						</a>
-					)}
-					<SongMore song={song} />
+					<SongMore song={song} music={false} />
 				</SongHead>
 				{screen}
 				{clip && video && (
@@ -266,19 +280,26 @@ const Listen = ({ id }: { id: string }) => {
 								{clock(clip.start)} – {clock(clip.end)}
 							</p>
 						)}
-						{wide && cut}
+						{wide && apps}
 					</div>
 				</div>
 				{error && <p className="error">{error}</p>}
 				{!wide && list}
+				{!wide && apps}
 			</div>
-			{wide && <aside className="sg-panel">{list}</aside>}
-			{!wide && <div className="sl-bottom">{cut}</div>}
+			{wide && (
+				<aside className="sg-panel">
+					{list}
+					{actions}
+				</aside>
+			)}
+			{!wide && <div className="sl-bottom">{actions}</div>}
+			{sending && <SendSheet moment={sending} song={song} onClose={() => setSending(null)} />}
 		</div>
 	);
 };
 
-// 曲のページ（聴く画面）：動画 → 区間の中の進み → 円盤と数 → この曲の切り抜き（反応の多い順）→「この曲で切り抜く」。iOS の SongDetailView と同じ形
+// 曲のページ（聴く画面）：動画 → 区間の中の進み → 円盤と数 → この曲の切り抜き（反応の多い順）→ 音楽アプリ →「友だちに送る」「この曲で切り抜く」。iOS の SongDetailView と同じ形
 const SongListenPage = () => {
 	const { id = "" } = useParams();
 	const [params] = useSearchParams();
