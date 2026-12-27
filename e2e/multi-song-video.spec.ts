@@ -1,5 +1,6 @@
-import { expect, test } from "@playwright/test";
-import { checkPastedVideo, findSongsInVideo, songTitlesInVideo } from "../src/worker/youtube";
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures";
+import { checkPastedVideo, listedSongs, songTitlesInVideo } from "../src/worker/youtube";
 
 const artistName = "おいしくるメロンパン";
 const medley = {
@@ -20,19 +21,56 @@ test("does not split a single song", () => {
 	expect(songTitlesInVideo({ title: "「Fate/Zero」", channel: "x" })).toEqual([]);
 });
 
-test("finds each listed song in order and prefers the channel artist", async () => {
-	const other = { ...second, id: "3", artistName: "someone else" };
-	const remake = { ...second, id: "4", title: "シュガーサーフ_remember take" };
-	const search = async (term: string) => (term.includes(first.title) ? [first] : [remake, other, second]);
-	expect((await findSongsInVideo(medley, search)).map((s) => s.id)).toEqual(["1", "2"]);
+test("returns one search term per listed song", () => {
+	expect(listedSongs(medley)).toEqual([
+		{ title: first.title, artist: artistName, query: `${artistName} ${first.title}` },
+		{ title: second.title, artist: artistName, query: `${artistName} ${second.title}` },
+	]);
+	expect(listedSongs({ title: "ヨルシカ「ただ君に晴れ」", channel: "ヨルシカ" })).toEqual([]);
 });
 
-test("keeps the other song when one search fails", async () => {
-	const search = async (term: string) => {
-		if (term.includes(first.title)) throw new Error("itunes 503");
-		return [second];
-	};
-	expect((await findSongsInVideo(medley, search)).map((s) => s.id)).toEqual(["2"]);
+const track = (song: typeof first, name = song.title, artist = song.artistName) => ({
+	kind: "song",
+	trackId: Number(song.id),
+	trackName: name,
+	artistId: 9,
+	artistName: artist,
+	trackTimeMillis: song.durationMs,
+});
+
+const pasteMedley = async (page: Page, results: (term: string) => object[] | null) => {
+	await page.route("**/api/resolve", (r) =>
+		r.fulfill({
+			json: { youtubeId: "hmsOlZhyfGc", start: null, video: medley, query: listedSongs(medley)[0]?.query, listed: listedSongs(medley), candidates: [] },
+		}),
+	);
+	await page.route("https://i.ytimg.com/**", (r) => r.abort());
+	await page.route(/itunes\.apple\.com\/search/, (r) => {
+		const found = results(new URL(r.request().url()).searchParams.get("term") ?? "");
+		return found ? r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { results: found } }) : r.fulfill({ status: 503 });
+	});
+	await page.goto("/songs");
+	await page.getByRole("searchbox").fill("https://www.youtube.com/watch?v=hmsOlZhyfGc&list=RDhmsOlZhyfGc&start_radio=1");
+	return page.getByRole("radiogroup", { name: "どの曲ですか？" }).getByRole("radio");
+};
+
+test("shows every listed song in order and lets the second one be picked", async ({ page }) => {
+	const choices = await pasteMedley(page, (term) =>
+		term.includes(first.title)
+			? [track({ ...first, id: "5" }, "水仙"), track(first)]
+			: [track({ ...second, id: "4" }, "シュガーサーフ_remember take"), track({ ...second, id: "3" }, second.title, "someone else"), track(second)],
+	);
+	await expect(choices).toHaveCount(2);
+	await expect(choices.nth(0)).toContainText(first.title);
+	await expect(choices.nth(1)).toContainText(`${second.title}${artistName}`);
+	await choices.nth(1).click();
+	await expect(choices.nth(1)).toHaveAttribute("aria-checked", "true");
+});
+
+test("keeps the other song when one search fails", async ({ page }) => {
+	const choices = await pasteMedley(page, (term) => (term.includes(first.title) ? null : [track(second)]));
+	await expect(choices).toHaveCount(1);
+	await expect(choices).toContainText(second.title);
 });
 
 test("allows a longer video only when it lists several songs", () => {

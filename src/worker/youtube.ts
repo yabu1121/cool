@@ -120,21 +120,10 @@ export const titleMatches = (videoTitle: string, title: string, artist: string) 
 		.some((part) => squash(part) === t);
 };
 
-// 曲が並んだ動画の候補を、動画に出てくる順に1曲ずつ探す。曲名が同じものだけを残し、チャンネルと同じ名前のアーティストを先に選ぶ
-export const findSongsInVideo = async <T extends { id: string; title: string; artistName: string }>(
-	video: VideoInfo,
-	search: (term: string) => Promise<T[]>,
-): Promise<T[]> => {
+// 曲が並んだ動画の、曲ごとの検索語。サーバーからは Apple に断られるので、探すのは受け取った側（web・アプリ）がする
+export const listedSongs = (video: VideoInfo): { title: string; artist: string; query: string }[] => {
 	const artist = artistFromChannel(video.channel);
-	const picked = await Promise.all(
-		songTitlesInVideo(video).map(async (title) => {
-			const found = await search(`${artist} ${title}`.trim()).catch((): T[] => []);
-			const same = found.filter((s) => squash(baseTitle(s.title)) === squash(baseTitle(title)));
-			return same.find((s) => squash(norm(s.artistName)) === squash(norm(artist))) ?? same[0];
-		}),
-	);
-	const songs = picked.filter((s): s is NonNullable<typeof s> => s !== undefined);
-	return [...new Map(songs.map((s) => [s.id, s])).values()];
+	return songTitlesInVideo(video).map((title) => ({ title, artist, query: `${artist} ${title}`.trim() }));
 };
 
 export type VideoKind = "official" | "live" | "cover" | "other";

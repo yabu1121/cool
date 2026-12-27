@@ -1,9 +1,6 @@
 import { type RefObject, useEffect, useState } from "react";
 import { api, isYoutubeLink, type Song } from "./api";
-
-const VERSION = /\s*[(（[［【][^)）\]］】]*[)）\]］】]\s*$/;
-
-const titleKey = (title: string) => (title.replace(VERSION, "").trim() || title).normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+import { titleKey, VERSION } from "./itunes";
 
 export const oneEach = (songs: Song[]) => {
 	const groups = new Map<string, Song[]>();
