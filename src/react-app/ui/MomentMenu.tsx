@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { track } from "../track";
-import { api, clipUrl, REPORT_REASONS, shareText, type Moment, type Song } from "../api";
+import { api, REPORT_REASONS, type Moment, type Song } from "../api";
 import { More } from "./Icons";
+import SendSheet from "./SendSheet";
 import { blockedAuthors, reportedMoments } from "./store";
 
 type Props = { moment: Moment; song: Song; mine?: boolean; onDelete?: () => Promise<void> };
@@ -9,16 +9,17 @@ type Props = { moment: Moment; song: Song; mine?: boolean; onDelete?: () => Prom
 const MomentMenu = ({ moment, song, mine = false, onDelete }: Props) => {
 	const [mode, setMode] = useState<"closed" | "menu" | "report" | "block" | "delete">("closed");
 	const [busy, setBusy] = useState(false);
-	const [copied, setCopied] = useState(false);
+	const [sending, setSending] = useState(false);
 	const reported = reportedMoments.use().includes(moment.id);
-	const url = clipUrl(moment.id);
-	const text = shareText(song, moment);
 
 	if (mode === "closed") {
 		return (
-			<button type="button" className="icon-btn" style={{ background: "none" }} aria-label="その他" onClick={() => setMode("menu")}>
-				<More />
-			</button>
+			<>
+				<button type="button" className="icon-btn" style={{ background: "none" }} aria-label="その他" onClick={() => setMode("menu")}>
+					<More />
+				</button>
+				{sending && <SendSheet moment={moment} song={song} onClose={() => setSending(false)} />}
+			</>
 		);
 	}
 
@@ -91,43 +92,15 @@ const MomentMenu = ({ moment, song, mine = false, onDelete }: Props) => {
 
 	return (
 		<span className="menu-pop">
-			<a
-				href={`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`}
-				target="_blank"
-				rel="noopener noreferrer"
-				onClick={() => track("share", { momentId: moment.id, detail: "x" })}
-			>
-				X
-			</a>
-			<a
-				href={`https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`}
-				target="_blank"
-				rel="noopener noreferrer"
-				onClick={() => track("share", { momentId: moment.id, detail: "line" })}
-			>
-				LINE
-			</a>
 			<button
 				type="button"
-				onClick={async () => {
-					track("share", { momentId: moment.id, detail: "copy" });
-					await navigator.clipboard.writeText(`${text}\n${url}`);
-					setCopied(true);
+				onClick={() => {
+					setMode("closed");
+					setSending(true);
 				}}
 			>
-				{copied ? "コピーした" : "リンクをコピー"}
+				友だちに送る
 			</button>
-			{typeof navigator.share === "function" && (
-				<button
-					type="button"
-					onClick={() => {
-						track("share", { momentId: moment.id, detail: "native" });
-						navigator.share({ title: "cool", text, url }).catch(() => undefined);
-					}}
-				>
-					その他
-				</button>
-			)}
 			{mine && onDelete && (
 				<button type="button" onClick={() => setMode("delete")}>
 					削除

@@ -1,4 +1,4 @@
-import { Clock, List, Minus, Plus, RotateCcw, RotateCw, Scissors, Send, SquarePlay } from "lucide-react";
+import { Clock, List, Minus, Plus, RotateCcw, RotateCw, Scissors, SquarePlay } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, clock, KINDS, kindOf, parseClock, songLength, timeAgo, type Kind, type Moment, type Song, type SongDetail, type Video } from "../api";
@@ -9,7 +9,7 @@ import { Check, Chevron, NavIcon, Pause, Play } from "../ui/Icons";
 import { NAV_ICONS } from "../ui/navIcons";
 import MomentMenu from "../ui/MomentMenu";
 import ReactionBar from "../ui/ReactionBar";
-import SendSheet from "../ui/SendSheet";
+import SendPanel from "../ui/SendPanel";
 import VideoPicker from "../ui/VideoPicker";
 import { track } from "../track";
 import LoginNudge from "../ui/LoginNudge";
@@ -134,8 +134,6 @@ const SongPage = () => {
 	);
 	const [posting, setPosting] = useState(false);
 	const [formError, setFormError] = useState<string | null>(null);
-	// 投稿したあとの「友だちに送る」
-	const [sending, setSending] = useState(false);
 	const [posted, setPosted] = useState<Posted | null>(null);
 	const [note, setNote] = useState("");
 	const [typed, setTyped] = useState("");
@@ -562,6 +560,10 @@ const SongPage = () => {
 							</p>
 						</div>
 					</div>
+					<section className="posted-send" aria-label="友だちに送る">
+						<p className="posted-send-title">友だちに送る</p>
+						<SendPanel moment={posted.moment} song={song} />
+					</section>
 					{posted.moment.body ? (
 						<p className="sg-note-done">{posted.moment.body}</p>
 					) : (
@@ -572,24 +574,23 @@ const SongPage = () => {
 							</button>
 						</div>
 					)}
+					<Link to="/post" className="btn yellow block posted-next">
+						<Scissors size={18} aria-hidden="true" />
+						別の曲を切り抜く
+					</Link>
 					<div className="posted-actions">
-						<button type="button" className="btn dark" onClick={() => setSending(true)}>
-							<Send size={18} aria-hidden="true" />
-							友だちに送る
+						<button type="button" className="btn pale" onClick={() => setPosted(null)}>
+							この曲でもう1つ
 						</button>
 						<Link to="/" className="btn pale">
 							<NavIcon d={NAV_ICONS.feed} size={18} />
 							フィードで見る
 						</Link>
 					</div>
-					{sending && <SendSheet moment={posted.moment} song={song} onClose={() => setSending(false)} />}
 					<LoginNudge />
 					<div className="sg-foot">
 						<button type="button" className="text-btn" onClick={undoPost}>
 							取り消して直す
-						</button>
-						<button type="button" className="text-btn sg-link" onClick={() => setPosted(null)}>
-							この曲でもう1つ
 						</button>
 					</div>
 				</form>
@@ -727,9 +728,10 @@ const SongPage = () => {
 				<section className="sg-panel" aria-label="切り抜く">
 					{current ? (
 						<>
-							<div className="sg-stage-wrap">{stage}</div>
+							{/* 投稿したあとは、送るボタンに場所をゆずる */}
+							{!posted && <div className="sg-stage-wrap">{stage}</div>}
 							{controls}
-							<p className="sg-space">スペースキーでも「ここから」「ここまで」</p>
+							{!posted && <p className="sg-space">スペースキーでも「ここから」「ここまで」</p>}
 						</>
 					) : (
 						<div className="sg-stage-wrap">
@@ -756,7 +758,7 @@ const SongPage = () => {
 			</SongHead>
 			<div className={`sg-middle ${current ? "" : "picking"}`}>
 				{video}
-				{current && stage}
+				{current && !posted && stage}
 			</div>
 			{current && (
 				<section className="sg-panel" aria-label="切り抜く">
