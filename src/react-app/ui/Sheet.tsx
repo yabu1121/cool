@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type SyntheticEvent } from "react";
 import { Close } from "./Icons";
 
 type Props = { open: boolean; onClose: () => void; label: string; children: ReactNode; className?: string };
@@ -15,17 +15,19 @@ const Sheet = ({ open, onClose, label, children, className = "" }: Props) => {
 	}, [open]);
 
 	if (!open) return null;
+	// シートの上に重ねたシートを閉じたとき、その知らせで下のシートまで閉じない
+	const closeSelf = (e: SyntheticEvent) => {
+		if (e.target === e.currentTarget) onClose();
+	};
 	return (
 		<dialog
 			ref={dialog}
 			className={`sheet ${className}`}
 			aria-label={label}
-			onClose={onClose}
-			onCancel={onClose}
-			onClick={(e) => {
-				// 外（dialog の余白）を押したら閉じる
-				if (e.target === e.currentTarget) onClose();
-			}}
+			onClose={closeSelf}
+			onCancel={closeSelf}
+			// 外（dialog の余白）を押したら閉じる
+			onClick={closeSelf}
 		>
 			<div className="sheet-body">
 				<div className="sheet-grip sp-only" aria-hidden="true" />
