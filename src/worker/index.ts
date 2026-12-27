@@ -353,6 +353,8 @@ const versionsOf = async (env: Env, song: typeof songs.$inferSelect) => {
 };
 
 const VIDEO_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
+// 動画の選び方を変えた時刻。これより前に探して公式が見つからなかった曲は、次に開かれたときに一度だけ探し直す
+const VIDEO_RULES_SINCE = Date.parse("2026-12-27T10:56:00Z");
 
 const videoFields = {
 	youtubeId: songVideos.youtubeId,
@@ -365,7 +367,7 @@ const videoFields = {
 
 const listVideos = async (env: Env, song: { id: string; title: string; artistName: string; youtubeId: string | null }) =>
 	(await db(env).select(videoFields).from(songVideos).where(eq(songVideos.songId, song.id)))
-		.filter((v) => v.youtubeId === song.youtubeId || usableVideo(v.title, song))
+		.filter((v) => v.youtubeId === song.youtubeId || usableVideo(v.title, v.channel, song))
 		.map((v) => ({ ...v, kind: classifyVideo(v.title, v.channel, song) }));
 
 const saveVideos = async (env: Env, songId: string, list: VideoCandidate[]) => {
@@ -379,12 +381,20 @@ const saveVideos = async (env: Env, songId: string, list: VideoCandidate[]) => {
 const ensureVideos = async (env: Bindings, song: typeof songs.$inferSelect, listed?: Awaited<ReturnType<typeof listVideos>>) => {
 	let videos = listed ?? (await listVideos(env, song));
 	const fresh = song.videoCheckedAt && Date.now() - song.videoCheckedAt.getTime() < VIDEO_RETRY_MS;
-	if (videos.length === 0 && !fresh && env.YOUTUBE_API_KEY) {
+	const outdated = !videos.some((v) => v.kind === "official") && (song.videoCheckedAt?.getTime() ?? 0) < VIDEO_RULES_SINCE;
+	if (((videos.length === 0 && !fresh) || outdated) && env.YOUTUBE_API_KEY) {
 		const found = await searchVideos(env.YOUTUBE_API_KEY, song).catch(() => null);
 		if (found) {
 			await saveVideos(env, song.id, found);
 			await db(env).update(songs).set({ videoCheckedAt: new Date() }).where(eq(songs.id, song.id));
 			videos = await listVideos(env, song);
+			// 最初に出る動画がカバーなどで、公式が見つかったら公式に替える（投稿済みの切り抜きは、自分の動画を持っているので変わらない）
+			const main = videos.find((v) => v.youtubeId === song.youtubeId);
+			const official = videos.find((v) => v.kind === "official");
+			if (official && (main?.kind === "cover" || main?.kind === "other")) {
+				await db(env).update(songs).set({ youtubeId: official.youtubeId }).where(eq(songs.id, song.id));
+				song = { ...song, youtubeId: official.youtubeId };
+			}
 		}
 	}
 	if (song.youtubeId && !videos.some((v) => v.youtubeId === song.youtubeId)) {
