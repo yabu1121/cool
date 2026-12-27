@@ -8,11 +8,10 @@ struct MomentMenu: View {
     var onDelete: (() async throws -> Void)? = nil
 
     @ObservedObject private var reported = Stores.reported
-    @Environment(\.openURL) private var openURL
     @State private var asking: Ask?
-    @State private var copied = false
+    /// 「友だちに送る」のシート
+    @State private var sharing = false
     @State private var failed: String?
-    @State private var tagged = ""
     /// 報告を送れたとき
     @State private var sent = false
     @State private var sending = false
@@ -22,38 +21,10 @@ struct MomentMenu: View {
         var id: Self { self }
     }
 
-    private var url: URL { API.base.appending(path: "c/\(moment.id)") }
-    private var plain: String { "\(song.title) / \(song.artistName) の \(clock(moment.seconds))" }
-    private var shareMessage: String {
-        tagged.isEmpty ? shareText(title: song.title, artist: song.artistName, start: moment.seconds, end: moment.endSeconds, kind: moment.kind) : tagged
-    }
-
     var body: some View {
         Menu {
             Section {
-                Button {
-                    Track.send(.share, momentId: moment.id, detail: "x")
-                    open("https://x.com/intent/post", ["text": shareMessage, "url": url.absoluteString])
-                } label: {
-                    Label("X で送る", systemImage: "paperplane")
-                }
-                Button {
-                    Track.send(.share, momentId: moment.id, detail: "line")
-                    open("https://social-plugins.line.me/lineit/share", ["url": url.absoluteString, "text": plain])
-                } label: {
-                    Label("LINE で送る", systemImage: "bubble.left")
-                }
-                Button {
-                    Track.send(.share, momentId: moment.id, detail: "copy")
-                    UIPasteboard.general.string = "\(plain)\n\(url.absoluteString)"
-                    copied = true
-                } label: {
-                    Label(copied ? "コピーした" : "リンクをコピー", systemImage: copied ? "checkmark" : "link")
-                }
-                ShareLink(item: url, message: Text(shareMessage)) {
-                    Label("その他", systemImage: "square.and.arrow.up")
-                }
-                .simultaneousGesture(TapGesture().onEnded { Track.send(.share, momentId: moment.id, detail: "native") })
+                Button { sharing = true } label: { Label("友だちに送る", systemImage: "paperplane") }
             }
             Section {
                 if mine, onDelete != nil {
@@ -74,7 +45,7 @@ struct MomentMenu: View {
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("その他")
-        .onAppear { if tagged.isEmpty { tagged = shareText(title: song.title, artist: song.artistName, start: moment.seconds, end: moment.endSeconds, kind: moment.kind) } }
+        .sheet(isPresented: $sharing) { SendSheet(m: moment, song: song) }
         .confirmationDialog(title, isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible) {
             switch asking {
             case .report:
@@ -109,12 +80,6 @@ struct MomentMenu: View {
         case .delete: "この切り抜きを削除する？元に戻せません。"
         case nil: ""
         }
-    }
-
-    private func open(_ base: String, _ query: [String: String]) {
-        var c = URLComponents(string: base)!
-        c.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }.sorted { $0.name > $1.name }
-        if let u = c.url { openURL(u) }
     }
 
     /// 送れたときだけ「報告済み」にする。送れなかったら、もう一度押せるように残して知らせる

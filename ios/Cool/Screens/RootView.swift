@@ -25,7 +25,7 @@ struct RootView: View {
             ZStack {
                 page(.feed) {
                     // 上に別の画面を出している間は、フィードの音を止める
-                    FeedView(onScreen: tab == .feed && !posting && opened == nil && openedSong == nil).id(feedVersion)
+                    FeedView(onScreen: tab == .feed && !posting && opened == nil && openedSong == nil && !guideOpen).id(feedVersion)
                 }
                 page(.explore) { NavigationStack { ExploreView().settingsDestinations() } }
                 page(.ranking) { NavigationStack { RankingView().settingsDestinations() } }
@@ -42,9 +42,13 @@ struct RootView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .fullScreenCover(isPresented: Binding(get: { !prefs.onboarded }, set: { if !$0 { finishOnboarding() } })) {
-            Onboarding { finishOnboarding() }
+        .accessibilityHidden(guideOpen)
+        .overlay {
+            if guideOpen {
+                Guide(first: !prefs.onboarded) { closeGuide() }.transition(.opacity)
+            }
         }
+        .animation(.easeOut(duration: 0.2), value: guideOpen)
         .sheet(item: $release) { ReleaseSheet(release: $0) }
         .onAppear(perform: showRelease)
         .fullScreenCover(isPresented: $posting) {
@@ -124,7 +128,11 @@ struct RootView: View {
         }
     }
 
-    private func finishOnboarding() {
+    private var guideOpen: Bool { !prefs.onboarded || prefs.guiding }
+
+    private func closeGuide() {
+        prefs.guiding = false
+        guard !prefs.onboarded else { return }
         prefs.onboarded = true
         // 初めての人には、同じ版の「新しくなりました」は出さない
         prefs.releaseSeen = Release.current

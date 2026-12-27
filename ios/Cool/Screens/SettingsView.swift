@@ -61,8 +61,7 @@ struct SettingsView: View {
                 }
             }
             Section {
-                // もう一度、初めて開いたときの案内を出す
-                Button { prefs.onboarded = false } label: {
+                Button { prefs.guiding = true } label: {
                     IconLabel(title: "使い方", symbol: "questionmark.circle.fill", color: .skyDeep)
                 }
                 .foregroundStyle(Color.ink)

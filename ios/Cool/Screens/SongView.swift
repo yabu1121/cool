@@ -27,8 +27,6 @@ struct SongView: View {
     @State private var draft: (Double, Double)?
     @State private var posting = false
     @State private var posted: Moment?
-    /// 投稿したあとの「友だちに送る」
-    @State private var sending = false
     @State private var formError: String?
     /// ほかのタブや画面へ移ったとき流れていたか。戻ったら流し直す
     @State private var resumeOnReturn = false
@@ -74,7 +72,8 @@ struct SongView: View {
                 Spacer(minLength: 0)
                 VStack(spacing: 14) {
                     videoArea
-                    stage
+                    // 投稿したあとは、送るボタンに場所をゆずる
+                    if posted == nil { stage }
                 }
                 Spacer(minLength: 0)
                 panel
@@ -306,7 +305,14 @@ struct SongView: View {
                 switch step {
                 case 2: markingPanel
                 case 3: if let d = draft { draftingPanel(d) }
-                case 4: if let m = posted { postedPanel(m) }
+                case 4:
+                    if let m = posted {
+                        // 画面の低い iPhone では、パネルの中だけをなぞって送れるように
+                        ViewThatFits(in: .vertical) {
+                            postedPanel(m)
+                            ScrollView { postedPanel(m) }.scrollIndicators(.hidden)
+                        }
+                    }
                 default: listeningPanel
                 }
                 if let formError { Text(formError).font(AppFont.jp(12)).foregroundStyle(.red) }
@@ -318,8 +324,7 @@ struct SongView: View {
         }
         .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 28)
         .frame(maxWidth: .infinity)
-        .background(.white, in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
-        .shadow(color: .black.opacity(0.08), radius: 16, y: -4)
+        .background(.white.shadow(.drop(color: .black.opacity(0.08), radius: 16, y: -4)), in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
     }
 
     private func steps(_ n: Int) -> some View {
@@ -447,6 +452,14 @@ struct SongView: View {
                 Spacer()
             }
             .accessibilityElement(children: .combine)
+            if let song {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("友だちに送る").font(AppFont.jp(17)).accessibilityAddTraits(.isHeader)
+                    SendPanel(id: m.id, song: song, start: m.seconds, end: m.endSeconds, kind: m.kind, tight: true)
+                }
+                .padding(12)
+                .background(Color.paper, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            }
             if m.body.isEmpty {
                 HStack(spacing: 8) {
                     TextField("一言（なくてもいい）", text: $note).font(AppFont.jp(15, bold: false))
@@ -458,22 +471,19 @@ struct SongView: View {
             } else {
                 Text(m.body).font(AppFont.jp(15)).frame(maxWidth: .infinity, alignment: .leading).lineLimit(2)
             }
-            HStack(spacing: 8) {
-                Button { sending = true } label: {
-                    Label("友だちに送る", systemImage: "paperplane.fill").font(AppFont.jp(15)).frame(maxWidth: .infinity, minHeight: 46)
-                }
-                .buttonStyle(BigButton(fill: .ink, text: .white))
-                .sheet(isPresented: $sending) {
-                    if let song {
-                        SendSheet(id: m.id, song: song, start: m.seconds, end: m.endSeconds, kind: m.kind)
-                            .presentationDetents([.height(370)])
-                            .presentationDragIndicator(.visible)
-                            .presentationBackground(Color.paper)
-                    }
-                }
-                Button { navigate(.feed) } label: { Text("フィードで見る").font(AppFont.jp(15)).frame(maxWidth: .infinity, minHeight: 46) }
-                    .buttonStyle(BigButton(fill: .pale, text: .ink))
+            Button { navigate(.post) } label: {
+                Label("別の曲を切り抜く", systemImage: "scissors").font(AppFont.jp(16)).frame(maxWidth: .infinity, minHeight: 50)
             }
+            .buttonStyle(BigButton(fill: .sun, text: .ink))
+            HStack(spacing: 8) {
+                Button {
+                    posted = nil
+                    draft = nil
+                    setLoop(nil)
+                } label: { Text("この曲でもう1つ").font(AppFont.jp(14)).frame(maxWidth: .infinity, minHeight: 44) }
+                Button { navigate(.feed) } label: { Text("フィードで見る").font(AppFont.jp(14)).frame(maxWidth: .infinity, minHeight: 44) }
+            }
+            .buttonStyle(BigButton(fill: .pale, text: .ink))
             if auth.user == nil {
                 HStack(spacing: 8) {
                     Text("ログインすると、別の端末でも自分の切り抜きが見られます").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
@@ -484,12 +494,7 @@ struct SongView: View {
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .background(Color.paper, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            HStack {
-                Button("取り消して直す") { undoPost(m) }.foregroundStyle(Color.sub).disabled(undoing)
-                Spacer()
-                Button("この曲でもう1つ") { posted = nil; draft = nil; setLoop(nil) }.foregroundStyle(Color.skyInk)
-            }
-            .font(AppFont.jp(13))
+            Button("取り消して直す") { undoPost(m) }.font(AppFont.jp(13)).foregroundStyle(Color.sub).disabled(undoing)
         }
     }
 
