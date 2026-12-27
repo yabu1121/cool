@@ -23,7 +23,12 @@ type YTNamespace = {
 		opts: {
 			videoId: string;
 			playerVars?: Record<string, number | string>;
-			events?: { onReady?: () => void; onError?: (e: { data: number }) => void; onStateChange?: (e: { data: number }) => void };
+			events?: {
+				onReady?: () => void;
+				onError?: (e: { data: number }) => void;
+				onStateChange?: (e: { data: number }) => void;
+				onAutoplayBlocked?: () => void;
+			};
 		},
 	) => YTPlayer;
 };
@@ -53,9 +58,9 @@ const RELOAD_RETRY_MS = 4000;
 const ENDED = 0;
 const PLAYING = 1;
 const BUFFERING = 3;
-const AUTOPLAY_GRACE_MS = 1200;
-// 2本目からは読み込みに時間がかかることがあるので、止められたと決めるまで長めに待つ
-const RELOAD_GRACE_MS = 3000;
+// 自動再生が止められた合図（onAutoplayBlocked）が届かないブラウザのための保険。
+// 読み込みが遅いだけのときも同じ「未開始」に見えるので、短くすると、遅い回線で音を消してしまう
+const BLOCKED_FALLBACK_MS = 10_000;
 const TICK_MS = 200;
 
 let apiReady: Promise<YTNamespace> | null = null;
@@ -132,18 +137,26 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 
 	// 自動再生が止められたら、音を消して流し直す（ブラウザは触っていない音つき再生を止めることがある）
 	const graceTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-	const watchAutoplay = (p: YTPlayer, wait = AUTOPLAY_GRACE_MS) => {
+	// 流し直すのは動画1本につき1回だけ（省電力モードなど、音なしでも止められるときにくり返さないように）
+	const retried = useRef(false);
+	const playMuted = (p: YTPlayer, why: string) => {
 		clearTimeout(graceTimer.current);
+		// 人が止めたものは、止められたと見なして流し直さない
+		if (userPaused.current || retried.current) return;
+		retried.current = true;
+		debug("autoplay blocked, muting", { why, state: p.getPlayerState() });
+		p.mute();
+		p.playVideo();
+		mutedRef.current(true);
+	};
+	const watchAutoplay = (p: YTPlayer) => {
+		clearTimeout(graceTimer.current);
+		retried.current = false;
 		graceTimer.current = setTimeout(() => {
-			// 人が止めたものは、止められたと見なして流し直さない
-			if (userPaused.current) return;
 			const state = p.getPlayerState();
 			if (state === PLAYING || state === BUFFERING) return;
-			debug("autoplay blocked, muting", { state });
-			p.mute();
-			p.playVideo();
-			mutedRef.current(true);
-		}, wait);
+			playMuted(p, "timeout");
+		}, BLOCKED_FALLBACK_MS);
 	};
 
 	// プレーヤーは1回だけ作る。動画が変わったら下の effect で読み込み直す
@@ -219,6 +232,10 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 						debug("error", e.data);
 						errorRef.current();
 					},
+					onAutoplayBlocked: () => {
+						// 準備ができる前の分は、onReady で流し始めたときにもう一度届く
+						if (ready.current) playMuted(p, "event");
+					},
 					onStateChange: (e) => debug("state", e.data, p.getVideoData?.()?.video_id, p.getCurrentTime().toFixed(1)),
 					onReady: () => {
 						debug("ready", first);
@@ -230,12 +247,13 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 							p.mute();
 							mutedRef.current(true);
 						}
+						// 合図が先に届いても見落とさないよう、流し始める前に見張る
+						watchAutoplay(p);
 						// 読み込み中に動画が変わっていたら、今の動画を読み込む
 						if (videoRef.current !== first) {
 							loaded.current = videoRef.current;
 							p.loadVideoById({ videoId: videoRef.current, startSeconds: startRef.current ?? 0 });
 						} else p.playVideo();
-						watchAutoplay(p);
 						ticker = setInterval(() => check(p), TICK_MS);
 					},
 				},
@@ -259,7 +277,7 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 			player.current = null;
 			mount.remove();
 		};
-		// oxlint-disable-next-line react/exhaustive-deps -- プレーヤーは1回だけ作る。watchAutoplay は ref しか読まない
+		// oxlint-disable-next-line react/exhaustive-deps -- プレーヤーは1回だけ作る。watchAutoplay と playMuted は ref しか読まない
 	}, []);
 
 	useEffect(() => {
@@ -269,8 +287,8 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 		loaded.current = videoId;
 		loadedAt.current = Date.now();
 		userPaused.current = false;
+		watchAutoplay(p);
 		p.loadVideoById({ videoId, startSeconds: startRef.current ?? 0 });
-		watchAutoplay(p, RELOAD_GRACE_MS);
 		// oxlint-disable-next-line react/exhaustive-deps -- 動画が変わったときだけ読み込み直す
 	}, [videoId]);
 

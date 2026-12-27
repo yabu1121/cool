@@ -1,5 +1,5 @@
 import { forget } from "./cache";
-import { lookupItunes, searchItunes } from "./itunes";
+import { lookupItunes, searchItunes, searchListedItunes } from "./itunes";
 
 export type Song = {
 	id: string;
@@ -69,11 +69,19 @@ export type Video = { youtubeId: string; title: string; channel: string; seconds
 
 export type SongDetail = { song: Song; videos?: Video[]; moments: Moment[]; ownIds?: number[] };
 
+export type ListedSong = {
+	title: string;
+	artist: string;
+	query: string;
+};
+
 export type Resolved = {
 	youtubeId: string;
 	start: number | null;
 	video: { title: string; channel: string };
 	query: string;
+	// 1本の動画に並んだ曲。1曲だけの動画では空
+	listed?: ListedSong[];
 	candidates: Song[];
 };
 
@@ -193,7 +201,8 @@ export const api = {
 	resolve: async (url: string) => {
 		const r = await request<Resolved>("/api/resolve", sendJson("POST", { url }));
 		if (r.candidates.length > 0 || !r.query) return r;
-		const found = await searchItunes(r.query).catch(() => []);
+		const listed = await searchListedItunes(r.listed ?? []);
+		const found = listed.length > 0 ? listed : await searchItunes(r.query).catch(() => []);
 		return { ...r, candidates: found.slice(0, 8).map((s) => ({ ...s, youtubeId: null })) };
 	},
 	saveSong: (song: Song) => request<{ ok: true }>("/api/songs", sendJson("POST", { song })),

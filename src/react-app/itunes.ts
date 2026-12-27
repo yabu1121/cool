@@ -1,4 +1,8 @@
-import type { Song } from "./api";
+import type { ListedSong, Song } from "./api";
+
+export const VERSION = /\s*[(（[［【][^)）\]］】]*[)）\]］】]\s*$/;
+
+export const titleKey = (title: string) => (title.replace(VERSION, "").trim() || title).normalize("NFKC").toLowerCase().replace(/\s+/g, "");
 
 type Track = {
 	kind?: string;
@@ -34,6 +38,21 @@ const get = async (path: string, params: Record<string, string>, signal?: AbortS
 };
 
 export const searchItunes = (term: string, signal?: AbortSignal) => get("search", { term, entity: "song", limit: "20" }, signal);
+
+// 1本の動画に並んだ曲を1曲ずつ探し、並び順に返す。曲名が同じものだけを残し、動画のアーティストの曲を先に選ぶ
+export const searchListedItunes = async (listed: ListedSong[]) => {
+	const picked = await Promise.all(
+		listed.map(async ({ title, artist, query }) => {
+			const found = await searchItunes(query).catch((): Song[] => []);
+			const same = found.filter((s) => titleKey(s.title) === titleKey(title));
+			const own = same.filter((s) => titleKey(s.artistName) === titleKey(artist));
+			const pool = own.length > 0 ? own : same;
+			return pool.find((s) => !VERSION.test(s.title)) ?? pool[0];
+		}),
+	);
+	const songs = picked.filter((s): s is Song => s !== undefined);
+	return [...new Map(songs.map((s) => [s.id, s])).values()];
+};
 
 // 曲の情報をまとめて引く。渡した番号の順に並べて返す
 export const lookupManyItunes = async (ids: string[]) => {

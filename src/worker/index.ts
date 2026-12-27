@@ -31,6 +31,7 @@ import {
 	classifyVideo,
 	fetchVideoDetails,
 	fetchVideoInfo,
+	listedSongs,
 	parseYoutubeLink,
 	searchVideos,
 	songQueryFromVideo,
@@ -466,8 +467,10 @@ app.post("/api/resolve", async (c) => {
 	const video = await fetchVideoInfo(link.id).catch(() => null);
 	if (!video) return c.json({ error: "この動画の情報を取れませんでした（埋め込みできない動画かもしれません）" }, 404);
 
-	const query = songQueryFromVideo(video);
-	const found = await searchSongs(query).catch(() => []);
+	const listed = listedSongs(video);
+	// listed を知らない版のアプリは query だけで探すので、1曲目の検索語を渡す
+	const query = listed[0]?.query ?? songQueryFromVideo(video);
+	const found = listed.length ? [] : await searchSongs(query).catch(() => []);
 	const variant = (t: string) => VARIANT.test(t) && !VARIANT.test(video.title);
 	const top = [...found].sort((a, b) => Number(variant(a.title)) - Number(variant(b.title))).slice(0, 8);
 	const known = top.length
@@ -487,6 +490,7 @@ app.post("/api/resolve", async (c) => {
 		start: link.start,
 		video,
 		query,
+		listed,
 		candidates: top.map((s) => ({ ...s, youtubeId: videoOf.get(s.id) ?? null })),
 	});
 });

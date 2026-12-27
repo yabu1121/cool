@@ -11,10 +11,10 @@ const FAKE_YT = `
       setInterval(() => { if (this.state === 1) this.t += 0.25; }, 250);
       setTimeout(() => opts.events && opts.events.onReady && opts.events.onReady(), 50);
     }
-    playVideo() { if (window.__forceMuted && !this.muted) return; this.state = 1; } pauseVideo() { this.state = 2; }
-    seekTo(s) { this.t = s; } loadVideoById(o) { window.__ytLoads.push(o.videoId); if (window.__ytLoadDelay) { setTimeout(() => { this.vid = o.videoId; this.t = o.startSeconds || 0; }, window.__ytLoadDelay); } else { this.vid = o.videoId; this.t = o.startSeconds || 0; } this.state = 1; }
+    playVideo() { window.__ytPlays = (window.__ytPlays || 0) + 1; if (window.__blockAutoplay && (window.__blockAutoplay === "always" || !this.muted)) { window.__ytBlockedAt = window.__ytBlockedAt || performance.now(); setTimeout(() => this.opts.events.onAutoplayBlocked && this.opts.events.onAutoplayBlocked(), 20); return; } if (window.__forceMuted && !this.muted) return; this.state = 1; } pauseVideo() { this.state = 2; }
+    seekTo(s) { this.t = s; } loadVideoById(o) { window.__ytLoads.push(o.videoId); if (window.__ytStartDelay) { this.vid = o.videoId; this.t = o.startSeconds || 0; this.state = -1; setTimeout(() => { this.state = 1; }, window.__ytStartDelay); return; } if (window.__ytLoadDelay) { setTimeout(() => { this.vid = o.videoId; this.t = o.startSeconds || 0; }, window.__ytLoadDelay); } else { this.vid = o.videoId; this.t = o.startSeconds || 0; } this.state = 1; }
     getVideoData() { return { video_id: this.vid }; }
-    mute() { this.muted = true; } unMute() { this.muted = false; } isMuted() { return this.muted; }
+    mute() { this.muted = true; window.__ytMutedAt = window.__ytMutedAt || performance.now(); } unMute() { this.muted = false; } isMuted() { return this.muted; }
     getCurrentTime() { return this.t; } getPlayerState() { return this.state; } destroy() { this.box.remove(); }
     setOption() {} unloadModule() {}
     setVolume(v) { window.__ytVolume = v; }

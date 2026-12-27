@@ -402,7 +402,8 @@ const FeedPage = () => {
 		if (slide) ro.observe(slide);
 		return () => ro.disconnect();
 		// お返しに替わると、枠の大きさは同じまま位置だけ動くので、そのときも合わせ直す
-	}, [active, shown, currentVideo, replyTo, reacting]);
+		// 使い方ガイドを閉じるとプレーヤーが置かれるので、そのときも合わせる
+	}, [active, shown, currentVideo, replyTo, reacting, guiding]);
 	useEffect(() => {
 		if (activeId) track("feed_view", { momentId: activeId, detail: tab });
 	}, [activeId, active, tab]);

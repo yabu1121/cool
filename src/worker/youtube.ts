@@ -54,6 +54,15 @@ const NOISE = [
 	/-\s*topic$/i,
 ];
 
+// 1本の動画から探す曲の上限（曲ごとに Apple へ問い合わせるため）
+const MAX_TITLES = 8;
+
+const artistFromChannel = (channel: string) =>
+	channel
+		.replace(/\s*-\s*Topic$/i, "")
+		.replace(/\s*(official|公式).*$/i, "")
+		.trim();
+
 export const songQueryFromVideo = ({ title, channel }: VideoInfo): string => {
 	let t = title;
 	for (const re of NOISE) t = t.replace(re, " ");
@@ -61,16 +70,27 @@ export const songQueryFromVideo = ({ title, channel }: VideoInfo): string => {
 		.replace(/["“”「」『』]/g, " ")
 		.replace(/\s*[/／|｜]\s*/g, " ")
 		.replace(/\s+-\s+/g, " ");
-	const artist = channel
-		.replace(/\s*-\s*Topic$/i, "")
-		.replace(/\s*(official|公式).*$/i, "")
-		.trim();
+	const artist = artistFromChannel(channel);
 	const cleaned = t.replace(/\s+/g, " ").trim();
 	if (artist && !cleaned.toLowerCase().includes(artist.toLowerCase())) return `${artist} ${cleaned}`.trim();
 	return cleaned;
 };
 
 const squash = (v: string) => v.toLowerCase().replace(/[\s・._-]/g, "");
+
+// 「曲A / 曲B」のように、かっこの中に並んだ曲名を分ける。1曲だけなら空を返す。
+// 半角の / は曲名の一部のこともある（Fate/Zero など）ので、横に空白があるときだけ区切りとみなす
+export const songTitlesInVideo = ({ title, channel }: VideoInfo): string[] => {
+	for (const [, inside = ""] of title.matchAll(/[「『]([^」』]*)[」』]/g)) {
+		const titles = inside
+			.split(/\s*[／｜]\s*|\s+[/|]\s*|[/|]\s+/)
+			.map((t) => t.trim())
+			.filter((t) => t && squash(t) !== squash(artistFromChannel(channel)));
+		const unique = [...new Map(titles.map((t) => [squash(t), t])).values()];
+		if (unique.length > 1) return unique.slice(0, MAX_TITLES);
+	}
+	return [];
+};
 const LIVE = /\blive\b|ライブ|tour|ツアー|武道館|budokan|dome|ドーム|arena|アリーナ|festival|フェス|公演|stage|ステージ/i;
 
 type SearchItem = { id?: { videoId?: string }; snippet?: { title?: string; channelTitle?: string } };
@@ -98,6 +118,12 @@ export const titleMatches = (videoTitle: string, title: string, artist: string) 
 		.replace(norm(artist), " ")
 		.split(/[\s\-–—|/:：「」『』"“”'()（）]+/)
 		.some((part) => squash(part) === t);
+};
+
+// 曲が並んだ動画の、曲ごとの検索語。サーバーからは Apple に断られるので、探すのは受け取った側（web・アプリ）がする
+export const listedSongs = (video: VideoInfo): { title: string; artist: string; query: string }[] => {
+	const artist = artistFromChannel(video.channel);
+	return songTitlesInVideo(video).map((title) => ({ title, artist, query: `${artist} ${title}`.trim() }));
 };
 
 export type VideoKind = "official" | "live" | "cover" | "other";
@@ -135,10 +161,11 @@ export const classifyVideo = (videoTitle: string, channel: string, song: { title
 	return officialChannel(channel, song.artistName) ? "official" : "other";
 };
 
-export const lengthFits = (seconds: number, durationMs: number | null) => {
+// songCount は動画に入っている曲の数。曲が並んだ動画は、そのぶん上限を延ばす
+export const lengthFits = (seconds: number, durationMs: number | null, songCount = 1) => {
 	if (!durationMs) return true;
 	const songSeconds = durationMs / 1000;
-	return seconds >= songSeconds * 0.6 && seconds <= songSeconds + Math.max(180, songSeconds * 0.8);
+	return seconds >= songSeconds * 0.6 && seconds <= (songSeconds + Math.max(180, songSeconds * 0.8)) * songCount;
 };
 
 const isoSeconds = (v: string) => {
@@ -201,7 +228,9 @@ export const checkPastedVideo = (video: VideoInfo, song: { title: string; artist
 	if (!titleMatches(video.title, song.title, song.artistName)) {
 		return "この曲の動画ではないようです。曲名が入った動画のリンクを貼ってください";
 	}
-	if (seconds && !lengthFits(seconds, song.durationMs)) {
+	const titles = songTitlesInVideo(video);
+	const listed = titles.some((t) => squash(baseTitle(t)) === squash(baseTitle(song.title)));
+	if (seconds && !lengthFits(seconds, song.durationMs, listed ? titles.length : 1)) {
 		const clock = (v: number) => `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, "0")}`;
 		return `動画の長さが曲と合いません（曲 ${clock((song.durationMs ?? 0) / 1000)}・動画 ${clock(seconds)}）。曲そのものの動画のリンクを貼ってください`;
 	}
