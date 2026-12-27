@@ -1,4 +1,4 @@
-// 初めて来たときの案内。PC は真ん中に、スマホは下から、一度だけ出す。設定の「使い方」から、もう一度出せる
+// 初めて来たときの案内。PC は真ん中に、スマホは下から、一度だけ出す
 export const SEEN_KEY = "cool:welcome-seen";
 
 let open = (() => {
@@ -13,8 +13,6 @@ const setOpen = (v: boolean) => {
 	open = v;
 	for (const l of listeners) l();
 };
-
-export const showWelcome = () => setOpen(true);
 
 export const closeWelcome = () => {
 	try {

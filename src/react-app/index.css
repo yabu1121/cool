@@ -4325,55 +4325,69 @@ button.srow:hover,
 	}
 }
 
-/* フィードの見かた（4枚）。PC は真ん中の小窓、スマホは下から */
+/* 最初の使い方ガイド（4枚）。暗くした画面の上に、画面いっぱいに近いカードを重ねる。
+   スマホは絵の下に文字、PC は左に絵・右に文字 */
 .guide {
-	width: min(460px, calc(100% - 32px));
-	padding: 22px 28px 28px;
+	position: fixed;
+	inset: 0;
+	width: min(960px, calc(100% - 96px));
+	max-width: none;
+	height: min(640px, calc(100dvh - 80px));
+	max-height: none;
+	margin: auto;
+	padding: 60px 40px 32px;
 	border: 0;
 	border-radius: 28px;
-	background: var(--paper);
+	background: var(--white);
 	color: var(--ink);
-	text-align: center;
+	box-shadow: 0 12px 40px rgba(20, 30, 40, 0.35);
+}
+
+.guide[open] {
+	display: flex;
+	flex-direction: column;
 }
 
 .guide::backdrop {
-	background: rgba(42, 50, 61, 0.45);
+	background: rgba(42, 50, 61, 0.55);
 }
 
-.guide-top {
-	display: flex;
-	justify-content: flex-end;
-	min-height: 28px;
-}
-
-.guide {
-	position: fixed;
+.btn.guide-back {
+	background: var(--pale);
 }
 
 .guide-skip {
 	position: absolute;
 	top: 18px;
-	right: 22px;
+	right: 28px;
+	min-height: 40px;
+	color: var(--ink);
+	font-size: 16px;
 }
 
 .guide-step {
-	display: flex;
-	flex-direction: column;
+	flex: 1;
+	min-height: 0;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
 	align-items: center;
-	gap: 8px;
+	gap: 48px;
 }
 
 .guide-title {
-	margin: 18px 0 0;
-	font-size: 20px;
+	margin: 0 0 6px;
+	font-size: 27px;
+	line-height: 1.4;
 }
 
 .guide-text {
 	margin: 0;
-	min-height: 3.2em;
-	font-size: 13px;
+	font-size: 23px;
 	font-weight: 500;
-	color: var(--sub);
+}
+
+.guide-text span {
+	display: block;
 }
 
 .guide-dots {
@@ -4396,16 +4410,72 @@ button.srow:hover,
 	background: var(--ink);
 }
 
+.guide-nav {
+	display: flex;
+	gap: 10px;
+	width: 100%;
+	max-width: 440px;
+	margin: 0 auto;
+}
+
+.guide-nav .btn {
+	min-height: 60px;
+	font-size: 18px;
+}
+
+.guide-next {
+	flex: 1;
+}
+
+.guide-back {
+	flex: 0 0 38%;
+}
+
+/* フィードの右上：使い方と設定 */
+.fd-corner {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+/* 幅の狭いスマホで、設定が右へはみ出さないように */
+@media (max-width: 359px) {
+	.fd-tabs button {
+		padding: 0 9px;
+		font-size: 12px;
+	}
+
+	.fd-corner {
+		gap: 4px;
+	}
+}
+
+.fd-help {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: var(--yellow);
+	color: var(--ink);
+}
+
 .fg-art {
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	gap: 14px;
-	min-height: 150px;
-	padding: 18px 22px;
-	border-radius: 22px;
-	background: var(--pale);
+	height: 100%;
+	max-height: 340px;
+	min-height: 0;
+	padding: 16px;
+	border-radius: 26px;
+	background: #d5eaf6;
 	color: var(--ink);
+	overflow: hidden;
 }
 
 .fg-cards {
@@ -4418,7 +4488,7 @@ button.srow:hover,
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
-	width: 110px;
+	width: 150px;
 	padding: 8px;
 	border-radius: 12px;
 	background: var(--white);
@@ -4429,7 +4499,7 @@ button.srow:hover,
 }
 
 .fg-video {
-	height: 40px;
+	height: 74px;
 	border-radius: 6px;
 	background: var(--blocked);
 }
@@ -4458,88 +4528,72 @@ button.srow:hover,
 }
 
 .fg-key {
-	width: 44px;
-	height: 44px;
-	border-radius: 10px;
+	width: 64px;
+	height: 64px;
+	border-radius: 14px;
 	background: var(--white);
 	color: var(--ink);
 	box-shadow: 0 3px 0 var(--line-strong);
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	font-size: 20px;
+	font-size: 30px;
 	font-weight: 700;
 }
 
-.fg-volume {
+.fg-send {
 	flex-direction: column;
+	align-items: stretch;
 }
 
-.fg-slider {
+.fg-message {
 	display: flex;
 	align-items: center;
-	gap: 10px;
-	padding: 10px 16px;
-	border-radius: 999px;
+	gap: 12px;
+	padding: 10px;
+	border-radius: 16px;
 	background: var(--white);
+	text-align: left;
 }
 
-.fg-track {
-	position: relative;
-	width: 130px;
-	height: 4px;
-	border-radius: 2px;
-	background: var(--gray);
-}
-
-.fg-track span {
-	position: absolute;
-	left: 0;
-	top: 0;
-	bottom: 0;
-	width: 60%;
-	border-radius: 2px;
-	background: var(--ink);
-}
-
-.fg-track span::after {
-	content: "";
-	position: absolute;
-	right: -7px;
-	top: -5px;
-	width: 14px;
-	height: 14px;
-	border-radius: 50%;
-	background: var(--ink);
-}
-
-.fg-row {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-}
-
-.fg-dot {
-	width: 46px;
-	height: 46px;
-	border-radius: 50%;
-	background: var(--white);
+.fg-jacket {
+	flex: none;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-}
-
-.fg-dot.dark {
-	background: var(--ink);
+	width: 52px;
+	height: 52px;
+	border-radius: 12px;
+	background: linear-gradient(135deg, var(--sky), #b9dcf1);
 	color: var(--white);
 }
 
-.fg-arrow {
-	color: var(--sky);
+.fg-words {
+	display: grid;
+	font-size: 14px;
+	line-height: 1.4;
+}
+
+.fg-words b {
+	font-size: 16px;
+}
+
+.fg-line-btn {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-height: 60px;
+	border-radius: 999px;
+	background: #06c755;
+	color: var(--white);
+	font-size: 18px;
+	font-weight: 700;
 }
 
 .fg-rx {
 	display: grid;
+	align-content: center;
 	grid-template-columns: repeat(2, 1fr);
 	gap: 8px;
 }
@@ -4549,11 +4603,11 @@ button.srow:hover,
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	height: 42px;
-	padding: 0 12px;
-	border-radius: 12px;
+	height: 60px;
+	padding: 0 10px;
+	border-radius: 14px;
 	background: var(--white);
-	font-size: 13px;
+	font-size: 14px;
 	font-weight: 700;
 }
 
@@ -4601,12 +4655,69 @@ button.srow:hover,
 
 @media (max-width: 899px) {
 	.guide {
-		width: 100%;
-		max-width: 100%;
-		margin: auto 0 0;
-		padding: 18px 20px calc(24px + env(safe-area-inset-bottom));
-		border-radius: 28px 28px 0 0;
-		animation: sheet-up 0.4s var(--ease-pop);
+		inset: 48px 12px calc(14px + env(safe-area-inset-bottom));
+		width: auto;
+		height: auto;
+		margin: 0;
+		padding: 56px 18px 20px;
+		text-align: center;
+		animation: rise 0.4s var(--ease-pop);
+	}
+
+	.guide-skip {
+		top: 10px;
+		right: 18px;
+	}
+
+	.guide-step {
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
+		align-items: stretch;
+		gap: 20px;
+	}
+
+	.guide .fg-art {
+		flex: 0 1 340px;
+	}
+
+	.guide-words {
+		flex: none;
+		/* 説明の行数が違っても、絵とボタンの位置が動かないように */
+		min-height: 118px;
+	}
+
+	.guide-title {
+		font-size: 21px;
+	}
+
+	.guide-text {
+		font-size: 18px;
+		line-height: 1.55;
+	}
+}
+
+/* 背の低い画面では、絵を縮めて文字とボタンを残す */
+@media (max-height: 640px) {
+	.guide {
+		padding-top: 48px;
+	}
+
+	.guide-step {
+		gap: 10px;
+	}
+
+	.guide-dots {
+		margin: 8px 0 10px;
+	}
+
+	.guide-nav .btn {
+		min-height: 50px;
+	}
+
+	.guide .fg-cards,
+	.guide .fg-cut .dial {
+		zoom: 0.6;
 	}
 }
 
