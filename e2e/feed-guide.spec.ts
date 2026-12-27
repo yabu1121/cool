@@ -82,3 +82,23 @@ test("背の低い画面でも、使い方ガイドのボタンと文字が画�
 		if (i < 3) await next.click();
 	}
 });
+
+test("使い方ガイドを閉じると、動画が今の1枚の枠に重なって出る", async ({ page }) => {
+	await firstVisit(page);
+	await page.goto("/");
+	const guide = page.getByRole("dialog");
+	await expect(guide).toBeVisible();
+	// 並びが届いたあとに閉じる（届く前に閉じると、並びが届いたときに位置が合ってしまう）
+	const frame = page.locator('.slide[data-index="0"] .slide-video');
+	await expect(frame).toBeVisible();
+	await expect(page.locator(".feed-stage")).toHaveCount(0);
+	await guide.getByRole("button", { name: "とばす" }).click();
+	const stage = page.locator(".feed-stage");
+	await expect(stage).toBeVisible();
+	await expect
+		.poll(async () => {
+			const [a, b] = [await stage.boundingBox(), await frame.boundingBox()];
+			return !!a && !!b && Math.abs(a.y - b.y) <= 2 && Math.abs(a.width - b.width) <= 2 && Math.abs(a.height - b.height) <= 2;
+		})
+		.toBe(true);
+});
