@@ -93,6 +93,8 @@ export const songTitlesInVideo = ({ title, channel }: VideoInfo): string[] => {
 };
 const LIVE = /\blive\b|ライブ|tour|ツアー|武道館|budokan|dome|ドーム|arena|アリーナ|festival|フェス|公演|stage|ステージ/i;
 
+type FoundVideo = { youtubeId: string; title: string; channel: string } & VideoDetail;
+
 type SearchItem = { id?: { videoId?: string }; snippet?: { title?: string; channelTitle?: string } };
 
 const unescape = (v: string) =>
@@ -152,8 +154,40 @@ const officialChannel = (channel: string, artist: string) => {
 	return /official|公式|records|music japan|entertainment/i.test(channel);
 };
 
-export const usableVideo = (videoTitle: string, song: { title: string; artistName: string }) =>
-	titleMatches(videoTitle, song.title, song.artistName) && !(EXCLUDE.test(videoTitle) && !EXCLUDE.test(song.title));
+// アーティスト本人のチャンネルか。officialChannel は「Official」と名乗るだけの人も通すので、歌詞動画を通すかはこちらで見る
+const ownChannel = (channel: string, artist: string) => {
+	const name = squash(norm(artist));
+	const c = squash(norm(channel));
+	return name.length > 1 && (c.startsWith(name) || c.endsWith(name)) && !/歌詞|和訳|lyric|fan|ファン|cover|カバー|切り抜き|まとめ/i.test(channel);
+};
+
+const LYRIC = /lyrics?|歌詞/gi;
+
+export const usableVideo = (videoTitle: string, channel: string, song: { title: string; artistName: string }) => {
+	if (!titleMatches(videoTitle, song.title, song.artistName)) return false;
+	// 本人が出した歌詞動画（Lyric Video）は公式の音源なので使う。他人の歌詞動画は除く
+	const checked = ownChannel(channel, song.artistName) ? videoTitle.replace(LYRIC, " ") : videoTitle;
+	return !EXCLUDE.test(checked) || EXCLUDE.test(song.title);
+};
+
+const JAPANESE = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
+const albumKey = (v: string) => squash(norm(v).replace(/\s+-\s+(?:single|ep)$/, ""));
+
+// ジャケットの音源（YouTube が自動で作る「アーティスト名 - Topic」の動画）は、日本語の曲でも題名がローマ字のことがある。
+// 題名では比べられないので、アーティスト・長さ（差は1秒まで）・アルバム名が全部合うものを同じ曲とみなす
+export const isRomanizedAudio = (
+	video: { title: string; channel: string; seconds: number | null; description: string },
+	song: { title: string; artistName: string; albumName: string | null; durationMs: number | null },
+) => {
+	if (!song.albumName || !song.durationMs || video.seconds === null) return false;
+	if (!JAPANESE.test(song.title) || JAPANESE.test(video.title)) return false;
+	if (!/\s-\sTopic$/i.test(video.channel)) return false;
+	if (squash(norm(video.channel.replace(/\s-\sTopic$/i, ""))) !== squash(norm(song.artistName))) return false;
+	if (Math.abs(video.seconds - song.durationMs / 1000) > 1) return false;
+	// 概要欄は「Provided to YouTube by …」「曲名 · アーティスト」「アルバム名」が1行ずつ空けて並ぶ
+	const [provided, , album] = video.description.split("\n").filter((line) => line.trim());
+	return /^Provided to YouTube by /i.test(provided ?? "") && !!album && albumKey(album) === albumKey(song.albumName);
+};
 
 export const classifyVideo = (videoTitle: string, channel: string, song: { title: string; artistName: string }): VideoKind => {
 	if (COVER.test(videoTitle) && !COVER.test(song.title)) return "cover";
@@ -173,25 +207,30 @@ const isoSeconds = (v: string) => {
 	return m ? Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) : null;
 };
 
-type VideoDetail = { seconds: number | null; views: number | null };
+type VideoDetail = { seconds: number | null; views: number | null; description: string };
 
 export const fetchVideoDetails = async (apiKey: string, ids: string[]): Promise<Map<string, VideoDetail>> => {
 	const out = new Map<string, VideoDetail>();
 	if (ids.length === 0) return out;
-	const params = new URLSearchParams({ part: "contentDetails,statistics", id: ids.join(","), key: apiKey });
+	const params = new URLSearchParams({ part: "snippet,contentDetails,statistics", id: ids.join(","), key: apiKey });
 	const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?${params}`);
 	if (!res.ok) throw new Error(`youtube ${res.status}`);
-	const data = (await res.json()) as { items?: { id?: string; contentDetails?: { duration?: string }; statistics?: { viewCount?: string } }[] };
+	const data = (await res.json()) as {
+		items?: { id?: string; snippet?: { description?: string }; contentDetails?: { duration?: string }; statistics?: { viewCount?: string } }[];
+	};
 	for (const item of data.items ?? []) {
 		if (!item.id) continue;
 		const raw = item.contentDetails?.duration;
 		const views = Number(item.statistics?.viewCount);
-		out.set(item.id, { seconds: raw ? isoSeconds(raw) : null, views: Number.isFinite(views) ? views : null });
+		out.set(item.id, { seconds: raw ? isoSeconds(raw) : null, views: Number.isFinite(views) ? views : null, description: item.snippet?.description ?? "" });
 	}
 	return out;
 };
 
-export const searchVideos = async (apiKey: string, song: { title: string; artistName: string; durationMs: number | null }): Promise<VideoCandidate[]> => {
+export const searchVideos = async (
+	apiKey: string,
+	song: { title: string; artistName: string; albumName: string | null; durationMs: number | null },
+): Promise<VideoCandidate[]> => {
 	const params = new URLSearchParams({
 		part: "snippet",
 		type: "video",
@@ -204,21 +243,36 @@ export const searchVideos = async (apiKey: string, song: { title: string; artist
 	const res = await fetch(`https://www.googleapis.com/youtube/v3/search?${params}`);
 	if (!res.ok) throw new Error(`youtube ${res.status}`);
 	const data = (await res.json()) as { items?: SearchItem[] };
-	const picked = (data.items ?? [])
+	const found = (data.items ?? [])
 		.map((item) => ({ youtubeId: item.id?.videoId ?? "", title: unescape(item.snippet?.title ?? ""), channel: unescape(item.snippet?.channelTitle ?? "") }))
-		.filter((v) => YOUTUBE_ID.test(v.youtubeId) && usableVideo(v.title, song));
+		.filter((v) => YOUTUBE_ID.test(v.youtubeId));
 	const details = await fetchVideoDetails(
 		apiKey,
-		picked.map((v) => v.youtubeId),
+		found.map((v) => v.youtubeId),
 	);
-	return picked
-		.map((v) => ({
-			...v,
-			seconds: details.get(v.youtubeId)?.seconds ?? null,
-			views: details.get(v.youtubeId)?.views ?? null,
-			kind: classifyVideo(v.title, v.channel, song),
-		}))
-		.filter((v) => details.has(v.youtubeId) && (v.seconds === null || lengthFits(v.seconds, song.durationMs)));
+	return pickVideos(
+		found.flatMap((v) => {
+			const detail = details.get(v.youtubeId);
+			return detail ? [{ ...v, ...detail }] : [];
+		}),
+		song,
+	);
+};
+
+// 見つかった動画から、この曲に使えるものを選ぶ
+export const pickVideos = (
+	found: FoundVideo[],
+	song: { title: string; artistName: string; albumName: string | null; durationMs: number | null },
+): VideoCandidate[] => {
+	const audio = found.filter((v) => isRomanizedAudio(v, song));
+	// 同じアルバムに同じ長さの曲があると見分けられないので、1本に決まるときだけ使う
+	const romanized = audio.length === 1 ? audio[0] : null;
+	return found.flatMap(({ youtubeId, title, channel, seconds, views }) => {
+		// 題名は曲名に直して残す（一覧で読めるように。あとで題名を見て絞るときにも外れない）
+		if (youtubeId === romanized?.youtubeId) return [{ youtubeId, title: song.title, channel, seconds, views, kind: "official" as const }];
+		if (!usableVideo(title, channel, song) || (seconds !== null && !lengthFits(seconds, song.durationMs))) return [];
+		return [{ youtubeId, title, channel, seconds, views, kind: classifyVideo(title, channel, song) }];
+	});
 };
 
 export const checkPastedVideo = (video: VideoInfo, song: { title: string; artistName: string; durationMs: number | null }, seconds: number | null) => {
