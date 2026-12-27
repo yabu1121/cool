@@ -142,13 +142,6 @@ struct FeedView: View {
                 SongDetailView(songId: r.songId, clip: r.start.flatMap { s in r.end.map { (s, $0) } }, video: r.youtubeId)
             }
             .settingsDestinations()
-            // 初めてフィードを開いたときだけ、見かたを4枚で出す（初めて開いたときの案内を見終えてから）
-            .sheet(isPresented: Binding(get: { onScreen && prefs.onboarded && !prefs.feedGuided && list != nil }, set: { if !$0 { prefs.feedGuided = true } })) {
-                FeedGuide(art: list?.first?.song.artwork(600)) { prefs.feedGuided = true }
-                    .presentationDetents([.height(540)])
-                    .presentationBackground(Color.paper)
-                    .interactiveDismissDisabled()
-            }
             .sheet(item: $more) { m in
                 FeedMoreSheet(m: m) { path.append(clip(m)) }
                     .presentationDetents([.height(300)])
@@ -171,9 +164,6 @@ struct FeedView: View {
             }
             .sheet(item: $sending) { m in
                 SendSheet(m: m)
-                    .presentationDetents([.height(370)])
-                    .presentationDragIndicator(.visible)
-                    .presentationBackground(Color.paper)
             }
         }
         .task(id: top) { await load() }
@@ -262,7 +252,17 @@ struct FeedView: View {
             Spacer()
             CoolSeg(items: ["新着", "今週の人気"], on: Binding(get: { top ? 1 : 0 }, set: { pick($0 == 1) }))
             Spacer()
-            AccountButton()
+            HStack(spacing: 0) {
+                Button { prefs.guiding = true } label: {
+                    Image(systemName: "questionmark").font(.system(size: 16, weight: .heavy))
+                        .foregroundStyle(Color.ink)
+                        .frame(width: 34, height: 34).background(Color.sun, in: Circle())
+                        .frame(minWidth: 40, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("使い方")
+                AccountButton()
+            }
         }
         .padding(.horizontal, 16)
         .padding(.top, 4)
