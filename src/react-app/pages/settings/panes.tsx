@@ -5,8 +5,9 @@ import { useCached } from "../../cache";
 import Consent from "../../ui/Consent";
 import { useAgreed } from "../../ui/agreements";
 import { autoNext, blockedAuthors, repeatCount, soundOnStart } from "../../ui/store";
+import FeedGuide from "../../ui/FeedGuide";
+import { useWide } from "../../ui/useWide";
 import { WelcomeSteps } from "../../ui/Welcome";
-import { showWelcome } from "../../ui/welcomeStore";
 import { Group, PaneTitle, RowStatic } from "./parts";
 
 const APP_STORE_URL = "https://apps.apple.com/jp/app/id6846746829";
@@ -98,17 +99,22 @@ export const HiddenPane = () => {
 	);
 };
 
-export const HelpPane = () => (
-	<div className="stack">
-		<PaneTitle>使い方</PaneTitle>
-		<section className="card stack">
-			<WelcomeSteps />
-			<button type="button" className="btn small" style={{ alignSelf: "flex-start" }} onClick={showWelcome}>
-				最初の案内をもう一度見る
-			</button>
-		</section>
-	</div>
-);
+export const HelpPane = () => {
+	const wide = useWide();
+	const [guiding, setGuiding] = useState(false);
+	return (
+		<div className="stack">
+			<PaneTitle>使い方</PaneTitle>
+			<section className="card stack">
+				<WelcomeSteps />
+				<button type="button" className="btn small" style={{ alignSelf: "flex-start" }} onClick={() => setGuiding(true)}>
+					使い方ガイドを見る
+				</button>
+			</section>
+			{guiding && <FeedGuide wide={wide} onClose={() => setGuiding(false)} />}
+		</div>
+	);
+};
 
 export const ContactPane = () => {
 	const agreedPrivacy = useAgreed("privacy");
