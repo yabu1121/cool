@@ -303,6 +303,9 @@ enum API {
     static func resolve(_ url: String) async throws -> Resolved {
         var r: Resolved = try await send("/api/resolve", method: "POST", body: ["url": url])
         if r.candidates.isEmpty, !r.query.isEmpty {
+            r.candidates = await ITunes.searchListed(r.listed ?? [])
+        }
+        if r.candidates.isEmpty, !r.query.isEmpty {
             r.candidates = Array(((try? await ITunes.search(r.query)) ?? []).prefix(8))
         }
         return r
@@ -425,6 +428,27 @@ enum ITunes {
 
     static func search(_ term: String) async throws -> [Song] {
         try await get("search", ["term": term, "entity": "song", "limit": "20"])
+    }
+
+    /// 1本の動画に並んだ曲を1曲ずつ探し、並び順に返す。曲名が同じものだけを残し、動画のアーティストの曲を先に選ぶ
+    static func searchListed(_ listed: [ListedSong]) async -> [Song] {
+        let picked = await withTaskGroup(of: (Int, Song?).self) { group in
+            for (i, item) in listed.enumerated() {
+                group.addTask {
+                    let found = (try? await search(item.query)) ?? []
+                    let same = found.filter { titleKey($0.title) == titleKey(item.title) }
+                    let own = same.filter { titleKey($0.artistName) == titleKey(item.artist) }
+                    return (i, oneEach(own.isEmpty ? same : own).first)
+                }
+            }
+            var songs: [(Int, Song?)] = []
+            for await song in group {
+                songs.append(song)
+            }
+            return songs.sorted { $0.0 < $1.0 }.compactMap(\.1)
+        }
+        var seen = Set<String>()
+        return picked.filter { seen.insert($0.id).inserted }
     }
 
     /// アーティストを探す

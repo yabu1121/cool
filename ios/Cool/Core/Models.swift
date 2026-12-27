@@ -160,7 +160,16 @@ struct Resolved: Decodable {
     let start: Double?
     let video: VideoInfo
     let query: String
+    /// 1本の動画に並んだ曲。1曲だけの動画では空
+    let listed: [ListedSong]?
     var candidates: [Song]
+}
+
+/// 1本の動画に並んだ曲の、曲名と検索語
+struct ListedSong: Decodable {
+    let title: String
+    let artist: String
+    let query: String
 }
 
 /// 「2:14」「2：14」「134」を秒にする。読めなければ nil

@@ -5,7 +5,7 @@ private let youtubeLink = /^(https?:\/\/)?((www|m|music)\.)?(youtube\.com|youtu\
 /// 版の違い（「(Live)」「[Remastered]」など）を除いた曲名
 private let versionSuffix = /\s*[(（\[［【][^)）\]］】]*[)）\]］】]\s*$/
 
-private func titleKey(_ title: String) -> String {
+func titleKey(_ title: String) -> String {
     let base = title.replacing(versionSuffix, with: "").trimmingCharacters(in: .whitespaces)
     return (base.isEmpty ? title : base).precomposedStringWithCompatibilityMapping.lowercased().replacing(/\s+/, with: "")
 }
