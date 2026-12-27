@@ -196,6 +196,7 @@ app.post("/api/app/review-login", async (c) => {
 const BODY_MAX = 200;
 const RANGE_MAX = 60;
 const FEED_SIZE = 30;
+const SONGS_SIZE = 50;
 const SONG_MOMENTS_MAX = 500;
 // ランキングは100位まで。一度に返すのは limit 件（既定30、最大50）で、続きは offset を付けて読む
 const RANKING_SIZE = 30;
@@ -495,19 +496,31 @@ app.post("/api/resolve", async (c) => {
 	});
 });
 
+// 新しい順に FEED_SIZE 件ずつ返す。続きは、返した next を before に付けて読む（最後まで読んだら next は null）。
+// 件数で飛ばすと、読んでいる間に投稿があったときに同じものがまた出るので、最後の1件の「時刻_番号」より古いものを返す
+const FEED_CURSOR = /^(\d{1,12})_(\d{1,12})$/;
 app.get("/api/moments", async (c) => {
+	const before = c.req.query("before");
+	const cursor = before?.match(FEED_CURSOR);
+	if (before !== undefined && !cursor) return c.json({ error: "続きの位置が正しくありません" }, 400);
+	const older = cursor ? sql`(${moments.createdAt}, ${moments.id}) < (${Number(cursor[1])}, ${Number(cursor[2])})` : undefined;
 	const rows = await db(c.env)
 		.select({ moment: publicMoment, song: songs })
 		.from(moments)
 		.innerJoin(songs, eq(moments.songId, songs.id))
-		.where(visible)
+		.where(and(visible, older))
 		.orderBy(desc(moments.createdAt), desc(moments.id))
-		.limit(FEED_SIZE);
+		.limit(FEED_SIZE + 1);
+	const page = rows.slice(0, FEED_SIZE);
+	const last = page.at(-1)?.moment;
 	const list = await withReactions(
 		c.env,
-		rows.map(({ moment, song }) => ({ ...moment, song })),
+		page.map(({ moment, song }) => ({ ...moment, song })),
 	);
-	return c.json({ moments: list });
+	return c.json({
+		moments: list,
+		next: last && rows.length > FEED_SIZE ? `${Math.floor(last.createdAt.getTime() / 1000)}_${last.id}` : null,
+	});
 });
 
 // 処理の段ごとの時間を Server-Timing で返す（本番で、どこに時間がかかっているかを測れるように）
@@ -1233,15 +1246,18 @@ app.get("/api/popular-songs", async (c) => {
 	}
 });
 
+// 切り抜きのある曲を SONGS_SIZE 曲ずつ返す。続きは offset を付けて読む。total は全部の曲の数
 app.get("/api/songs", async (c) => {
 	const kind = c.req.query("kind");
 	if (kind !== undefined && !isKind(kind)) return c.json({ error: "種類が正しくありません" }, 400);
 	const sort = c.req.query("sort") === "popular" ? "popular" : "new";
+	const offset = Number(c.req.query("offset") ?? 0);
+	if (!Number.isSafeInteger(offset) || offset < 0) return c.json({ error: "続きの位置が正しくありません" }, 400);
 	const rows = await db(c.env)
 		.select(publicMoment)
 		.from(moments)
 		.where(kind ? and(visible, eq(moments.kind, kind)) : visible)
-		.orderBy(desc(moments.createdAt))
+		.orderBy(desc(moments.createdAt), desc(moments.id))
 		.limit(INDEX_SCAN);
 
 	type Entry = {
@@ -1271,8 +1287,9 @@ app.get("/api/songs", async (c) => {
 		e.marks.push({ seconds: m.seconds, endSeconds: m.endSeconds, kind: m.kind });
 		bySong.set(m.songId, e);
 	}
-	const entries = [...bySong.values()].sort((a, b) => (sort === "popular" ? b.score - a.score : b.lastAt - a.lastAt)).slice(0, 50);
-	if (entries.length === 0) return c.json({ songs: [] });
+	const total = bySong.size;
+	const entries = [...bySong.values()].sort((a, b) => (sort === "popular" ? b.score - a.score : b.lastAt - a.lastAt)).slice(offset, offset + SONGS_SIZE);
+	if (entries.length === 0) return c.json({ songs: [], total });
 	const songRows = await db(c.env)
 		.select()
 		.from(songs)
@@ -1288,6 +1305,7 @@ app.get("/api/songs", async (c) => {
 			const song = songById.get(e.songId);
 			return song ? [{ song, total: e.total, score: e.score, kinds: e.kinds, top: e.top, marks: e.marks }] : [];
 		}),
+		total,
 	});
 });
 
