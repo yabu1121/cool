@@ -31,6 +31,7 @@ import {
 	classifyVideo,
 	fetchVideoDetails,
 	fetchVideoInfo,
+	findSongsInVideo,
 	parseYoutubeLink,
 	searchVideos,
 	songQueryFromVideo,
@@ -467,7 +468,8 @@ app.post("/api/resolve", async (c) => {
 	if (!video) return c.json({ error: "この動画の情報を取れませんでした（埋め込みできない動画かもしれません）" }, 404);
 
 	const query = songQueryFromVideo(video);
-	const found = await searchSongs(query).catch(() => []);
+	const listed = await findSongsInVideo(video, searchSongs);
+	const found = listed.length ? listed : await searchSongs(query).catch(() => []);
 	const variant = (t: string) => VARIANT.test(t) && !VARIANT.test(video.title);
 	const top = [...found].sort((a, b) => Number(variant(a.title)) - Number(variant(b.title))).slice(0, 8);
 	const known = top.length
