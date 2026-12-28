@@ -1,4 +1,4 @@
-import { Disc3, LayoutGrid, Pointer, Radio, Scissors, Undo2, VolumeX } from "lucide-react";
+import { Disc3, LayoutGrid, Pointer, Radio, Scissors, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, type Me, type Shelf, type Song } from "../api";
@@ -7,6 +7,7 @@ import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import LoginButtons from "../ui/LoginButtons";
 import SettingsButton from "../ui/SettingsButton";
 import { useWide } from "../ui/useWide";
+import { UnmuteButton } from "../ui/UnmuteButton";
 import Crate from "./collection/Crate";
 import Deck from "./collection/Deck";
 import { fly, useReduced } from "./collection/motion";
@@ -232,6 +233,7 @@ const CollectionPage = () => {
 					<h2 className="col-now-title ellipsis">{placed.song.title}</h2>
 					<div className="sub col-now-artist ellipsis">{placed.song.artistName}</div>
 				</div>
+				{videoId && muted && <UnmuteButton onUnmute={() => player.current?.unmute()} />}
 				<button type="button" className="btn white col-back" onClick={back}>
 					<Undo2 size={16} aria-hidden="true" />
 					棚に戻す
@@ -254,12 +256,6 @@ const CollectionPage = () => {
 					/>
 				) : (
 					<p className="col-video-none">この曲は、まだ動画が決まっていません</p>
-				)}
-				{videoId && muted && (
-					<button type="button" className="btn white col-unmute" onClick={() => player.current?.unmute()}>
-						<VolumeX size={16} aria-hidden="true" />
-						音を出す
-					</button>
 				)}
 			</div>
 			<Tracks rec={placed} current={current} playing={playing} onPick={pick} />

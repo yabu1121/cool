@@ -508,14 +508,6 @@ select {
 	letter-spacing: 0.08em;
 }
 
-.unmute {
-	position: absolute;
-	left: 50%;
-	bottom: 14px;
-	transform: translateX(-50%);
-	z-index: 2;
-}
-
 /* dial */
 
 .dial {
@@ -2150,6 +2142,11 @@ button.srow:hover,
 	height: 36px;
 	flex: none;
 	background: rgba(255, 255, 255, 0.9);
+}
+
+.sg-round.unmute {
+	background: var(--ink);
+	color: var(--white);
 }
 
 .sg-title {
@@ -6074,16 +6071,6 @@ button.srow:hover,
 	width: 100%;
 	height: 100%;
 	border: 0;
-}
-
-.btn.col-unmute {
-	position: absolute;
-	left: 10px;
-	bottom: 10px;
-	gap: 6px;
-	min-height: 34px;
-	padding: 0 14px;
-	font-size: 13px;
 }
 
 .col-video-none {
