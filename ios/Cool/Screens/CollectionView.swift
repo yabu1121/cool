@@ -612,7 +612,8 @@ struct CollectionView: View {
             return (m.month, m.recs.count, stride(from: 0, to: numbered.count, by: 4).map { Array(numbered[$0..<min($0 + 4, numbered.count)]) })
         }
         let total = order
-        let item = min(92, (width - 32 - 24) / 4)
+        // 左右の余白32と、すき間8が4つ（ジャケットの間に3つ、右はしの Spacer の前に1つ）。少なく数えると、狭い iPhone ではみ出す
+        let item = min(92, (width - 32 - 32) / 4)
         return VStack(spacing: 14) {
             crateBar
             myShelves(mine, total: total, size: item)
