@@ -5,6 +5,7 @@ import { user, verification } from "./db/auth-schema";
 import {
 	DELETE_REASONS,
 	EVENT_NAMES,
+	pushDevices,
 	contacts,
 	events,
 	likes,
@@ -1585,6 +1586,16 @@ app.post("/api/admin/stats", async (c) => {
 			.then((r) => r.results),
 	]);
 	const excluded = new Set(excludedRows.map((r) => `user:${r.id}`));
+	// 使われ方の記録は端末ごとなので、外すアカウントで投稿した・通知を登録した端末も外す
+	const excludedIds = excludedRows.map((r) => r.id);
+	const excludedDevices = excludedIds.length
+		? await db(c.env).select({ key: pushDevices.authorKey }).from(pushDevices).where(inArray(pushDevices.userId, excludedIds))
+		: [];
+	const excludedActors = new Set(excludedDevices.map((r) => r.key));
+	for (const m of momentRows) {
+		if (m.userId && m.authorKey && excludedIds.includes(m.userId)) excludedActors.add(m.authorKey);
+	}
+	for (const key of excludedActors) excluded.add(`a:${key}`);
 	const hashed = new Map<string, string>();
 	const actorOfDevice = async (deviceId: string) => {
 		if (deviceId.startsWith("user:")) return deviceId;
@@ -1637,6 +1648,7 @@ app.post("/api/admin/stats", async (c) => {
 	const eventDays = new Map(days.map((d) => [d, { visitors: new Set<string>(), counts: {} as Record<string, number> }]));
 	const eventTotals = Object.fromEntries(EVENT_NAMES.map((n) => [n, { count: 0, people: new Set<string>() }]));
 	for (const r of eventRows) {
+		if (excludedActors.has(r.actor)) continue;
 		const d = eventDays.get(r.day);
 		if (!d) continue;
 		d.counts[r.name] = (d.counts[r.name] ?? 0) + r.n;
@@ -1653,7 +1665,7 @@ app.post("/api/admin/stats", async (c) => {
 
 	return c.json({
 		today,
-		excluded: excluded.size,
+		excluded: excludedIds.length,
 		events: {
 			names: EVENT_NAMES,
 			totals: {
@@ -1684,7 +1696,7 @@ app.post("/api/admin/stats", async (c) => {
 			return { day: d, people: v.people.size, clips: v.clips, reactions: v.reactions, accounts: v.accounts };
 		}),
 		recent: momentRows
-			.filter((m) => !excluded.has(m.userId ? `user:${m.userId}` : ""))
+			.filter((m) => !excluded.has(m.userId ? `user:${m.userId}` : `a:${m.authorKey}`))
 			.slice(0, 10)
 			.map((m) => ({
 				id: m.id,
