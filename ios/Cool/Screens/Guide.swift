@@ -247,20 +247,24 @@ private struct ReactArt: View {
     }
 }
 
-/// 4枚目：いつもの円盤に黄色い区間、「ここから」「ここまで」
+/// 4枚目：いつもの円盤に黄色い区間、「今のとこ！」「切り抜く」
 private struct CutArt: View {
     let art: URL?
     var body: some View {
         HStack(spacing: 18) {
             Dial(size: 130, length: 259, start: 33, end: 64, art: art, playing: true, now: 46)
             VStack(spacing: 10) {
-                pill("ここから", Color.ink, .white)
-                pill("ここまで", Color.sun, Color.ink)
+                pill("今のとこ！", nil, Color.ink, .white)
+                pill("切り抜く", "scissors", Color.sun, Color.ink)
             }
         }
     }
-    private func pill(_ t: String, _ bg: Color, _ fg: Color) -> some View {
-        Label(t, systemImage: "scissors").font(AppFont.jp(14)).foregroundStyle(fg)
-            .padding(.horizontal, 14).frame(height: 40).background(bg, in: Capsule())
+    private func pill(_ t: String, _ icon: String?, _ bg: Color, _ fg: Color) -> some View {
+        HStack(spacing: 6) {
+            if let icon { Image(systemName: icon) }
+            Text(t)
+        }
+        .font(AppFont.jp(14)).foregroundStyle(fg)
+        .padding(.horizontal, 14).frame(height: 40).background(bg, in: Capsule())
     }
 }

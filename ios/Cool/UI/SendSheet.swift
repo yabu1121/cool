@@ -39,14 +39,13 @@ struct SendSheet: View {
     }
 }
 
-/// 送る中身：届く文 → LINE → リンクをコピー・X・ほかのアプリ。シートと、切り抜いた直後の画面（その場に出す）で使う
+/// 送る中身：届く文 → LINE → リンクをコピー・X・ほかのアプリ。「友だちに送る」のシートで使う
 struct SendPanel: View {
     let id: Int
     let song: Song
     let start: Double
     let end: Double
     let kind: Kind
-    var tight = false
     /// ほかのアプリへ移ったとき
     var onOpen: () -> Void = {}
     @Environment(\.openURL) private var openURL
@@ -56,7 +55,7 @@ struct SendPanel: View {
     private var message: String { friendText(title: song.title, start: start) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: tight ? 10 : 18) {
+        VStack(alignment: .leading, spacing: 18) {
             preview
             Button(action: line) {
                 HStack(spacing: 8) {
@@ -99,7 +98,7 @@ struct SendPanel: View {
     private var preview: some View {
         HStack(spacing: 12) {
             AsyncImage(url: song.artwork(200)) { $0.resizable().scaledToFill() } placeholder: { Color.pale }
-                .frame(width: tight ? 44 : 60, height: tight ? 44 : 60)
+                .frame(width: 60, height: 60)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
@@ -108,7 +107,7 @@ struct SendPanel: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(tight ? 8 : 12)
+        .padding(12)
         .background(.white, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .accessibilityElement(children: .combine)
     }
@@ -122,11 +121,11 @@ struct SendPanel: View {
         .contentShape(Rectangle())
     }
 
-    /// LINE が入っていれば、送る相手を選ぶ画面が LINE で開く。
-    /// 送るリンクは LINE の中のブラウザではなく外で開かせる（中のブラウザからは cool のアプリへ移れない）
     private func line() {
         Track.send(.share, momentId: id, detail: "line")
-        open("https://line.me/R/share", ["text": "\(message)\n\(url.absoluteString)?openExternalBrowser=1"])
+        guard let u = lineShareURL(id: id, title: song.title, start: start) else { return }
+        openURL(u)
+        onOpen()
     }
 
     private func x() {
@@ -144,12 +143,23 @@ struct SendPanel: View {
     }
 
     private func open(_ base: String, _ query: KeyValuePairs<String, String>) {
-        var c = URLComponents(string: base)!
-        c.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
-        // URLComponents は「+」をそのまま残し、受け取る側で空白になる
-        c.percentEncodedQuery = c.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        guard let u = c.url else { return }
+        guard let u = shareURL(base, query) else { return }
         openURL(u)
         onOpen()
     }
+}
+
+/// LINE が入っていれば、送る相手を選ぶ画面が LINE で開く。
+/// 送るリンクは LINE の中のブラウザではなく外で開かせる（中のブラウザからは cool のアプリへ移れない）
+func lineShareURL(id: Int, title: String, start: Double) -> URL? {
+    let link = API.base.appending(path: "c/\(id)").absoluteString
+    return shareURL("https://line.me/R/share", ["text": "\(friendText(title: title, start: start))\n\(link)?openExternalBrowser=1"])
+}
+
+private func shareURL(_ base: String, _ query: KeyValuePairs<String, String>) -> URL? {
+    guard var c = URLComponents(string: base) else { return nil }
+    c.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
+    // URLComponents は「+」をそのまま残し、受け取る側で空白になる
+    c.percentEncodedQuery = c.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+    return c.url
 }
