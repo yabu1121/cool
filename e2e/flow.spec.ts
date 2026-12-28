@@ -48,11 +48,11 @@ test("曲を探して、流しながら区間を決めて投稿し、反応し�
 	await cut.click();
 	await expect(page.getByRole("link", { name: "LINE で送る" })).toBeVisible();
 	await expect(page.getByRole("link", { name: "別の曲を切り抜く" })).toHaveAttribute("href", "/post");
-	await expect(page.getByRole("status").filter({ hasText: "イントロ・1:0" })).toBeVisible();
+	await expect(page.getByRole("status").filter({ hasText: "イントロ・1:1" })).toBeVisible();
 	// 投稿したらそのままフィードへ。いま投稿した切り抜きが先頭に来る
 	await page.getByRole("link", { name: "フィードで見る" }).click();
 	await expect(page).toHaveURL(/\/$/);
-	await expect(page.locator('.slide[data-index="0"]')).toHaveAttribute("aria-label", /マリーゴールド 1:0[01]から/);
+	await expect(page.locator('.slide[data-index="0"]')).toHaveAttribute("aria-label", /マリーゴールド 1:1[5-7]から/);
 
 	const tokens = await page.evaluate(() => JSON.parse(localStorage.getItem("cool:tokens") ?? "{}") as Record<string, string>);
 	const ids = Object.keys(tokens);
