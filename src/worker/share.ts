@@ -86,7 +86,7 @@ const rewrite = async (c: Context<{ Bindings: Env }>, meta: Meta | null) => {
 };
 
 export const mountShare = (app: Hono<{ Bindings: Env }>) => {
-	// 共有カードの画像は、描く Worker（cool-cards）にそのまま渡す
+	// 共有カードの画像は cool-cards が返す。本番では Routes（wrangler.cards.json）で直接届き、ここは通らない。Routes のない環境ではここから渡す
 	app.get("/og/*", (c) => c.env.CARD_WORKER.fetch(c.req.raw));
 
 	app.get("/c/:id", async (c) => {
