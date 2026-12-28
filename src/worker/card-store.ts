@@ -12,6 +12,10 @@ const digest = async (parts: unknown[]) => {
 	return Array.from(new Uint8Array(hash).slice(0, 8), (b) => b.toString(16).padStart(2, "0")).join("");
 };
 
+// Apple の曲名には「ざ」が「さ」と濁点の2文字に分かれたものがあり、そのままだとフォントに濁点だけの字がなく □ になる。
+// 名前を作る前にまとめるので、描き直すのは分かれていた曲のカードだけ
+const joined = (v: string) => v.normalize("NFC");
+
 const draw = async (env: Store, key: string, make: () => Promise<Response>, defer: Defer) => {
 	const png = await (await make()).arrayBuffer();
 	// 置けなくても、描いたカードは返す。次に頼まれたときにまた描いて置く
@@ -22,8 +26,8 @@ const draw = async (env: Store, key: string, make: () => Promise<Response>, defe
 const momentCardOf = async ({ moment, song }: MomentRow, chosen?: CardName) => {
 	const card = cardFor(moment.id, chosen);
 	const data = {
-		title: song.title,
-		artist: song.artistName,
+		title: joined(song.title),
+		artist: joined(song.artistName),
 		kind: moment.kind,
 		seconds: moment.seconds,
 		endSeconds: moment.endSeconds,
@@ -50,9 +54,11 @@ export const momentImage = async (env: Store, row: MomentRow, chosen: CardName |
 };
 
 export const songImage = async (env: Store, song: { id: string; title: string; artistName: string }, count: number, defer: Defer) => {
-	const key = `v${CARD_VERSION}/s/${song.id}/${await digest([song.title, song.artistName, count])}.png`;
+	const title = joined(song.title);
+	const artist = joined(song.artistName);
+	const key = `v${CARD_VERSION}/s/${song.id}/${await digest([title, artist, count])}.png`;
 	const hit = await stored(env, key);
-	return hit ? hit.body : draw(env, key, () => songCard({ title: song.title, artist: song.artistName, count }), defer);
+	return hit ? hit.body : draw(env, key, () => songCard({ title, artist, count }), defer);
 };
 
 // 頼まれる前に描いて置く（投稿されたときの Queue と、npm run cards:bake）。もうあれば何もしない
