@@ -31,22 +31,47 @@ const dragBy = async (page: Page, x: number, y: number, dx: number) => {
 	await page.mouse.up();
 };
 
-test("tapping once picks the 15 seconds just heard and loops them", async ({ page }) => {
+test("tapping once picks 15 seconds from that moment and keeps playing", async ({ page }) => {
 	const tap = await openAt(page, 100);
 	await tap.click();
 	const start = await startOf(page);
-	expect(start).toBeGreaterThanOrEqual(85);
-	expect(start).toBeLessThanOrEqual(87);
+	expect(start).toBeGreaterThanOrEqual(100);
+	expect(start).toBeLessThanOrEqual(102);
 	await expect(length(page)).toHaveAttribute("aria-valuenow", "15");
 	await expect(page.getByLabel("種類", { exact: true })).toHaveValue("vocal");
-	await expect.poll(async () => (await player(page)).t).toBeLessThan(start + 5);
+	const t = (await player(page)).t;
+	expect(t).toBeGreaterThanOrEqual(start);
+	expect(t).toBeLessThan(start + 5);
 });
 
-test("tapping near the beginning keeps the full length from 0:00", async ({ page }) => {
-	const tap = await openAt(page, 3);
+test("tapping near the end keeps the start and shortens the range", async ({ page }) => {
+	const tap = await openAt(page, 100);
+	const max = Number(await page.getByRole("slider", { name: "再生位置" }).first().getAttribute("aria-valuemax"));
+	await page.evaluate((t) => {
+		(window as unknown as { __ytPlayer: FakePlayer }).__ytPlayer.t = t;
+	}, max - 10);
 	await tap.click();
-	expect(await startOf(page)).toBe(0);
-	await expect(length(page)).toHaveAttribute("aria-valuenow", "15");
+	const start = await startOf(page);
+	expect(start).toBeGreaterThanOrEqual(max - 10);
+	expect(start).toBeLessThanOrEqual(max - 8);
+	await expect(length(page)).toHaveAttribute("aria-valuenow", String(max - start));
+	await expect(page.getByRole("button", { name: "5秒長くする" })).toBeDisabled();
+});
+
+test("length buttons move only the end, between 5 and 60 seconds", async ({ page }) => {
+	await (await openAt(page, 60)).click();
+	const start = await startOf(page);
+	const longer = page.getByRole("button", { name: "5秒長くする" });
+	const shorter = page.getByRole("button", { name: "5秒短くする" });
+	await longer.click();
+	await expect(length(page)).toHaveAttribute("aria-valuenow", "20");
+	for (let i = 0; i < 3; i++) await shorter.click();
+	await expect(length(page)).toHaveAttribute("aria-valuenow", "5");
+	await expect(shorter).toBeDisabled();
+	for (let i = 0; i < 11; i++) await longer.click();
+	await expect(length(page)).toHaveAttribute("aria-valuenow", "60");
+	await expect(longer).toBeDisabled();
+	expect(await startOf(page)).toBe(start);
 });
 
 test("5 second buttons shift the range without changing its length", async ({ page }) => {
@@ -66,9 +91,7 @@ test("the range stops at the end of the song", async ({ page }) => {
 	for (let i = 0; i < 6; i++) await page.getByRole("button", { name: "5秒後ろにずらす" }).click();
 	const max = Number(await place(page).getAttribute("aria-valuemax"));
 	expect(await startOf(page)).toBe(max - 15);
-	await page.getByRole("button", { name: "60秒" }).click();
-	expect(await startOf(page)).toBe(max - 60);
-	await expect(length(page)).toHaveAttribute("aria-valuenow", "60");
+	await expect(page.getByRole("button", { name: "5秒長くする" })).toBeDisabled();
 });
 
 test("dragging the sky moves the range and dragging its end changes the length", async ({ page }) => {

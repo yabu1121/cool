@@ -20,7 +20,7 @@ import {
 import { fetchCached, keep, peek, seenSong } from "../cache";
 import YouTubePlayer, { type PlayerHandle, type Range } from "../YouTubePlayer";
 import Brand from "../ui/Brand";
-import { placeRange } from "../ui/clipRange";
+import { LEN_MAX, LEN_MIN, placeRange, rangeFrom, resizeRange } from "../ui/clipRange";
 import Dial from "../ui/Dial";
 import { Check, Chevron, NavIcon, Pause, Play } from "../ui/Icons";
 import { NAV_ICONS } from "../ui/navIcons";
@@ -40,7 +40,7 @@ import { useWide } from "../ui/useWide";
 import EmptyArt from "../ui/EmptyArt";
 
 const SKIP = 5;
-const LENGTHS = [10, 15, 30, 60];
+const LEN_STEP = 5;
 const LEN_DEFAULT = 15;
 // 終わりだけを直したら、終わりの何秒前から流して確かめるか
 const END_PREVIEW = 3;
@@ -226,11 +226,13 @@ const SongPage = () => {
 			player.current?.toggle();
 			return;
 		}
-		const range = placeRange(currentTime() - len, len, duration);
+		const range = rangeFrom(currentTime(), len, duration);
 		track("clip_mark", { songId: song.id });
 		setDraft(range);
 		setFormError(null);
-		listen(range);
+		// 流れているなら止めずにそのまま続ける。押したところが始まりなので、戻す必要がない
+		if (playing) setLoop(range);
+		else listen(range);
 	};
 	// oxlint-disable-next-line react/refs -- キー操作から最新の tapNow を呼ぶため。早期 return の後なので useEffect に入れられない
 	tapRef.current = tapNow;
@@ -251,6 +253,12 @@ const SongPage = () => {
 
 	const shiftRange = (delta: number) => {
 		if (draft) commitRange(placeRange(draft.start + delta, draft.end - draft.start, duration));
+	};
+
+	// 曲は止めずに、終わりだけを伸び縮みさせる
+	const stretch = (delta: number) => {
+		if (!draft) return;
+		changeRange(resizeRange(draft, Math.max(LEN_MIN, draft.end - draft.start + delta), duration));
 	};
 
 	// 選ぶのをやめて、選んでいたところの続きから聴く
@@ -444,7 +452,7 @@ const SongPage = () => {
 				{started ? "今のとこ！" : "再生して始める"}
 			</button>
 			<p className="sg-hint">
-				いいところが来たあとに押すと、直前の<span className="num">{len}</span>秒が選ばれます
+				いいところで押すと、そこから<span className="num">{len}</span>秒が選ばれます
 			</p>
 		</>
 	);
@@ -452,22 +460,20 @@ const SongPage = () => {
 	const picking = draft && (
 		<>
 			{strip}
-			<div className="sg-lens" role="group" aria-label="長さを選ぶ">
-				{LENGTHS.map((n) => (
-					<button
-						key={n}
-						type="button"
-						aria-pressed={draft.end - draft.start === n}
-						disabled={n > duration}
-						onClick={() => {
-							const range = placeRange(draft.start, n, duration);
-							changeRange(range);
-							listen(range);
-						}}
-					>
-						{n}秒
-					</button>
-				))}
+			<div className="sg-len" role="group" aria-label="長さを変える">
+				<button type="button" aria-label="5秒短くする" disabled={draft.end - draft.start <= LEN_MIN} onClick={() => stretch(-LEN_STEP)}>
+					−5秒
+				</button>
+				<output className="num">{draft.end - draft.start}秒</output>
+				<button
+					type="button"
+					className="add"
+					aria-label="5秒長くする"
+					disabled={draft.end - draft.start >= LEN_MAX || draft.end >= Math.floor(duration)}
+					onClick={() => stretch(LEN_STEP)}
+				>
+					+5秒
+				</button>
 			</div>
 			<div className="sg-kindrow">
 				<label className="sg-kind">

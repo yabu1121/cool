@@ -1,7 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent as RPE } from "react";
 import { clock, type Moment } from "../api";
 import type { Range } from "../YouTubePlayer";
-import { LEN_MAX, placeRange } from "./clipRange";
+import { LEN_MAX, placeRange, resizeRange } from "./clipRange";
 import { CLOUD } from "./Sky";
 import { useSmoothTime } from "./useSmoothTime";
 
@@ -65,8 +65,8 @@ const SkyStrip = ({ duration, now, playing, clips, range, len, onSeek, onRange, 
 	const at = drag?.part === "seek" ? drag.start : Math.min(duration, smooth);
 	// 右はしを引いている間は、目盛りの細かさを変えない（つまみが指から離れないように）
 	const scale = WIN / (drag ? drag.len : range ? range.end - range.start : len);
-	const from = range ? (drag?.part === "move" ? drag.start : range.start) : at - len;
-	const to = range ? from + (range.end - range.start) : at;
+	const from = range ? (drag?.part === "move" ? drag.start : range.start) : at;
+	const to = range ? from + (range.end - range.start) : Math.min(duration, at + len);
 	const x = (t: number) => (t - from) * scale - WIN / 2;
 	const right = x(to);
 	const clouds = cloudsOf(clips);
@@ -83,7 +83,7 @@ const SkyStrip = ({ duration, now, playing, clips, range, len, onSeek, onRange, 
 		if (!drag.moved && Math.abs(dx) <= TAP_SLOP) return;
 		if (drag.part === "end") {
 			setDrag({ ...drag, moved: true });
-			if (range) onRange(endAt(range, drag.len + dx / scale));
+			if (range) onRange(resizeRange(range, drag.len + dx / scale, duration));
 			return;
 		}
 		const max = range ? Math.floor(duration) - drag.len : duration;
@@ -91,12 +91,6 @@ const SkyStrip = ({ duration, now, playing, clips, range, len, onSeek, onRange, 
 		setDrag({ ...drag, x: e.clientX, moved: true, start });
 		if (range) onRange(placeRange(start, drag.len, duration));
 	};
-
-	// 始まりは動かさず、長さだけを変える
-	const endAt = (r: Range, size: number): Range => ({
-		start: r.start,
-		end: r.start + Math.max(1, Math.min(LEN_MAX, Math.floor(duration) - r.start, Math.round(size))),
-	});
 
 	const tapCloud = (clientX: number) => {
 		const box = strip.current?.getBoundingClientRect();
@@ -143,7 +137,7 @@ const SkyStrip = ({ duration, now, playing, clips, range, len, onSeek, onRange, 
 	const endKey = (e: KeyboardEvent) => {
 		e.stopPropagation();
 		const d = stepOf(e);
-		if (d !== 0 && range) onCommit(endAt(range, range.end - range.start + d));
+		if (d !== 0 && range) onCommit(resizeRange(range, range.end - range.start + d, duration));
 	};
 
 	const step = tickStep(WIN / scale);
@@ -155,8 +149,8 @@ const SkyStrip = ({ duration, now, playing, clips, range, len, onSeek, onRange, 
 	const value = Math.floor(range ? range.start : now);
 	const lineFrom = Math.max(-WIN / 2 - REACH, x(0));
 	const lineTo = Math.min(WIN / 2 + REACH, x(duration));
-	const pickedFrom = Math.max(x(0), -WIN / 2);
-	const head = range ? Math.min(right, Math.max(-WIN / 2, x(at))) : right;
+	const pickedFrom = -WIN / 2;
+	const head = Math.min(right, Math.max(pickedFrom, x(at)));
 
 	return (
 		<div

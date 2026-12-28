@@ -20,7 +20,7 @@ export const WelcomeSteps = () => (
 			</span>
 			<span>
 				<b>聴きながら、2回タップ</b>
-				<span className="sub small">いいところが来たら「今のとこ！」。直前の15秒が選ばれるので、「切り抜く」で投稿されます。</span>
+				<span className="sub small">いいところが来たら「今のとこ！」。そこから15秒が選ばれるので、「切り抜く」で投稿されます。</span>
 			</span>
 		</li>
 	</ul>
