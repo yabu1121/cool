@@ -41,6 +41,10 @@ test("songs heard in the feed can be picked without searching", async ({ page })
 	// 打ち始めたら、検索の結果だけにする
 	await page.getByPlaceholder("曲名か YouTube のリンク").fill("a");
 	await expect(heard).toHaveCount(0);
+	// お返しで来たときは出さない
+	await page.goto("/post?reply=1");
+	await expect(page.getByRole("heading", { name: "お返しに1曲送る" })).toBeVisible();
+	await expect(heard).toHaveCount(0);
 });
 
 test("songs flicked past are not listed as heard", async ({ page }) => {

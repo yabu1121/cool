@@ -1177,6 +1177,9 @@ select {
 }
 
 .recent-item {
+	border: 0;
+	font: inherit;
+	cursor: pointer;
 	flex-shrink: 0;
 	width: 116px;
 	padding: 12px 6px;
@@ -2438,6 +2441,10 @@ button.srow:hover,
 .sg-note-done {
 	margin: 0;
 	font-weight: 700;
+}
+
+.sg-panel .btn.send-line {
+	margin: 0;
 }
 
 .sg-panel .posted-actions .btn {

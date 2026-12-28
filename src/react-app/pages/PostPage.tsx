@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { cutPath, api, songLength, type Me, type Song } from "../api";
 import { useCached } from "../cache";
 import { lookupManyItunes } from "../itunes";
 import SongSearch, { SongResult } from "../SongSearch";
 import Dial from "../ui/Dial";
 import { Close } from "../ui/Icons";
+import SendSheet from "../ui/SendSheet";
 import { heardSongs } from "../heard";
 import { track } from "../track";
 
+// お返しに選べる、自分の切り抜きの数（新しい順）
+const OWN_MAX = 12;
 const SUGGESTED = 20;
 
 type Suggested = { title: string; songs: Song[] };
@@ -51,6 +54,10 @@ const SongRow = ({ title, items }: { title: string; items: RowItem[] }) => {
 const PostPage = () => {
 	const [me, setMe] = useState<Me | null>(null);
 	const [typing, setTyping] = useState(false);
+	// 届いた切り抜きの「お返しに1曲送る」から来た
+	const reply = useSearchParams()[0].has("reply");
+	const [sending, setSending] = useState<NonNullable<Me>["mine"][number] | null>(null);
+	const own = reply ? (me?.mine ?? []).slice(0, OWN_MAX) : [];
 	const [heard] = useState(heardSongs);
 	const suggested = useCached<Suggested>("post:suggested", loadSuggested).data;
 
@@ -73,7 +80,7 @@ const PostPage = () => {
 		<div className="post-page">
 			<div className="wrap stack">
 				<div className="page-head">
-					<h1 className="page-title">どの曲を切り抜く？</h1>
+					<h1 className="page-title">{reply ? "お返しに1曲送る" : "どの曲を切り抜く？"}</h1>
 					<Link to="/" className="icon-btn" aria-label="閉じる">
 						<Close />
 					</Link>
@@ -82,7 +89,25 @@ const PostPage = () => {
 				<div className="boom" style={{ animationDelay: "0.1s" }}>
 					<SongSearch placeholder="曲名か YouTube のリンク" onTyping={setTyping} />
 				</div>
-				{!typing && (
+				{own.length > 0 && !typing && (
+					<section className="stack" style={{ gap: 10 }} aria-label="自分の切り抜きから送る">
+						<h2 className="section-title" style={{ marginLeft: 4 }}>
+							自分の切り抜きから送る
+						</h2>
+						<div className="recent boom-list">
+							{own.map((m) => (
+								<button key={m.id} type="button" className="recent-item" onClick={() => setSending(m)}>
+									<Dial size={84} len={songLength(m.song)} start={m.seconds} end={m.endSeconds} art={m.song.artworkUrl} playing={false} />
+									<span className="small ellipsis" style={{ fontWeight: 700, maxWidth: 100 }}>
+										{m.song.title}
+									</span>
+								</button>
+							))}
+						</div>
+					</section>
+				)}
+				{sending && <SendSheet moment={sending} song={sending.song} onClose={() => setSending(null)} />}
+				{!reply && !typing && (
 					<>
 						<SongRow
 							title="さっき聴いた曲"
