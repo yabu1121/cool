@@ -374,6 +374,10 @@ enum API {
         var req = URLRequest(url: base.appending(path: "api/events"))
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // 作った本人の分をサーバーで外すために付ける。記録にはアカウントを残さない
+        if let token = Keychain.read() {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["deviceId": deviceId, "events": events])
         _ = try? await URLSession.shared.data(for: req)
     }
