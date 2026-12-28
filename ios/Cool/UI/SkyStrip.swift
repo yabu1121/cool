@@ -3,12 +3,22 @@ import SwiftUI
 /// 始まりと長さから、曲の中に収まる区間を作る。はしに当たったら長さはそのままで、始まりのほうをずらす
 enum ClipRange {
     static let maxLength = 60.0
+    /// ボタンで短くできるのはここまで。曲の終わりぎわで押したときも、この長さは取る
+    static let minLength = 5.0
 
     static func place(_ start: Double, _ len: Double, in duration: Double) -> (Double, Double) {
         let total = max(1, duration.rounded(.down))
         let size = min(maxLength, total, max(1, len.rounded()))
         let from = min(total - size, max(0, start.rounded()))
         return (from, from + size)
+    }
+
+    /// 「今のとこ！」で選ぶ区間。押したところを始まりにし、曲の終わりに当たったら長さのほうを短くする
+    static func from(_ now: Double, _ len: Double, in duration: Double) -> (Double, Double) {
+        let total = max(1, duration.rounded(.down))
+        // 頭が欠けないよう、秒の途中で押したらその秒の始まりから
+        let start = max(0, min(now.rounded(.down), total - minLength))
+        return resize((start, start), to: len, in: duration)
     }
 
     /// 始まりは動かさず、長さだけを変える
@@ -77,7 +87,7 @@ struct SkyStrip: View {
 
     /// 真ん中の枠に見せる区間
     private var shown: (Double, Double) {
-        guard let range else { return (head - len, head) }
+        guard let range else { return (head, min(duration, head + len)) }
         let from = hold?.part == .move ? hold!.start : range.0
         return (from, from + range.1 - range.0)
     }
@@ -166,8 +176,8 @@ struct SkyStrip: View {
         }
         let right = x(to)
         line(max(-20, x(0)), min(size.width + 20, x(duration)), 10, .white.opacity(0.72))
-        line(max(x(0), left), right, 16, .ink)
-        line(max(x(0), left), right, 10, .sun)
+        line(left, right, 16, .ink)
+        line(left, right, 10, .sun)
 
         let seconds = Double(Self.window / scale)
         let step = seconds <= 20 ? 5.0 : seconds <= 40 ? 10 : 20
@@ -178,7 +188,7 @@ struct SkyStrip: View {
         }
 
         if range != nil { dot(right, 10, .ink, .white) }
-        dot(range == nil ? right : min(right, max(left, x(head))), 7, .white, .ink)
+        dot(min(right, max(left, x(head))), 7, .white, .ink)
     }
 
     // MARK: なぞる

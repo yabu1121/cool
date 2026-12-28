@@ -57,7 +57,7 @@ struct SongView: View {
     /// 下のメニューを隠す（曲のページは下のパネルが画面の下まで来るため）
     @State private var chromeKey = UUID()
 
-    private let lengths = [10.0, 15, 30, 60]
+    private let lengthStep = 5.0
     private let kinds: [Kind] = [.vocal, .lyrics, .guitar, .bass, .drums, .intro, .riff]
     /// 画面の低い iPhone（SE など）では、円盤とボタンを小さくして1画面に収める
     private let compact = UIScreen.main.bounds.height < 760
@@ -372,7 +372,7 @@ struct SongView: View {
                 Text(started ? "今のとこ！" : "再生して始める").font(AppFont.jp(20)).frame(maxWidth: .infinity, minHeight: bigHeight)
             }
             .buttonStyle(BigButton(fill: .ink, text: .white))
-            Text("いいところが来たあとに押すと、直前の\(Int(len))秒が選ばれます")
+            Text("いいところで押すと、そこから\(Int(len))秒が選ばれます")
                 .font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub).lineLimit(1).minimumScaleFactor(0.8)
         }
     }
@@ -383,20 +383,7 @@ struct SongView: View {
         let agreed = agreements.contains(Stores.terms) && agreements.contains(Stores.privacy)
         return VStack(spacing: compact ? 7 : 10) {
             strip
-            HStack(spacing: 6) {
-                ForEach(lengths, id: \.self) { n in
-                    let on = d.1 - d.0 == n
-                    Button { commit(ClipRange.place(d.0, n, in: length), fromStart: true) } label: {
-                        Text("\(Int(n))秒").font(AppFont.jp(15)).frame(maxWidth: .infinity, minHeight: compact ? 40 : 44)
-                    }
-                    .buttonStyle(BigButton(fill: on ? .skyInk : .pale, text: on ? .white : .ink))
-                    .disabled(n > length)
-                    .opacity(n > length ? 0.35 : 1)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("長さを選ぶ")
+            lengthRow(d)
             HStack(spacing: 10) {
                 Text("種類").font(AppFont.jp(16)).accessibilityHidden(true)
                 Menu {
@@ -428,6 +415,30 @@ struct SongView: View {
             .disabled(posting || !agreed)
             .opacity(posting || !agreed ? 0.45 : 1)
         }
+    }
+
+    /// 長さを5秒ずつ変える。始まりは動かず、終わりだけが動く
+    private func lengthRow(_ d: (Double, Double)) -> some View {
+        let size = d.1 - d.0
+        return HStack(spacing: 10) {
+            lengthButton("−5秒", "5秒短くする", fill: .pale, text: .ink, off: size <= ClipRange.minLength) { stretch(-lengthStep) }
+            Text("\(Int(size))秒").font(AppFont.jp(21)).monospacedDigit().frame(minWidth: 70)
+                .accessibilityLabel("長さ \(Int(size))秒")
+            lengthButton("+5秒", "5秒長くする", fill: .skyInk, text: .white, off: size >= ClipRange.maxLength || d.1 >= length.rounded(.down)) { stretch(lengthStep) }
+        }
+    }
+
+    /// 同意の欄が出ている間（初めての切り抜き）は低くして、「切り抜く」まで1画面に収める
+    private var lengthHeight: CGFloat { compact || askConsent ? 44 : 54 }
+
+    private func lengthButton(_ title: String, _ label: String, fill: Color, text: Color, off: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(AppFont.jp(18)).frame(maxWidth: .infinity, minHeight: lengthHeight)
+        }
+        .buttonStyle(BigButton(fill: fill, text: text))
+        .disabled(off)
+        .opacity(off ? 0.35 : 1)
+        .accessibilityLabel(label)
     }
 
     private func postedPanel(_ m: Moment) -> some View {
@@ -626,7 +637,7 @@ struct SongView: View {
         player.playFrom(to)
     }
 
-    /// 「今のとこ！」：直前の len 秒を選んで、くり返し流す
+    /// 「今のとこ！」：押したところから len 秒を選んで、くり返し流す
     private func tapNow() {
         let t = player.time
         // 長さの分からない動画は曲の長さまでしか切り抜けない。その先では、聴いたところと違う区間になってしまう
@@ -637,7 +648,15 @@ struct SongView: View {
         Track.send(.clip_mark, songId: detail?.song.id ?? songId)
         marks += 1
         formError = nil
-        commit(ClipRange.place(t - len, len, in: length), fromStart: true)
+        let range = ClipRange.from(t, len, in: length)
+        // 流れているなら止めずにそのまま続ける。押したところが始まりなので、戻す必要がない
+        if player.playing { setDraft(range) } else { commit(range, fromStart: true) }
+    }
+
+    /// 曲は止めずに、終わりだけを伸び縮みさせる
+    private func stretch(_ delta: Double) {
+        guard let d = draft else { return }
+        setDraft(ClipRange.resize(d, to: max(ClipRange.minLength, d.1 - d.0 + delta), in: length))
     }
 
     /// 選ぶのをやめて、選んでいたところの続きから聴く
