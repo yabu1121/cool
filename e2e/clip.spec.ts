@@ -74,6 +74,52 @@ test("length buttons move only the end, between 5 and 60 seconds", async ({ page
 	expect(await startOf(page)).toBe(start);
 });
 
+test("changing the length plays from just before the new end", async ({ page }) => {
+	await (await openAt(page, 100)).click();
+	const start = await startOf(page);
+	const expectNearEnd = async (end: number) => {
+		const t = (await player(page)).t;
+		expect(t).toBeGreaterThanOrEqual(end - 3);
+		expect(t).toBeLessThan(end);
+	};
+	await page.getByRole("button", { name: "5秒長くする" }).click();
+	await expectNearEnd(start + 20);
+	await page.getByRole("button", { name: "5秒長くする" }).click();
+	await expectNearEnd(start + 25);
+	await page.getByRole("button", { name: "5秒短くする" }).click();
+	await expectNearEnd(start + 20);
+});
+
+test("dragging the knobs on the dial plays from the side that moved", async ({ page }) => {
+	await (await openAt(page, 100)).click();
+	const start = await startOf(page);
+	const knobs = page.locator(".trim-dial .knob");
+	const dragKnob = async (index: number, dx: number, dy: number) => {
+		const box = (await knobs.nth(index).boundingBox())!;
+		const x = box.x + box.width / 2;
+		const y = box.y + box.height / 2;
+		await page.mouse.move(x, y);
+		await page.mouse.down();
+		await page.mouse.move(x + dx, y + dy, { steps: 4 });
+		await page.mouse.up();
+	};
+	// 100秒あたりは円盤の下側なので、左へ動かすと後ろ、右へ動かすと前になる
+	await dragKnob(1, -14, 0);
+	const end = start + Number(await length(page).getAttribute("aria-valuenow"));
+	expect(end).toBeGreaterThan(start + 15);
+	expect(await startOf(page)).toBe(start);
+	const afterEnd = (await player(page)).t;
+	expect(afterEnd).toBeGreaterThanOrEqual(end - 3);
+	expect(afterEnd).toBeLessThan(end);
+
+	await dragKnob(0, 14, 0);
+	const moved = await startOf(page);
+	expect(moved).toBeLessThan(start);
+	const afterStart = (await player(page)).t;
+	expect(afterStart).toBeGreaterThanOrEqual(moved);
+	expect(afterStart).toBeLessThan(moved + 2);
+});
+
 test("5 second buttons shift the range without changing its length", async ({ page }) => {
 	await (await openAt(page, 100)).click();
 	const start = await startOf(page);

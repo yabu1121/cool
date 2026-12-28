@@ -14,6 +14,8 @@ type Props = {
 	label?: string;
 	onSeek?: (seconds: number) => void;
 	onRange?: (range: { start: number; end: number }) => void;
+	/** 終わりのつまみから指を離したとき */
+	onEndSet?: () => void;
 	editable?: boolean;
 };
 
@@ -34,6 +36,7 @@ const Dial = ({
 	label,
 	onSeek,
 	onRange,
+	onEndSet,
 	editable = false,
 }: Props) => {
 	const id = useId().replace(/:/g, "");
@@ -96,6 +99,7 @@ const Dial = ({
 	};
 	const up = () => {
 		if (drag.current === "start") onSeek?.(start);
+		else if (drag.current === "end") onEndSet?.();
 		drag.current = null;
 	};
 

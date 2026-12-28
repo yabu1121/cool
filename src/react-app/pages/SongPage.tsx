@@ -244,22 +244,35 @@ const SongPage = () => {
 		setLen(range.end - range.start);
 	};
 
+	// 終わりを直したとき：くり返しで頭へ戻るところまで聴けるよう、終わりの少し前から流す
+	const playEnd = (range: Range) => {
+		const from = Math.max(range.start, range.end - END_PREVIEW);
+		setNow(from);
+		player.current?.playFrom(from);
+	};
+
 	// 直したところをすぐ聴けるように流す（終わりだけを直したら終わりの少し前から、それ以外は頭から）
 	const commitRange = (range: Range) => {
 		const onlyEnd = loop !== null && range.start === loop.start && range.end !== loop.end;
 		changeRange(range);
+		if (onlyEnd) {
+			playEnd(range);
+			return;
+		}
 		setNow(range.start);
-		player.current?.playFrom(onlyEnd ? Math.max(range.start, range.end - END_PREVIEW) : range.start);
+		player.current?.playFrom(range.start);
 	};
 
 	const shiftRange = (delta: number) => {
 		if (draft) commitRange(placeRange(draft.start + delta, draft.end - draft.start, duration));
 	};
 
-	// 曲は止めずに、終わりだけを伸び縮みさせる
+	// 始まりは動かさず、終わりだけを伸び縮みさせる
 	const stretch = (delta: number) => {
 		if (!draft) return;
-		changeRange(resizeRange(draft, Math.max(LEN_MIN, draft.end - draft.start + delta), duration));
+		const range = resizeRange(draft, Math.max(LEN_MIN, draft.end - draft.start + delta), duration);
+		changeRange(range);
+		playEnd(range);
 	};
 
 	// 選ぶのをやめて、選んでいたところの続きから聴く
@@ -374,6 +387,7 @@ const SongPage = () => {
 				playing={playing}
 				onSeek={posted ? undefined : (t) => (draft ? commitRange(placeRange(t, draft.end - draft.start, duration)) : seek(t))}
 				onRange={changeRange}
+				onEndSet={() => draft && playEnd(draft)}
 				editable={!!draft}
 			/>
 		</div>
