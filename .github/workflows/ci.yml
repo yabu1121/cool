@@ -59,5 +59,7 @@ jobs:
       - run: npm ci
       - run: npx wrangler d1 migrations apply DB --remote
       - run: npm run build
+      # cool が呼ぶ先なので、カードの Worker を先に出す
+      - run: npx wrangler deploy -c dist/cool_cards/wrangler.json
       - run: npx wrangler deploy
       - run: curl -fsS -o /dev/null https://cool.y4bu.net/api/moments

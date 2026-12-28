@@ -1,6 +1,7 @@
 // 共有カード（X や LINE に出る 1200×630 の画像）。ジャケットは使わず、切り抜きごとに5枚の柄から1つを選ぶ
 import { ImageResponse } from "workers-og";
 import logoSvg from "../../brand/cool-logo.svg?raw";
+import { type CardName, clock } from "./card-link";
 import type { MomentKind } from "./db/schema";
 
 const NAVY = "#2A323D";
@@ -9,16 +10,6 @@ const YELLOW = "#FFD84D";
 const CORAL = "#FF9E7A";
 const DEEP = "#1B6E9E";
 const WHITE = "#FFFFFF";
-
-export const KIND_LABEL: Record<MomentKind, string> = {
-	guitar: "ギターソロ",
-	bass: "ベース",
-	drums: "ドラム",
-	lyrics: "歌詞が刺さる",
-	vocal: "声",
-	intro: "イントロ",
-	riff: "リフ",
-};
 
 const KIND_HOOK: Record<MomentKind, string> = {
 	guitar: "このギターソロ、聴いて",
@@ -31,17 +22,6 @@ const KIND_HOOK: Record<MomentKind, string> = {
 };
 
 export const CATCH_COPY = ["曲のカッケー区間を", "切り抜いて共有"];
-
-export const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-
-export const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-export const cut = (v: string, n: number) =>
-	Array.from(v).length > n
-		? `${Array.from(v)
-				.slice(0, n - 1)
-				.join("")}…`
-		: v;
 
 // カードの中の字。画像にする部品は &amp; などを元の字に戻さずそのまま描くので、esc は使わない。
 // タグの始まりに読まれる < と > だけ、全角に替える
@@ -222,18 +202,7 @@ const layout = (t: Template, span: Span | null, w: Words) => {
 </div>`;
 };
 
-// 名前は、送ったリンクの ?card= に残る。変えたり消したりすると、そのリンクは番号で決まる柄に戻る
-const TEMPLATES = { record, wave, cassette, dial, headphones };
-
-export type CardName = keyof typeof TEMPLATES;
-
-const CARD_NAMES = Object.keys(TEMPLATES) as CardName[];
-
-// ?card= の値を読む。知らない名前は、指定がないのと同じにする
-export const cardNameOf = (v: string | undefined) => CARD_NAMES.find((name) => name === v);
-
-// 指定がなければ切り抜きの番号で決める。同じ切り抜きはいつ送っても同じ柄になる
-export const cardFor = (id: number, card?: CardName): CardName => card ?? CARD_NAMES[id % CARD_NAMES.length];
+const TEMPLATES: Record<CardName, Template> = { record, wave, cassette, dial, headphones };
 
 const fontCache = new Map<string, ArrayBuffer>();
 

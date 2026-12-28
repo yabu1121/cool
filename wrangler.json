@@ -22,12 +22,20 @@
 			"migrations_dir": "drizzle"
 		}
 	],
-	"r2_buckets": [
+	"services": [
 		{
-			"binding": "CARDS",
-			"bucket_name": "cool-cards"
+			"binding": "CARD_WORKER",
+			"service": "cool-cards"
 		}
 	],
+	"queues": {
+		"producers": [
+			{
+				"binding": "CARD_QUEUE",
+				"queue": "cool-cards"
+			}
+		]
+	},
 	"ratelimits": [
 		{
 			"name": "WRITE_LIMIT",
