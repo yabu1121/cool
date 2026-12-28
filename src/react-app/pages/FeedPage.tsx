@@ -20,6 +20,7 @@ import SendSheet from "../ui/SendSheet";
 import { autoNext, blockedAuthors, repeatCount, visibleTo, volume } from "../ui/store";
 import VolumeControl from "../ui/VolumeControl";
 import EmptyArt from "../ui/EmptyArt";
+import { rememberHeard } from "../heard";
 import { track } from "../track";
 import { useSmoothTime } from "../ui/useSmoothTime";
 import { useWide } from "../ui/useWide";
@@ -49,6 +50,8 @@ const refreshed = (old: FeedMoment[], fresh: FeedMoment[]) => {
 	const byId = new Map(fresh.map((m) => [m.id, m]));
 	return old.map((m) => byId.get(m.id) ?? m);
 };
+// この時間とどまった曲だけを「さっき聴いた曲」に残す（めくって通り過ぎた曲は残さない）
+const HEARD_AFTER = 2000;
 const OTHERS_MAX = 3;
 // PC の「このあと」に並べる数
 const UPCOMING = 8;
@@ -407,6 +410,13 @@ const FeedPage = () => {
 	useEffect(() => {
 		if (activeId) track("feed_view", { momentId: activeId, detail: tab });
 	}, [activeId, active, tab]);
+	useEffect(() => {
+		if (!current || guiding) return;
+		const { song, seconds, endSeconds } = current;
+		const timer = setTimeout(() => rememberHeard({ song, youtubeId: current.youtubeId ?? null, seconds, endSeconds }), HEARD_AFTER);
+		return () => clearTimeout(timer);
+		// oxlint-disable-next-line react/exhaustive-deps -- 今の1枚が変わったときだけ数え直す
+	}, [activeId, guiding]);
 	// 設定の回数（1〜3回）流し終えたら次へ
 	const repeat = repeatCount.use();
 	const loops = useRef<{ key: string | null; n: number }>({ key: null, n: 0 });
