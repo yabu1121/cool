@@ -8,6 +8,8 @@ struct RootView: View {
     /// 一度開いたタブ。作ったまま残し、見えているものだけ出す（戻るたびに作り直して読み直さないように）
     @State private var visited: Set<Tab> = [.feed]
     @State private var posting = false
+    /// 届いた切り抜きの「お返しに1曲送る」から切り抜く画面を開いている
+    @State private var replying = false
     @State private var opened: OpenedClip?
     @State private var openedSong: OpenedSong?
     /// 増やすとフィードを読み直す（投稿したあと「フィードで見る」で、いま投稿した切り抜きを先頭に出す）
@@ -54,6 +56,7 @@ struct RootView: View {
         .fullScreenCover(isPresented: $posting) {
             NavigationStack(path: $postPath) { PostView() }
                 .belowWindowButtons()
+                .environment(\.replying, replying)
                 .environment(\.navigate, go)
         }
         .sheet(item: $opened) { o in
@@ -155,7 +158,8 @@ struct RootView: View {
             posting = false
             tab = .collection
             collectionPath = NavigationPath([AppScreen.settings])
-        case .post:
+        case .post, .reply:
+            replying = route == .reply
             // 切り抜く画面の奥にいるときは、曲を選ぶところまで戻す
             postPath = NavigationPath()
             posting = true
@@ -163,7 +167,7 @@ struct RootView: View {
     }
 }
 
-enum AppRoute { case feed, post, account }
+enum AppRoute { case feed, post, reply, account }
 
 /// 下のメニューを隠している画面（曲のページは下のパネルが画面の下まで来る）。見えているタブの画面だけが隠す
 @MainActor
@@ -183,6 +187,10 @@ private struct NavigateKey: EnvironmentKey {
     static let defaultValue: (AppRoute) -> Void = { _ in }
 }
 
+private struct ReplyingKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 private struct TabActiveKey: EnvironmentKey {
     static let defaultValue = true
 }
@@ -191,6 +199,12 @@ extension EnvironmentValues {
     var navigate: (AppRoute) -> Void {
         get { self[NavigateKey.self] }
         set { self[NavigateKey.self] = newValue }
+    }
+
+    /// お返しの途中か。切り抜いたあとに、送るボタンをいちばん大きく出す
+    var replying: Bool {
+        get { self[ReplyingKey.self] }
+        set { self[ReplyingKey.self] = newValue }
     }
 
     /// そのタブが見えているか。見えるようになったら、前に読んだ一覧を出したまま裏で読み直す

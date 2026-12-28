@@ -187,6 +187,13 @@ struct FeedView: View {
             skips += 1
             advance()
         }
+        // 切り抜く入口の「さっき聴いた曲」に残す
+        .task(id: onScreen && path.isEmpty ? active : nil) {
+            guard onScreen, path.isEmpty, let m = current else { return }
+            try? await Task.sleep(for: HeardSongs.after)
+            guard !Task.isCancelled else { return }
+            HeardSongs.shared.add(m)
+        }
         // 動画のない切り抜きは流れ終わりの知らせが来ないので、区間の長さだけ待って次へ
         .task(id: active) {
             guard let m = current, m.youtubeId ?? m.song.youtubeId == nil, looped else { return }

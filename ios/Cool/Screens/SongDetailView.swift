@@ -282,7 +282,7 @@ struct SongDetailView: View {
         let current = moments.first(where: isPlaying)
         return VStack(spacing: 8) {
             if heard {
-                bottomButton("お返しに1曲送る", "paperplane.fill") { navigate(.post) }
+                bottomButton("お返しに1曲送る", "paperplane.fill") { navigate(.reply) }
             } else {
                 if let current {
                     bottomButton("友だちに送る", "paperplane.fill") { sending = current }
