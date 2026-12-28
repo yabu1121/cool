@@ -259,7 +259,7 @@ private struct SearchResults: View {
             }
             if scope != 2 {
                 if !inCool.isEmpty {
-                    heading("曲・cool で切り抜かれた")
+                    heading("曲・モルソで切り抜かれた")
                     VStack(spacing: 0) {
                         ForEach(Array(inCool.enumerated()), id: \.element.id) { i, s in
                             if i > 0 { Divider().padding(.leading, 72) }
@@ -333,7 +333,7 @@ private struct ArtistRow: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(artist.name).font(AppFont.jp(15)).lineLimit(1)
-                Text(inCool > 0 ? "cool に \(inCool)曲" : "cool にはまだありません").font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub)
+                Text(inCool > 0 ? "モルソに \(inCool)曲" : "モルソにはまだありません").font(AppFont.jp(11, bold: false)).foregroundStyle(Color.sub)
             }
             Spacer()
             Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(Color.sub)
@@ -371,7 +371,7 @@ struct ArtistView: View {
                 Text(artist.name).font(AppFont.jp(24)).accessibilityAddTraits(.isHeader).padding(.top, 4)
                 let clippedSongs = cool?.songs ?? []
                 if !clippedSongs.isEmpty {
-                    Text("cool で切り抜かれた").font(AppFont.jp(14)).padding(.leading, 4)
+                    Text("モルソで切り抜かれた").font(AppFont.jp(14)).padding(.leading, 4)
                     VStack(spacing: 0) {
                         ForEach(Array(clippedSongs.enumerated()), id: \.element.id) { i, s in
                             if i > 0 { Divider().padding(.leading, 72) }

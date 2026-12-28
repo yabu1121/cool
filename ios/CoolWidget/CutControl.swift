@@ -19,6 +19,6 @@ struct CutControl: ControlWidget {
             }
         }
         .displayName("切り抜く")
-        .description("cool の「曲を探す」をすぐ開く")
+        .description("モルソの「曲を探す」をすぐ開く")
     }
 }

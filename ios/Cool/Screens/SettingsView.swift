@@ -78,7 +78,7 @@ struct SettingsView: View {
                 SettingsRow(screen: .licenses) {
                     IconLabel(title: "ライセンスとほかの規約", symbol: "checkmark.seal.fill", color: Color(hex: 0x8A94A3))
                 }
-            } header: { SectionTitle("cool について") }
+            } header: { SectionTitle("モルソについて") }
         }
     }
 }
@@ -457,7 +457,7 @@ struct ReleaseSheet: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("新しくなりました").font(AppFont.jp(21))
-                    Text("cool \(release.version)").font(AppFont.num(13, bold: false)).foregroundStyle(Color.sub)
+                    Text("モルソ \(release.version)").font(AppFont.num(13, bold: false)).foregroundStyle(Color.sub)
                 }
             }
             VStack(alignment: .leading, spacing: 10) {
@@ -488,7 +488,7 @@ struct LicensesView: View {
                 ForEach(["再生は YouTube の埋め込み", "曲の情報とジャケット画像は Apple から", "歌詞は載せていません", "ログインなしでも使えます"], id: \.self) {
                     Text($0).font(AppFont.jp(14, bold: false))
                 }
-            } header: { SectionTitle("cool について") }
+            } header: { SectionTitle("モルソについて") }
             Section {
                 Link("YouTube 利用規約", destination: URL(string: "https://www.youtube.com/t/terms")!)
                 Link("Google プライバシーポリシー", destination: URL(string: "https://policies.google.com/privacy")!)

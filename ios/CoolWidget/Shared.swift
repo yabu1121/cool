@@ -175,7 +175,7 @@ struct SkyContainer: ViewModifier {
 struct EmptyClip: View {
     var body: some View {
         VStack(spacing: 6) {
-            Text("cool").font(rounded(20)).foregroundStyle(Color.ink)
+            Text("モルソ").font(rounded(20)).foregroundStyle(Color.ink)
             Text("まだ切り抜きがありません").font(rounded(12, .semibold)).foregroundStyle(Color.sub)
         }
     }
