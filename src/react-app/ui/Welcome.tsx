@@ -56,7 +56,7 @@ const Welcome = () => {
 				</span>
 				<div>
 					<h2 id="welcome-title" className="welcome-title">
-						cool へようこそ
+						モルソへようこそ
 					</h2>
 					<p className="sub small" style={{ margin: 0 }}>
 						ログインなしで、すぐに使えます

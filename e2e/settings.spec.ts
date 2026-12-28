@@ -26,7 +26,7 @@ test("初めて来たときだけ案内が出て、閉じると次は出ない�
 		}
 	});
 	await page.goto("/songs");
-	const dialog = page.getByRole("dialog", { name: "cool へようこそ" });
+	const dialog = page.getByRole("dialog", { name: "モルソへようこそ" });
 	await expect(dialog).toBeVisible();
 	await expect(dialog.getByText("聴きながら、2回タップ")).toBeVisible();
 	await dialog.getByRole("button", { name: "はじめる" }).click();

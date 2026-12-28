@@ -43,8 +43,8 @@ export const BottomNav = () => (
 
 export const SideRail = () => (
 	<aside className="rail">
-		<Link to="/" aria-label="cool">
-			<Logo size={24} />
+		<Link to="/" aria-label="モルソ">
+			<Logo />
 		</Link>
 		<CutButton />
 		<nav aria-label="メニュー" className="stack" style={{ gap: 8, alignItems: "center" }}>

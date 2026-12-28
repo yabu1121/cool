@@ -34,7 +34,7 @@ test("打つと、アーティスト・cool で切り抜かれた曲・まだの
 	await page.goto("/songs");
 	await page.getByRole("searchbox").fill("ヨルシカ");
 	const heads = page.locator(".ex-sec");
-	await expect(heads).toHaveText(["アーティスト", "曲・cool で切り抜かれた", "曲・まだ切り抜かれていない"]);
+	await expect(heads).toHaveText(["アーティスト", "曲・モルソで切り抜かれた", "曲・まだ切り抜かれていない"]);
 	await expect(page.getByRole("link", { name: "春泥棒 を切り抜く" })).toHaveAttribute("href", "/songs/92/cut");
 	await expect(page.getByText("曲の情報は Apple Music から")).toBeVisible();
 
@@ -48,7 +48,7 @@ test("アーティストを押すと、その人の曲の一覧（cool にある
 	await page.getByRole("searchbox").fill("ヨルシカ");
 	await page.getByRole("button", { name: /^ヨルシカ/ }).click();
 	const artist = page.getByRole("region", { name: "ヨルシカ の曲" });
-	await expect(artist.locator(".ex-sec")).toHaveText(["曲・cool で切り抜かれた", "曲・まだ切り抜かれていない"]);
+	await expect(artist.locator(".ex-sec")).toHaveText(["曲・モルソで切り抜かれた", "曲・まだ切り抜かれていない"]);
 	await expect(artist.getByText("ただ君に晴れ")).toBeVisible();
 	await artist.getByRole("button", { name: "戻る" }).click();
 	await expect(artist).toHaveCount(0);

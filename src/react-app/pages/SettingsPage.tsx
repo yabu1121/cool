@@ -65,7 +65,7 @@ const SettingsPage = () => {
 						<RowLink to="/settings/help" icon={CircleQuestionMark} label="使い方" />
 						<RowLink to="/settings/contact" icon={Mail} label="問い合わせ" />
 					</Group>
-					<Group title="cool について">
+					<Group title="モルソについて">
 						<RowLink to="/settings/releases" icon={Sparkles} label="新しくなったこと" />
 						<RowPlain to="/terms" icon={FileText} label="利用規約" />
 						<RowPlain to="/privacy" icon={Shield} label="プライバシーポリシー" />

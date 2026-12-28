@@ -950,7 +950,7 @@ app.post("/api/me/delete", async (c) => {
 	const safe = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 	notifySlack(
 		c,
-		`*cool のアカウントの削除の申し込み*（3日後に削除）${reasons.length ? `\n理由: ${reasons.map((r) => DELETE_REASON_LABEL[r]).join("、")}` : ""}${note ? `\nその他: ${safe(note)}` : ""}`,
+		`*モルソのアカウントの削除の申し込み*（3日後に削除）${reasons.length ? `\n理由: ${reasons.map((r) => DELETE_REASON_LABEL[r]).join("、")}` : ""}${note ? `\nその他: ${safe(note)}` : ""}`,
 	);
 	return c.json({ ok: true, purgeAt });
 });
@@ -962,7 +962,7 @@ app.post("/api/me/delete/cancel", async (c) => {
 		c.env.DB.prepare("DELETE FROM pending_deletions WHERE user_id = ?1").bind(u.id),
 		c.env.DB.prepare("UPDATE moments SET deleting = 0 WHERE user_id = ?1").bind(u.id),
 	]);
-	notifySlack(c, "*cool のアカウントの削除が取り消されました*");
+	notifySlack(c, "*モルソのアカウントの削除が取り消されました*");
 	return c.json({ ok: true });
 });
 
@@ -1402,7 +1402,7 @@ app.post("/api/moments/:id/report", async (c) => {
 	if (added.length > 0) {
 		notifySlack(
 			c,
-			`*cool の切り抜きが報告されました*（${n}人目${hide ? "・自動で非表示にしました" : ""}）\n理由: ${reason}\n曲: ${slackText(`${target.title} / ${target.artist}`)}${target.body ? `\n一言: ${slackText(target.body)}` : ""}\n${new URL(`/c/${target.id}`, c.req.url).href}`,
+			`*モルソの切り抜きが報告されました*（${n}人目${hide ? "・自動で非表示にしました" : ""}）\n理由: ${reason}\n曲: ${slackText(`${target.title} / ${target.artist}`)}${target.body ? `\n一言: ${slackText(target.body)}` : ""}\n${new URL(`/c/${target.id}`, c.req.url).href}`,
 		);
 	}
 	return c.json({ ok: true });
@@ -1422,7 +1422,7 @@ app.post("/api/contact", async (c) => {
 	const hook = (c.env as Bindings & { SLACK_WEBHOOK_URL?: string }).SLACK_WEBHOOK_URL;
 	if (hook) {
 		const safe = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-		const text = `*cool に問い合わせ*\n${safe(body)}${replyTo ? `\n\n連絡先: ${safe(replyTo)}` : ""}`;
+		const text = `*モルソに問い合わせ*\n${safe(body)}${replyTo ? `\n\n連絡先: ${safe(replyTo)}` : ""}`;
 		c.executionCtx.waitUntil(
 			fetch(hook, {
 				method: "POST",

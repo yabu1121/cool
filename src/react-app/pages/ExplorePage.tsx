@@ -89,7 +89,7 @@ const ArtistView = ({ id, name, onBack }: { id: string; name: string; onBack: ()
 				<div style={{ minWidth: 0 }}>
 					<h2 className="ex-artist-name ellipsis">{name}</h2>
 					<div className="sub small">
-						cool に <span className="num">{clipped.length}</span>曲
+						モルソに <span className="num">{clipped.length}</span>曲
 						{apple.data && (
 							<>
 								・まだ <span className="num">{notYet.length}</span>曲
@@ -102,7 +102,7 @@ const ArtistView = ({ id, name, onBack }: { id: string; name: string; onBack: ()
 			{!cool.data && !cool.error && <p className="muted">読み込み中…</p>}
 			{clipped.length > 0 && (
 				<>
-					<h3 className="ex-sec">曲・cool で切り抜かれた</h3>
+					<h3 className="ex-sec">曲・モルソで切り抜かれた</h3>
 					<ul className="ex-card">
 						{clipped.map((s) => (
 							<SongRow key={s.song.id} s={s} />
@@ -183,7 +183,7 @@ const Results = ({
 									<span className="ex-row-main">
 										<span className="ex-row-title ellipsis">{a.name}</span>
 										<span className="sub small">
-											cool に <span className="num">{a.cool}</span>曲
+											モルソに <span className="num">{a.cool}</span>曲
 											{a.more > 0 && (
 												<>
 													・まだ <span className="num">{a.more}</span>曲
@@ -200,7 +200,7 @@ const Results = ({
 			)}
 			{showSongs && clipped.length > 0 && (
 				<>
-					<h3 className="ex-sec">曲・cool で切り抜かれた</h3>
+					<h3 className="ex-sec">曲・モルソで切り抜かれた</h3>
 					<ul className="ex-card">
 						{clipped.slice(0, 10).map((s) => (
 							<SongRow key={s.song.id} s={s} />

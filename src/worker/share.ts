@@ -5,7 +5,7 @@ import { CARD_VERSION, cardNameOf, clock, cut, esc, KIND_LABEL } from "./card-li
 import { moments, songs } from "./db/schema";
 import { loadMoment, visible } from "./visible-moment";
 
-const SITE = "cool";
+const SITE = "モルソ";
 // App Store の番号（index.html の apple-itunes-app と同じ）
 const APP_ID = "6846746829";
 const MOMENT_ID = /^\d{1,12}$/;
@@ -97,7 +97,7 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 		const range = `${clock(moment.seconds)}–${clock(moment.endSeconds)}`;
 		const kind = KIND_LABEL[moment.kind];
 		const title = `${song.title}（${song.artistName}）の ${range}｜${SITE}`;
-		const description = `${song.artistName}「${song.title}」の ${range} を「${kind}」として切り抜き。${moment.body ? `「${cut(moment.body, 60)}」` : ""}cool で聴けます。`;
+		const description = `${song.artistName}「${song.title}」の ${range} を「${kind}」として切り抜き。${moment.body ? `「${cut(moment.body, 60)}」` : ""}${SITE}で聴けます。`;
 		const url = `${origin}/c/${moment.id}`;
 		// /c/123?card=wave のように、カードの柄を選んで送れる
 		const card = cardNameOf(c.req.query("card"));

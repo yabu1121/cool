@@ -15,7 +15,7 @@ test("初めてフィードを開くと、使い方ガイドを4枚で出す。�
 	const guide = page.getByRole("dialog");
 	await expect(guide).toBeVisible();
 	// フィードでは「初めて来たときの案内」を出さず、見かただけを出す
-	await expect(page.getByRole("dialog", { name: "cool へようこそ" })).toHaveCount(0);
+	await expect(page.getByRole("dialog", { name: "モルソへようこそ" })).toHaveCount(0);
 	await expect(guide.getByRole("heading", { name: /次の曲/ })).toBeVisible();
 	for (const title of ["友だちに送れる", "いいと思ったら押す", "自分でも切り抜ける"]) {
 		await guide.getByRole("button", { name: "次へ" }).click();
