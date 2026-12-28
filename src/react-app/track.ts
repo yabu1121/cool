@@ -12,7 +12,9 @@ const BATCH = 40;
 const queue: Event[] = [];
 let timer: ReturnType<typeof setTimeout> | undefined;
 
+// 自動操作のブラウザ（画面の確認・E2E・巡回）は数えない。開くたびに新しい端末になり、初めて来た人が増えて見えるため
 const off = () => {
+	if (navigator.webdriver) return true;
 	try {
 		return localStorage.getItem(NO_TRACK_KEY) === "1";
 	} catch {
