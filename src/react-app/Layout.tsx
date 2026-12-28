@@ -1,16 +1,18 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { Outlet, useLocation } from "react-router";
 import { api, deviceId } from "./api";
 import { authClient } from "./auth";
 import { fetchCached, forget } from "./cache";
 import { clearMarks, loadMe } from "./reactions";
+import { followReply } from "./reply";
 import { myReactions } from "./ui/store";
 import { BottomNav, SideRail } from "./ui/Nav";
 import Sky from "./ui/Sky";
 import Welcome from "./ui/Welcome";
 
 const Layout = () => {
-	const { pathname } = useLocation();
+	const { pathname, search } = useLocation();
+	useLayoutEffect(() => followReply(pathname, search), [pathname, search]);
 	const full = pathname === "/" || pathname.startsWith("/c/");
 	// 曲のページは、スマホでは下のメニューを出さず、切り抜く操作のパネルを画面の下に置く
 	const song = pathname.startsWith("/songs/");

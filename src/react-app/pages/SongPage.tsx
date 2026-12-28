@@ -27,6 +27,8 @@ import { NAV_ICONS } from "../ui/navIcons";
 import MomentMenu from "../ui/MomentMenu";
 import ReactionBar from "../ui/ReactionBar";
 import VideoPicker from "../ui/VideoPicker";
+import { useReplying } from "../reply";
+import SendSheet from "../ui/SendSheet";
 import { track } from "../track";
 import LoginNudge from "../ui/LoginNudge";
 import Consent from "../ui/Consent";
@@ -130,6 +132,8 @@ const SongPage = () => {
 		startAt !== undefined && Number.isFinite(sharedEnd) && sharedEnd > startAt ? { start: startAt, end: Math.ceil(sharedEnd) } : null,
 	);
 	const [posting, setPosting] = useState(false);
+	const replying = useReplying();
+	const [sendOpen, setSendOpen] = useState(false);
 	const [formError, setFormError] = useState<string | null>(null);
 	const [posted, setPosted] = useState<Posted | null>(null);
 	const [note, setNote] = useState("");
@@ -519,25 +523,50 @@ const SongPage = () => {
 					</p>
 				</div>
 			</div>
-			<Link to="/" className="btn yellow block sg-tap">
-				<NavIcon d={NAV_ICONS.feed} size={20} />
-				フィードで見る
-			</Link>
-			<div className="posted-actions">
-				<Link to="/post" className="btn pale">
-					別の曲を切り抜く
-				</Link>
-				<a
-					className="btn pale"
-					href={lineShareUrl(posted.moment.id, friendText(song, posted.moment), wide)}
-					target="_blank"
-					rel="noopener noreferrer"
-					onClick={() => track("share", { momentId: posted.moment.id, detail: "line" })}
-				>
-					<Brand path={siLine.path} size={18} />
-					LINE で送る
-				</a>
-			</div>
+			{replying ? (
+				<>
+					<a
+						className="btn send-line block sg-tap"
+						href={lineShareUrl(posted.moment.id, friendText(song, posted.moment), wide)}
+						target="_blank"
+						rel="noopener noreferrer"
+						onClick={() => track("share", { momentId: posted.moment.id, detail: "line" })}
+					>
+						<Brand path={siLine.path} size={22} />
+						LINE でお返しする
+					</a>
+					<div className="posted-actions">
+						<button type="button" className="btn pale" onClick={() => setSendOpen(true)}>
+							ほかの送り方
+						</button>
+						<Link to="/" className="btn pale">
+							フィードで見る
+						</Link>
+					</div>
+				</>
+			) : (
+				<>
+					<Link to="/" className="btn yellow block sg-tap">
+						<NavIcon d={NAV_ICONS.feed} size={20} />
+						フィードで見る
+					</Link>
+					<div className="posted-actions">
+						<Link to="/post" className="btn pale">
+							別の曲を切り抜く
+						</Link>
+						<a
+							className="btn pale"
+							href={lineShareUrl(posted.moment.id, friendText(song, posted.moment), wide)}
+							target="_blank"
+							rel="noopener noreferrer"
+							onClick={() => track("share", { momentId: posted.moment.id, detail: "line" })}
+						>
+							<Brand path={siLine.path} size={18} />
+							LINE で送る
+						</a>
+					</div>
+				</>
+			)}
 			{posted.moment.body ? (
 				<p className="sg-note-done">{posted.moment.body}</p>
 			) : (
@@ -570,6 +599,7 @@ const SongPage = () => {
 	const controls = (
 		<>
 			{done || picking || listening}
+			{posted && sendOpen && <SendSheet moment={posted.moment} song={song} onClose={() => setSendOpen(false)} />}
 			{formError && <p className="error">{formError}</p>}
 		</>
 	);

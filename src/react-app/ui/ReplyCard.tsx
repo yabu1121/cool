@@ -7,7 +7,7 @@ import MusicApps from "./MusicApps";
 // cool の中で続けられるものを先に置き、ほかのアプリはいちばん下に小さく出す
 const ReplyCard = ({ song, video, onReact }: { song: Song; video?: string | null; onReact: () => void }) => (
 	<section className="reply" aria-label="聴き終わったら">
-		<Link to="/post" className="btn yellow block reply-send">
+		<Link to="/post?reply=1" className="btn yellow block reply-send">
 			<Send size={20} aria-hidden="true" />
 			お返しに1曲送る
 		</Link>
