@@ -2478,7 +2478,7 @@ button.srow:hover,
 	font-weight: 700;
 }
 
-.sg-panel .send-line {
+.sg-panel .btn.send-line {
 	margin: 0;
 }
 
