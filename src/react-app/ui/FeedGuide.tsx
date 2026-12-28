@@ -72,13 +72,10 @@ const Cut = () => (
 	<div className="fg-art fg-cut" aria-hidden="true">
 		<Dial size={132} len={240} start={30} end={62} art="#2A323D" playing={false} />
 		<span className="fg-col">
-			<span className="fg-pill dark">
-				<Scissors size={14} />
-				ここから
-			</span>
+			<span className="fg-pill dark">今のとこ！</span>
 			<span className="fg-pill">
 				<Scissors size={14} />
-				ここまで
+				切り抜く
 			</span>
 		</span>
 	</div>

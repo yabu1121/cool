@@ -254,13 +254,6 @@ export const timeAgo = (iso: string) => {
 
 export const isYoutubeLink = (v: string) => /^(https?:\/\/)?((www|m|music)\.)?(youtube\.com|youtu\.be)\//i.test(v.trim());
 
-export const parseClock = (v: string): number | null => {
-	const m = v.trim().match(/^(\d{1,2})[:：](\d{1,2})$/);
-	if (!m) return /^\d{1,4}$/.test(v.trim()) ? Number(v.trim()) : null;
-	const sec = Number(m[2]);
-	return sec < 60 ? Number(m[1]) * 60 + sec : null;
-};
-
 export const clipUrl = (momentId: number) => `${location.origin}/c/${momentId}`;
 
 export const songLength = (song: Song) => (song.durationMs ? Math.ceil(song.durationMs / 1000) : 300);

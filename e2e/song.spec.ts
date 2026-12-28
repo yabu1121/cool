@@ -2,9 +2,12 @@ import { expect, test } from "./fixtures";
 
 const openSong = async (page: import("@playwright/test").Page) => {
 	await page.goto("/songs/1648876333/cut");
-	const time = page.getByRole("textbox", { name: "時間" });
-	await expect(time.or(page.getByRole("region", { name: "動画を選ぶ" }))).toBeVisible();
-	if (!(await time.isVisible())) await page.locator(".video-list .result").first().click();
+	const tap = page.getByRole("button", { name: "今のとこ！" });
+	const picker = page.getByRole("region", { name: "動画を選ぶ" });
+	await expect(tap.or(picker)).toBeVisible();
+	if (await picker.isVisible()) await page.locator(".video-list .result").first().click();
+	// 流れ始めるまで待つ
+	await expect(tap).toBeVisible();
 	await expect(page.getByRole("button", { name: "一時停止" })).toBeVisible();
 };
 
@@ -22,17 +25,6 @@ test("5秒戻る・進むで、再生位置が5秒動く", async ({ page }) => {
 	await page.getByRole("button", { name: "5秒戻る" }).click();
 	await page.getByRole("button", { name: "5秒戻る" }).click();
 	expect(await playerTime(page)).toBeCloseTo(25, 0);
-});
-
-test("「ここから」を押したあとも、5秒戻るで始まりより前には戻らない", async ({ page }) => {
-	await openSong(page);
-	await page.evaluate(() => {
-		(window as unknown as { __ytPlayer: { t: number } }).__ytPlayer.t = 40;
-	});
-	await page.getByRole("button", { name: "ここから" }).click();
-	await page.getByRole("button", { name: "5秒戻る" }).click();
-	// 始まりは「ここから」の1秒前（39秒）。そこより前へは行かない
-	expect(await playerTime(page)).toBeGreaterThanOrEqual(39);
 });
 
 test("スマホは、この曲の切り抜きを上のボタンからシートで出し、押すとその区間を流して閉じる", async ({ page }, info) => {
@@ -67,21 +59,21 @@ test("PC は、この曲の切り抜きを動画の下に出し、右のパネ�
 	await expect(page.getByRole("heading", { name: /この曲の切り抜き|この動画の切り抜き/ })).toBeVisible();
 	await expect(page.locator(".sg-clips-card").getByRole("group", { name: "リアクション" }).first()).toBeVisible();
 	const panel = page.getByRole("region", { name: "切り抜く" });
-	await expect(panel.getByRole("button", { name: "ここから" })).toBeVisible();
-	await expect(panel.getByText("スペースキーでも「ここから」「ここまで」")).toBeVisible();
+	await expect(panel.getByRole("button", { name: "今のとこ！" })).toBeVisible();
+	await expect(panel.getByText("スペースキーでも「今のとこ！」")).toBeVisible();
 });
 
-test("シークバーのつまみと円盤の針は、位置が届くあいだも毎フレームなめらかに動き、止めるとその場で止まる", async ({ page }) => {
+test("空の帯と円盤の針は、位置が届くあいだも毎フレームなめらかに動き、止めるとその場で止まる", async ({ page }) => {
 	await openSong(page);
 	await expect.poll(() => page.evaluate(() => (window as unknown as { __ytPlayer: { state: number } }).__ytPlayer.state)).toBe(1);
-	// 位置は 0.2 秒ごとにしか届かないが、つまみはその間も動く（0.5 秒で 10 回見て、ほとんど毎回ちがう位置）
+	// 位置は 0.2 秒ごとにしか届かないが、空の帯はその間も動く（0.5 秒で 10 回見て、ほとんど毎回ちがう位置）
 	const sample = () =>
 		page.evaluate(async () => {
 			const seen: string[] = [];
 			for (let i = 0; i < 10; i++) {
 				await new Promise((r) => setTimeout(r, 50));
 				seen.push(
-					`${(document.querySelector(".scrub-now") as HTMLElement).style.left}|${(document.querySelector(".dial .head.live") as SVGElement | null)?.style.transform ?? ""}`,
+					`${document.querySelector(".sky-line")?.getAttribute("d")}|${(document.querySelector(".dial .head.live") as SVGElement | null)?.style.transform ?? ""}`,
 				);
 			}
 			return seen;
@@ -109,10 +101,9 @@ test("開いてすぐ一時停止しても、自動再生の流し直しでま�
 
 test("自分の切り抜きにも、この曲の切り抜きの一覧からリアクションを付けて取り消せる", async ({ page }, info) => {
 	await openSong(page);
-	await page.getByRole("textbox", { name: "時間" }).fill("0:20");
-	await page.getByRole("button", { name: "決める" }).click();
+	await page.getByRole("button", { name: "今のとこ！" }).click();
 	await page.getByRole("checkbox", { name: /利用規約/ }).check();
-	await page.getByRole("button", { name: "イントロ", exact: true }).click();
+	await page.getByRole("button", { name: "切り抜く", exact: true }).click();
 	await expect(page.getByRole("status").filter({ hasText: "投稿しました" })).toBeVisible();
 
 	const phone = info.project.name === "phone";
@@ -136,5 +127,5 @@ test("自分の切り抜きにも、この曲の切り抜きの一覧からリ�
 	// 後のテストに残さないよう、投稿を取り消す
 	if (phone) await page.keyboard.press("Escape");
 	await page.getByRole("button", { name: "取り消して直す" }).click();
-	await expect(page.getByText("種類を押すと投稿")).toBeVisible();
+	await expect(page.getByRole("button", { name: "切り抜く", exact: true })).toBeVisible();
 });

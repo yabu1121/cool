@@ -12,7 +12,7 @@ const MARIGOLD = {
 	trackTimeMillis: 308107,
 };
 
-test("曲を探して、時間で区間を決めて投稿し、反応して、消す", async ({ page }) => {
+test("曲を探して、流しながら区間を決めて投稿し、反応して、消す", async ({ page }) => {
 	await page.route(/itunes\.apple\.com\/search/, (r) =>
 		r.fulfill({
 			contentType: "application/json",
@@ -29,29 +29,30 @@ test("曲を探して、時間で区間を決めて投稿し、反応して、�
 		.click();
 	await expect(page).toHaveURL(/\/songs\/\d+/);
 	const picker = page.getByRole("region", { name: "動画を選ぶ" });
-	await expect(picker.or(page.getByRole("textbox", { name: "時間" }))).toBeVisible();
+	const tap = page.getByRole("button", { name: "今のとこ！" });
+	await expect(picker.or(tap)).toBeVisible();
 	if (await picker.isVisible()) {
 		await picker.locator(".video-list .result").first().click();
 		await expect(page).toHaveURL(/[?&]v=/);
 	}
 
-	const time = page.getByRole("textbox", { name: "時間" });
-	await time.fill("1:00");
-	await page.getByRole("button", { name: "決める" }).click();
-	await page.getByRole("button", { name: "終わり +1秒" }).click();
-	await expect(page.getByText("種類を押すと投稿")).toBeVisible();
-	const intro = page.getByRole("button", { name: "イントロ", exact: true });
-	await expect(intro).toBeDisabled();
+	await expect(page.getByRole("button", { name: "一時停止" })).toBeVisible();
+	await page.evaluate(() => {
+		(window as unknown as { __ytPlayer: { t: number } }).__ytPlayer.t = 75;
+	});
+	await tap.click();
+	const cut = page.getByRole("button", { name: "切り抜く", exact: true });
+	await expect(cut).toBeDisabled();
 	await page.getByRole("checkbox", { name: /利用規約/ }).check();
-	await page.getByRole("button", { name: "イントロ", exact: true }).click();
-	// 送る先は、開かなくてもその場に出る。別の曲を切り抜くなら、曲を選ぶ画面へ
-	await expect(page.getByRole("region", { name: "友だちに送る" }).getByRole("link", { name: "LINE で送る" })).toBeVisible();
+	await page.getByLabel("種類", { exact: true }).selectOption({ label: "イントロ" });
+	await cut.click();
+	await expect(page.getByRole("link", { name: "LINE で送る" })).toBeVisible();
 	await expect(page.getByRole("link", { name: "別の曲を切り抜く" })).toHaveAttribute("href", "/post");
-	await expect(page.getByRole("status").filter({ hasText: "投稿しました" })).toBeVisible();
+	await expect(page.getByRole("status").filter({ hasText: "イントロ・1:0" })).toBeVisible();
 	// 投稿したらそのままフィードへ。いま投稿した切り抜きが先頭に来る
 	await page.getByRole("link", { name: "フィードで見る" }).click();
 	await expect(page).toHaveURL(/\/$/);
-	await expect(page.locator('.slide[data-index="0"]')).toHaveAttribute("aria-label", /マリーゴールド 1:00から/);
+	await expect(page.locator('.slide[data-index="0"]')).toHaveAttribute("aria-label", /マリーゴールド 1:0[01]から/);
 
 	const tokens = await page.evaluate(() => JSON.parse(localStorage.getItem("cool:tokens") ?? "{}") as Record<string, string>);
 	const ids = Object.keys(tokens);

@@ -82,7 +82,7 @@ test("区間付きのリンクから開くと、その区間から流れる", as
 test("始まりだけの前のリンクは、切り抜く画面で開く", async ({ page }) => {
 	await page.goto(`/songs/${SONG}?t=64`);
 	await expect(page).toHaveURL(new RegExp(`/songs/${SONG}/cut\\?t=64$`));
-	await expect(page.getByRole("textbox", { name: "時間" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "今のとこ！" })).toBeVisible();
 });
 
 test("「この曲で切り抜く」で切り抜く画面へ進み、戻るで聴く画面に戻る", async ({ page }) => {
