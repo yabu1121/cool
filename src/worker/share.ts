@@ -96,7 +96,7 @@ const rewrite = async (c: Context<{ Bindings: Env }>, meta: Meta | null) => {
 };
 
 // カードの柄を変えたら上げる。X などは画像を URL ごとに覚えているので、URL を変えて取り直させる
-const CARD_VERSION = 2;
+const CARD_VERSION = 3;
 
 const cached = async (c: Context<{ Bindings: Env }>, make: () => Promise<Response | null>) => {
 	const cache = caches.default;
@@ -124,7 +124,6 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 				seconds: moment.seconds,
 				endSeconds: moment.endSeconds,
 				durationMs: song.durationMs,
-				createdAt: new Date(moment.createdAt),
 			});
 		}),
 	);
