@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api, type Me } from "../../api";
 import { authClient } from "../../auth";
 import { useCached } from "../../cache";
+import { loadMe } from "../../reactions";
 import LoginButtons from "../../ui/LoginButtons";
 import { whenText } from "../../ui/when";
 import { Face, Group, PaneTitle, RowButton, RowPlain, RowStatic } from "./parts";
@@ -12,7 +13,7 @@ const AccountPane = () => {
 	const { data: session, isPending } = authClient.useSession();
 	const user = session?.user;
 	const provider = useProvider(user?.id);
-	const me = useCached<Me>("me", api.me);
+	const me = useCached<Me>("me", loadMe);
 	const [busy, setBusy] = useState(false);
 	const deletion = user ? me.data?.deletion : null;
 

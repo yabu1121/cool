@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, type Me, type Shelf, type Song } from "../api";
 import { useCached } from "../cache";
+import { loadMe } from "../reactions";
 import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import LoginButtons from "../ui/LoginButtons";
 import SettingsButton from "../ui/SettingsButton";
@@ -64,7 +65,7 @@ const CollectionPage = () => {
 	const view = params.get("view") === "shelf" ? "shelf" : "player";
 	const wide = useWide();
 	const reduced = useReduced();
-	const fetched = useCached<Me>("me", api.me);
+	const fetched = useCached<Me>("me", loadMe);
 	const me = fetched.data ?? null;
 	const [now] = useState(() => new Date());
 

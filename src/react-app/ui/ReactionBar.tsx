@@ -1,9 +1,15 @@
-import { useState } from "react";
-import { api, REACTIONS, type Reaction, type ReactionCounts } from "../api";
+import { useEffect, useRef, useState } from "react";
+import { REACTIONS, type Reaction, type ReactionCounts } from "../api";
+import { markReaction, readCounts, sendReaction } from "../reactions";
 import { REACTION_ICONS } from "./reactionIcons";
 import { myReactions } from "./store";
 
 const ZERO: ReactionCounts = { cool: 0, shimiru: 0, agaru: 0, toriha: 0 };
+
+const marksOf = (list: string[], momentId: number) =>
+	REACTIONS.filter((r) => list.includes(`${momentId}:${r.id}`))
+		.map((r) => r.id)
+		.join();
 
 type Props = { momentId: number; counts?: ReactionCounts; variant?: "tiles" | "pills" | "cards" };
 
@@ -13,19 +19,42 @@ const ReactionBar = ({ momentId, counts, variant = "tiles" }: Props) => {
 	const [bump, setBump] = useState<Record<string, number>>({});
 	const shown = local?.id === momentId ? local.counts : (counts ?? ZERO);
 
+	// ここで押していないのに印が変わったら（別の端末やほかの画面で押した分）、数も読み直す
+	const marked = marksOf(mine, momentId);
+	const settled = useRef({ id: momentId, marked });
+	const taps = useRef(0);
+	useEffect(() => {
+		const before = settled.current;
+		settled.current = { id: momentId, marked };
+		if (before.id !== momentId || before.marked === marked) return;
+		const tap = taps.current;
+		readCounts(momentId)
+			.then((now) => {
+				if (now && tap === taps.current && settled.current.id === momentId) setLocal({ id: momentId, counts: now });
+			})
+			.catch(() => undefined);
+	}, [momentId, marked]);
+
+	const mark = (key: string, on: boolean) => {
+		markReaction(key, on);
+		settled.current = {
+			id: momentId,
+			marked: marksOf(myReactions.get(), momentId),
+		};
+	};
+
 	const toggle = async (kind: Reaction) => {
 		const key = `${momentId}:${kind}`;
 		const on = !mine.includes(key);
-		if (on) myReactions.add(key);
-		else myReactions.remove(key);
+		taps.current += 1;
+		mark(key, on);
 		setBump((b) => ({ ...b, [kind]: (b[kind] ?? 0) + 1 }));
 		setLocal({ id: momentId, counts: { ...shown, [kind]: Math.max(0, shown[kind] + (on ? 1 : -1)) } });
 		try {
-			const r = await api.react(momentId, kind, on);
+			const r = await sendReaction(momentId, kind, on);
 			setLocal({ id: momentId, counts: r.reactions });
 		} catch {
-			if (on) myReactions.remove(key);
-			else myReactions.add(key);
+			mark(key, !on);
 			setLocal({ id: momentId, counts: shown });
 		}
 	};

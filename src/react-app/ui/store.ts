@@ -28,6 +28,9 @@ export const createListStore = <T>(key: string) => {
 		},
 		remove: (v: T) => write(snapshot.filter((x) => x !== v)),
 		clear: () => write([]),
+		replace: (next: T[]) => {
+			if (next.length !== snapshot.length || next.some((v) => !snapshot.includes(v))) write(next);
+		},
 		use: () => useSyncExternalStore(subscribe, () => snapshot),
 	};
 };
