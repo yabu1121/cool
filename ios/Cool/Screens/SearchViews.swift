@@ -657,12 +657,10 @@ struct PostView: View {
                     }
                     HStack(spacing: 6) {
                         step(1, "曲を選ぶ", on: true)
-                        step(2, "流しながら2回タップ", on: false)
-                        step(3, "種類を選ぶ", on: false)
+                        step(2, "今のとこ！", on: false)
+                        step(3, "切り抜く", on: false)
                     }
                     SongSearch(query: $query, placeholder: "曲名か YouTube のリンク")
-                    Text("曲を選んだあと、2:14 のように時間を打っても選べます。")
-                        .font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub).padding(.horizontal, 8)
                     if query.isEmpty && !recent.isEmpty {
                         Text("最近反応した曲").font(AppFont.jp(15)).padding(.leading, 4)
                         ScrollView(.horizontal) {

@@ -23,7 +23,6 @@ struct SongView: View {
     @State private var error: String?
     @StateObject private var player = PlayerController()
 
-    @State private var holdFrom: Double?
     @State private var draft: (Double, Double)?
     @State private var posting = false
     @State private var posted: Moment?
@@ -34,7 +33,15 @@ struct SongView: View {
     @State private var repickedClip: (Double, Double)?
     /// 「取り消して直す」を送っている間
     @State private var undoing = false
-    @State private var typed = ""
+    /// 一度でも流れたか。流れ出すまでは「今のとこ！」ではなく「再生して始める」にする
+    @State private var started = false
+    /// 「今のとこ！」で選ぶ長さ。直した長さを次も使う
+    @State private var len = 15.0
+    /// 種類は最初から「声」にしておき、変えたい人だけが選び直す
+    @State private var kind = Kind.vocal
+    @State private var marks = 0
+    /// 前に同意した人には出さない。ここで同意した人には、押したとたんに消えないよう出したままにする
+    @State private var askConsent = !ConsentToggle.agreed()
     @State private var note = ""
     @State private var clipsSheet = false
     /// くり返している区間（リンクやランキングから開いたとき・区間を決めたとき）
@@ -50,12 +57,14 @@ struct SongView: View {
     /// 下のメニューを隠す（曲のページは下のパネルが画面の下まで来るため）
     @State private var chromeKey = UUID()
 
-    private let lead = 1.0
-    private let maxRange = 60.0
-    /// 終わりを直したら、終わりの何秒前から流して確かめるか
+    private let lengths = [10.0, 15, 30, 60]
+    private let kinds: [Kind] = [.vocal, .lyrics, .guitar, .bass, .drums, .intro, .riff]
+    /// 画面の低い iPhone（SE など）では、円盤とボタンを小さくして1画面に収める
+    private let compact = UIScreen.main.bounds.height < 760
+    /// 終わりだけを直したら、終わりの何秒前から流して確かめるか
     private let endPreview = 3.0
 
-    // 一画面に収める：上に戻る・曲名・切り抜き・…、真ん中に動画と円盤、下のパネルに段と時間のバーと操作
+    // 一画面に収める：上に戻る・曲名・切り抜き・…、真ん中に動画と円盤、下のパネルに空の帯と操作
     var body: some View {
         VStack(spacing: 8) {
             header
@@ -70,10 +79,9 @@ struct SongView: View {
             } else {
                 // 動画と円盤をひとかたまりにして、上のボタンと下のパネルのあいだの縦の真ん中へ
                 Spacer(minLength: 0)
-                VStack(spacing: 14) {
+                VStack(spacing: compact ? 8 : 14) {
                     videoArea
-                    // 投稿したあとは、送るボタンに場所をゆずる
-                    if posted == nil { stage }
+                    if posted == nil || !compact { stage }
                 }
                 Spacer(minLength: 0)
                 panel
@@ -146,9 +154,10 @@ struct SongView: View {
             // 埋め込みが禁止されているなどで流せないときは、動画を選び直してもらう
             if failed { broken = true }
         }
-        .onChange(of: player.time) { _, t in
-            if let h = holdFrom, t - h >= maxRange - lead { finish(h, t) }
+        .onChange(of: player.playing) { _, on in
+            if on { started = true }
         }
+        .coolHaptic(.impact(weight: .light), trigger: marks)
     }
 
     /// 曲の中身を読む前に流し始められる動画（開くときに動画を渡されたか、区間つきで開いて曲の動画がわかっているとき）
@@ -242,44 +251,47 @@ struct SongView: View {
 
     /// 円盤を左、右に時刻・秒数・再生を縦に積む
     private var stage: some View {
-        let shown = shownClip ?? marking
-        let ceil = markCeil(length)
-        return HStack(spacing: 22) {
+        HStack(spacing: 22) {
             // 位置の印は毎フレーム補間して進める
             SmoothTime(clock: player.clock) { now in
                 Dial(
-                    size: step == 3 ? 128 : 148, length: length, start: shown?.0 ?? -1, end: shown?.1 ?? -1, art: song?.artwork(600),
-                    playing: player.playing, now: now, others: detail.map { others($0, video: current($0) ?? "") } ?? [],
+                    size: compact ? 96 : 148, length: length, start: shownClip?.0 ?? -1, end: shownClip?.1 ?? -1, art: song?.artwork(600),
+                    playing: player.playing, now: now, others: others,
                     editable: draft != nil,
-                    seekable: markFloor.flatMap { f in ceil.map { c in (f + 1)...max(f + 1, c - 1) } },
-                    onSeek: step <= 2 ? { seek($0, length: length) } : nil,
+                    onSeek: posted == nil ? { t in
+                        if let d = draft { commit(ClipRange.place(t, d.1 - d.0, in: length)) } else { seek(t) }
+                    } : nil,
                     onRange: { setDraft($0) },
                     onTapCenter: { player.toggle() }
                 )
             }
             VStack(alignment: .leading, spacing: 0) {
-                timeText(shown)
+                timeText(shownClip)
                 HStack(spacing: 10) {
-                    if step != 4 { skipButton("gobackward.5", "5秒戻る", -5) }
+                    if posted == nil { skipButton("gobackward.5", draft == nil ? "5秒戻る" : "5秒前にずらす", -5) }
                     Button { player.toggle() } label: {
                         Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
                             .frame(width: 48, height: 48).background(Color.ink, in: Circle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(player.playing ? "一時停止" : "再生")
-                    if step != 4 { skipButton("goforward.5", "5秒進む", 5) }
+                    if posted == nil { skipButton("goforward.5", draft == nil ? "5秒進む" : "5秒後ろにずらす", 5) }
                 }
-                .padding(.top, 12)
+                .padding(.top, compact ? 4 : 12)
             }
             .frame(width: 152, alignment: .leading)
         }
     }
 
+    /// 5秒ボタン。聴いているときは再生位置を、選んだあとは区間を長さはそのまま動かす
     private func skipButton(_ symbol: String, _ label: String, _ delta: Double) -> some View {
-        Button { seek(player.time + delta, length: length) } label: {
+        Button {
+            if let d = draft { commit(ClipRange.place(d.0 + delta, d.1 - d.0, in: length)) } else { seek(player.time + delta) }
+        } label: {
             Image(systemName: symbol).font(.system(size: 17, weight: .semibold))
                 .frame(width: 40, height: 40)
                 .background(.white.opacity(0.8), in: Circle())
+                .contentShape(Circle().inset(by: -2))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -291,29 +303,23 @@ struct SongView: View {
             Text("\(clock(r.0)) – \(clock(r.1))").font(AppFont.num(24)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
             Text("\(Int(r.1 - r.0))秒").font(AppFont.num(14, bold: false)).foregroundStyle(Color.sub).padding(.top, 2)
         } else {
-            Text(clock(player.time)).font(AppFont.num(34)).monospacedDigit()
+            Text(clock(player.time)).font(AppFont.num(compact ? 26 : 34)).monospacedDigit()
             Text("/ \(clock(length))").font(AppFont.num(14, bold: false)).foregroundStyle(Color.sub).padding(.top, 2)
         }
     }
 
-    // MARK: 下のパネル（段と時間のバーはいつも出す）
+    // MARK: 下のパネル
 
     private var panel: some View {
-        VStack(spacing: 10) {
-            Capsule().fill(Color.ring).frame(width: 36, height: 5)
+        VStack(spacing: compact ? 7 : 10) {
+            if !compact { Capsule().fill(Color.ring).frame(width: 36, height: 5) }
             if detail != nil {
-                switch step {
-                case 2: markingPanel
-                case 3: if let d = draft { draftingPanel(d) }
-                case 4:
-                    if let m = posted {
-                        // 画面の低い iPhone では、パネルの中だけをなぞって送れるように
-                        ViewThatFits(in: .vertical) {
-                            postedPanel(m)
-                            ScrollView { postedPanel(m) }.scrollIndicators(.hidden)
-                        }
-                    }
-                default: listeningPanel
+                if let m = posted {
+                    fitting { postedPanel(m) }
+                } else if let d = draft {
+                    fitting { pickedPanel(d) }
+                } else {
+                    listeningPanel
                 }
                 if let formError { Text(formError).font(AppFont.jp(12)).foregroundStyle(.red) }
             } else if let error {
@@ -322,121 +328,105 @@ struct SongView: View {
                 ProgressView().padding(.vertical, 40)
             }
         }
-        .padding(.horizontal, 18).padding(.top, 6).padding(.bottom, 28)
+        .padding(.horizontal, 18).padding(.top, compact ? 10 : 6).padding(.bottom, compact ? 12 : 28)
         .frame(maxWidth: .infinity)
         .background(.white.shadow(.drop(color: .black.opacity(0.08), radius: 16, y: -4)), in: UnevenRoundedRectangle(topLeadingRadius: 28, topTrailingRadius: 28, style: .continuous))
     }
 
-    private func steps(_ n: Int) -> some View {
-        HStack(spacing: 6) {
-            ForEach(Array(["ここから", "ここまで", "種類"].enumerated()), id: \.offset) { i, label in
-                let k = i + 1
-                Text("\(k) \(label)").font(AppFont.jp(11))
-                    .foregroundStyle(n == k ? Color.ink : n > k ? .white : Color.sub)
-                    .padding(.horizontal, 9).padding(.vertical, 4)
-                    .background(n == k ? Color.sun : n > k ? Color.ink : Color.pale, in: Capsule())
-            }
-            Spacer(minLength: 0)
-            // 区間をくり返しているとき（リンクやランキングから開いた・切り抜きを選んだ）
-            if n == 1, loop != nil {
-                Button("続きも聴く") { setLoop(nil) }.font(AppFont.jp(12)).foregroundStyle(Color.skyInk)
-            }
+    /// 画面の低い iPhone では、パネルの中だけをなぞって送れるように
+    private func fitting(@ViewBuilder _ content: () -> some View) -> some View {
+        let view = content()
+        return ViewThatFits(in: .vertical) {
+            view
+            ScrollView { view }.scrollIndicators(.hidden)
         }
-        .accessibilityElement(children: .contain)
     }
 
-    // 位置は 0.25 秒ごとに届くので、そのあいだは毎フレーム補間してつまみを動かす
-    private func scrubber(editable: Bool = false) -> some View {
-        SmoothTime(clock: player.clock) { now in scrubberBar(now, editable: editable) }
-    }
-
-    private func scrubberBar(_ now: Double, editable: Bool) -> some View {
-        Scrubber(
-            duration: length, now: now, marks: detail.map { others($0, video: current($0) ?? "") } ?? [],
-            range: marking ?? shownClip, editable: editable,
-            floor: markFloor, ceil: markCeil(length),
-            onSeek: { seek($0, length: length) },
-            onRange: { setDraft($0) },
-            onCommit: { part, r in
-                // 直した側がすぐ聴けるように流す（終わりなら終わりの少し前から、それ以外は始まりから）
-                player.playFrom(part == .end ? max(r.0, r.1 - endPreview) : r.0)
-            }
-        )
+    // 位置は 0.25 秒ごとに届くので、そのあいだは毎フレーム補間して動かす
+    private var strip: some View {
+        SmoothTime(clock: player.clock) { now in
+            SkyStrip(
+                duration: length, now: now, clips: detail.map(clips) ?? [], range: draft, len: len,
+                onSeek: { seek($0) }, onRange: { setDraft($0, sendRange: false) }, onCommit: { commit($0) }
+            )
+        }
     }
 
     private var listeningPanel: some View {
-        VStack(spacing: 10) {
-            steps(1)
-            scrubber()
+        VStack(spacing: compact ? 7 : 10) {
+            strip
+            // 区間をくり返しているとき（リンクやランキングから開いた・切り抜きを選んだ）
+            if let loop {
+                HStack {
+                    Text("\(clock(loop.0))–\(clock(loop.1)) をくり返し中").font(AppFont.jp(13, bold: false))
+                    Spacer()
+                    Button { setLoop(nil) } label: { Text("続きも聴く").font(AppFont.jp(12)).padding(.horizontal, 14).frame(height: 32) }
+                        .buttonStyle(BigButton(fill: .white, text: .ink))
+                }
+                .padding(.leading, 14).padding(.trailing, 5).padding(.vertical, 5)
+                .background(Color.pale, in: Capsule())
+            }
             Button {
-                if !player.playing { player.toggle() } else { tap() }
+                if started { tapNow() } else { player.toggle() }
             } label: {
-                Label(player.playing ? "ここから" : "再生して始める", systemImage: player.playing ? "scissors" : "play.fill")
-                    .font(AppFont.jp(17)).frame(maxWidth: .infinity, minHeight: 52)
+                Text(started ? "今のとこ！" : "再生して始める").font(AppFont.jp(20)).frame(maxWidth: .infinity, minHeight: bigHeight)
             }
             .buttonStyle(BigButton(fill: .ink, text: .white))
-            HStack(spacing: 6) {
-                Image(systemName: "clock").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.sub)
-                TextField("時間で選ぶ（2:14）", text: $typed)
-                    .font(AppFont.num(15)).keyboardType(.numbersAndPunctuation)
-                    .submitLabel(.done).onSubmit { markTyped(length) }
-                    .accessibilityLabel("時間で選ぶ")
-                if !typed.trimmingCharacters(in: .whitespaces).isEmpty {
-                    Button("決める") { markTyped(length) }.font(AppFont.jp(13)).foregroundStyle(Color.skyInk)
-                }
-            }
-            .padding(.horizontal, 16).frame(height: 40)
-            .background(Color.pale, in: Capsule())
+            Text("いいところが来たあとに押すと、直前の\(Int(len))秒が選ばれます")
+                .font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub).lineLimit(1).minimumScaleFactor(0.8)
         }
     }
 
-    private var markingPanel: some View {
-        VStack(spacing: 10) {
-            steps(2)
-            scrubber()
-            Button { tap() } label: {
-                Label("ここまで", systemImage: "scissors").font(AppFont.jp(17)).frame(maxWidth: .infinity, minHeight: 52)
+    private var bigHeight: CGFloat { compact ? 54 : 62 }
+
+    private func pickedPanel(_ d: (Double, Double)) -> some View {
+        let agreed = agreements.contains(Stores.terms) && agreements.contains(Stores.privacy)
+        return VStack(spacing: compact ? 7 : 10) {
+            strip
+            HStack(spacing: 6) {
+                ForEach(lengths, id: \.self) { n in
+                    let on = d.1 - d.0 == n
+                    Button { commit(ClipRange.place(d.0, n, in: length), fromStart: true) } label: {
+                        Text("\(Int(n))秒").font(AppFont.jp(15)).frame(maxWidth: .infinity, minHeight: compact ? 40 : 44)
+                    }
+                    .buttonStyle(BigButton(fill: on ? .skyInk : .pale, text: on ? .white : .ink))
+                    .disabled(n > length)
+                    .opacity(n > length ? 0.35 : 1)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("長さを選ぶ")
+            HStack(spacing: 10) {
+                Text("種類").font(AppFont.jp(16)).accessibilityHidden(true)
+                Menu {
+                    Picker("種類", selection: $kind) {
+                        ForEach(kinds) { k in
+                            Text(k.label).tag(k)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 10) {
+                        Text(kind.label).font(AppFont.jp(16))
+                        Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold))
+                    }
+                    .foregroundStyle(Color.ink)
+                    .padding(.horizontal, 18).frame(minHeight: compact ? 40 : 44)
+                    .background(Color.pale, in: Capsule())
+                }
+                .accessibilityLabel("種類")
+                .accessibilityValue(kind.label)
+                Spacer()
+                Button("聴き直す") { listenOn() }.font(AppFont.jp(14)).foregroundStyle(Color.sub).frame(minHeight: 40)
+            }
+            // 規約に同意するまでは切り抜けない。画面の低い iPhone では、同意したら消して「切り抜く」を見えるところに出す
+            if askConsent, !(compact && agreed) { ConsentToggle() }
+            Button { if let s = detail?.song, let v = detail.flatMap(current) { post(s, kind, video: v) } } label: {
+                Label("切り抜く", systemImage: "scissors").font(AppFont.jp(20)).frame(maxWidth: .infinity, minHeight: bigHeight)
             }
             .buttonStyle(BigButton(fill: .sun, text: .ink))
-            Button("始まりからやり直す") { cancelMark() }.font(AppFont.jp(13)).foregroundStyle(Color.sub).frame(height: 40)
-        }
-    }
-
-    private func draftingPanel(_ d: (Double, Double)) -> some View {
-        let len = d.1 - d.0
-        let agreed = agreements.contains(Stores.terms) && agreements.contains(Stores.privacy)
-        return VStack(spacing: 10) {
-            steps(3)
-            scrubber(editable: true)
-            HStack(spacing: 8) {
-                // それ以上動かせない向きのボタンは押せなくする
-                NudgePill(name: "始まり", value: d.0, canDown: d.0 > 0 && len < maxRange, canUp: len > 1) { nudge(start: true, $0, length) }
-                NudgePill(name: "終わり", value: d.1, canDown: len > 1, canUp: d.1 < length && len < maxRange) { nudge(start: false, $0, length) }
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                kindGrid([.guitar, .bass, .drums, .riff], cols: 4, disabled: posting || !agreed)
-                kindGrid([.vocal, .lyrics, .intro], cols: 3, disabled: posting || !agreed)
-            }
-            // 規約に同意するまでは種類を押せない。同意したあとは出さない
-            if !agreed { ConsentToggle().frame(maxWidth: .infinity, alignment: .leading) }
-            HStack {
-                Text("種類を押すと投稿").font(AppFont.jp(12)).foregroundStyle(Color.sub)
-                Spacer()
-                Button("やめる") { cancelMark() }.font(AppFont.jp(13)).foregroundStyle(Color.sub)
-            }
-        }
-    }
-
-    private func kindGrid(_ kinds: [Kind], cols: Int, disabled: Bool) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: cols), spacing: 6) {
-            ForEach(kinds) { k in
-                Button { if let s = detail?.song, let v = detail.flatMap(current) { post(s, k, video: v) } } label: {
-                    Text(k.label).font(AppFont.jp(13)).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, minHeight: 40)
-                }
-                .buttonStyle(BigButton(fill: .pale, text: .ink))
-                .disabled(disabled)
-                .opacity(disabled ? 0.45 : 1)
-            }
+            .disabled(posting || !agreed)
+            .opacity(posting || !agreed ? 0.45 : 1)
         }
     }
 
@@ -452,14 +442,21 @@ struct SongView: View {
                 Spacer()
             }
             .accessibilityElement(children: .combine)
-            if let song {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("友だちに送る").font(AppFont.jp(17)).accessibilityAddTraits(.isHeader)
-                    SendPanel(id: m.id, song: song, start: m.seconds, end: m.endSeconds, kind: m.kind, tight: true)
-                }
-                .padding(12)
-                .background(Color.paper, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            Button { navigate(.feed) } label: {
+                Label("フィードで見る", systemImage: "dot.radiowaves.left.and.right").font(AppFont.jp(20)).frame(maxWidth: .infinity, minHeight: bigHeight)
             }
+            .buttonStyle(BigButton(fill: .sun, text: .ink))
+            HStack(spacing: 8) {
+                Button { navigate(.post) } label: { Text("別の曲を切り抜く").font(AppFont.jp(15)).frame(maxWidth: .infinity, minHeight: 48) }
+                Button { sendLine(m) } label: {
+                    HStack(spacing: 6) {
+                        Image("brand-line").resizable().renderingMode(.template).scaledToFit().frame(width: 18, height: 18)
+                        Text("LINE で送る").font(AppFont.jp(15))
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                }
+            }
+            .buttonStyle(BigButton(fill: .ring, text: .ink))
             if m.body.isEmpty {
                 HStack(spacing: 8) {
                     TextField("一言（なくてもいい）", text: $note).font(AppFont.jp(15, bold: false))
@@ -471,19 +468,6 @@ struct SongView: View {
             } else {
                 Text(m.body).font(AppFont.jp(15)).frame(maxWidth: .infinity, alignment: .leading).lineLimit(2)
             }
-            Button { navigate(.post) } label: {
-                Label("別の曲を切り抜く", systemImage: "scissors").font(AppFont.jp(16)).frame(maxWidth: .infinity, minHeight: 50)
-            }
-            .buttonStyle(BigButton(fill: .sun, text: .ink))
-            HStack(spacing: 8) {
-                Button {
-                    posted = nil
-                    draft = nil
-                    setLoop(nil)
-                } label: { Text("この曲でもう1つ").font(AppFont.jp(14)).frame(maxWidth: .infinity, minHeight: 44) }
-                Button { navigate(.feed) } label: { Text("フィードで見る").font(AppFont.jp(14)).frame(maxWidth: .infinity, minHeight: 44) }
-            }
-            .buttonStyle(BigButton(fill: .pale, text: .ink))
             if auth.user == nil {
                 HStack(spacing: 8) {
                     Text("ログインすると、別の端末でも自分の切り抜きが見られます").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
@@ -494,7 +478,12 @@ struct SongView: View {
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .background(Color.paper, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            Button("取り消して直す") { undoPost(m) }.font(AppFont.jp(13)).foregroundStyle(Color.sub).disabled(undoing)
+            HStack {
+                Button("取り消して直す") { undoPost(m) }.disabled(undoing)
+                Spacer()
+                Button("この曲でもう1つ") { clipAgain() }
+            }
+            .font(AppFont.jp(13)).foregroundStyle(Color.sub).padding(.horizontal, 4)
         }
     }
 
@@ -525,7 +514,7 @@ struct SongView: View {
 
     /// 一覧で押した切り抜きを流す。別の動画の切り抜きなら、その動画に替えてから流す
     private func play(_ m: Moment, _ detail: SongDetail) {
-        guard posted == nil, draft == nil, holdFrom == nil else { return }
+        guard posted == nil, draft == nil else { return }
         let range = (m.seconds, m.endSeconds)
         let id = m.youtubeId ?? detail.song.youtubeId
         if id != current(detail) {
@@ -547,7 +536,7 @@ struct SongView: View {
             showAll = false
             return
         }
-        // 前の動画の位置と流れている状態を引き継がない（読み込む間に「ここから」を押すと前の位置になるため）
+        // 前の動画の位置と流れている状態を引き継がない（読み込む間に「今のとこ！」を押すと前の位置になるため）
         player.playing = false
         player.time = 0
         player.clock.jump(0)
@@ -562,7 +551,7 @@ struct SongView: View {
         player.failed = false
         draft = nil
         posted = nil
-        holdFrom = nil
+        started = false
     }
 
     /// 開いたとき：動画が2本以上なら、まず選んでもらう（数本＋もっと見る＋リンクを貼る）
@@ -602,35 +591,26 @@ struct SongView: View {
         }
     }
 
-    private var step: Int { posted != nil ? 4 : draft != nil ? 3 : holdFrom != nil ? 2 : 1 }
-
-    // 「ここから」を押したあとは、始まりより前と、始まりから60秒（最長）より先へは動かせない
-    private var markFloor: Double? { holdFrom.map { max(0, $0 - lead) } }
-    private func markCeil(_ length: Double) -> Double? { markFloor.map { min(length, $0 + maxRange) } }
-    /// 「ここから」から今までの区間。レコードに黄色で出す
-    private var marking: (Double, Double)? {
-        guard let h = holdFrom, let f = markFloor else { return nil }
-        return (f, max(h, player.time))
+    /// この動画のほかの切り抜きの区間。選んだあとは出さない（自分の区間が見づらくなるため）
+    private var others: [(Double, Double)] {
+        guard let detail, draft == nil, posted == nil else { return [] }
+        return clips(detail).map { ($0.seconds, $0.endSeconds) }
     }
 
-    /// この動画のほかの切り抜きの区間。区間を作っている間は出さない（自分の区間が見づらくなるため）
-    private func others(_ detail: SongDetail, video: String) -> [(Double, Double)] {
-        guard step == 1 else { return [] }
-        return visible(detail.moments) { blockKey($0.authorKey, $0.id) }
-            .filter { ($0.youtubeId ?? detail.song.youtubeId) == video }
-            .map { ($0.seconds, $0.endSeconds) }
-    }
-
-    private func setDraft(_ r: (Double, Double)) {
+    /// 区間を動かしている間。sendRange を切ると、くり返す区間は指を離したときにだけ変える
+    private func setDraft(_ r: (Double, Double), sendRange: Bool = true) {
         draft = r
+        len = r.1 - r.0
+        guard sendRange else { return }
         loop = r
         player.setRange(r.0, r.1)
     }
 
-    private func clampRange(_ start: Double, _ end: Double, _ length: Double) -> (Double, Double) {
-        let s = max(0, min(start.rounded(.down), length - 1))
-        let e = max(s + 1, min(end.rounded(.up), length, s + maxRange))
-        return (s, e)
+    /// 区間が決まったとき。直したところをすぐ聴けるように流す（終わりだけを直したら終わりの少し前から、それ以外は頭から）
+    private func commit(_ r: (Double, Double), fromStart: Bool = false) {
+        let onlyEnd = !fromStart && loop.map { $0.0 == r.0 && $0.1 != r.1 } ?? false
+        setDraft(r)
+        player.playFrom(onlyEnd ? max(r.0, r.1 - endPreview) : r.0)
     }
 
     /// くり返す区間を変える。nil なら続きも流す
@@ -639,72 +619,52 @@ struct SongView: View {
         if let r { player.setLoop(r.0, r.1) } else { player.setLoop(nil, nil) }
     }
 
-    private func seek(_ t: Double, length: Double) {
-        var to = t
-        if let f = markFloor, let c = markCeil(length) { to = min(c - 1, max(t, f + 1)) }
+    private func seek(_ t: Double) {
+        let to = min(length, max(0, t))
+        // くり返している区間の外へ動かしたら、くり返しをやめて曲を通しで流す
+        if let l = loop, to < l.0 || to >= l.1 { setLoop(nil) }
         player.playFrom(to)
     }
 
-    private func pickRange(_ r: (Double, Double)) {
-        Track.send(.clip_mark, songId: detail?.song.id ?? songId)
-        draft = r
-        posted = nil
-        formError = nil
-        setLoop(r)
-    }
-
-    private func nudge(start: Bool, _ delta: Double, _ length: Double) {
-        guard let d = draft else { return }
-        let next = start ? clampRange(min(d.0 + delta, d.1 - 1), d.1, length) : clampRange(d.0, max(d.1 + delta, d.0 + 1), length)
-        draft = next
-        loop = next
-        player.setRange(next.0, next.1)
-        // 直した側がすぐ聴けるように流す（始まりなら頭から、終わりなら終わりの少し前から）
-        player.playFrom(start ? next.0 : max(next.0, next.1 - endPreview))
-    }
-
-    private func tap() {
+    /// 「今のとこ！」：直前の len 秒を選んで、くり返し流す
+    private func tapNow() {
         let t = player.time
-        if let h = holdFrom {
-            finish(h, t)
-        } else {
-            // 長さの分からない動画は曲の長さまでしか切り抜けない。その先で始めると、区間が最後の1秒につぶれる
-            guard t < length - 1 else {
-                formError = "この動画は \(clock(length)) より先を切り抜けません"
-                return
-            }
-            formError = nil
-            loop = nil
-            player.setRange(nil, nil)
-            holdFrom = t
+        // 長さの分からない動画は曲の長さまでしか切り抜けない。その先では、聴いたところと違う区間になってしまう
+        guard t <= length + 1 else {
+            formError = "この動画は \(clock(length)) より先を切り抜けません"
+            return
         }
+        Track.send(.clip_mark, songId: detail?.song.id ?? songId)
+        marks += 1
+        formError = nil
+        commit(ClipRange.place(t - len, len, in: length), fromStart: true)
     }
 
-    private func cancelMark() {
-        holdFrom = nil
+    /// 選ぶのをやめて、選んでいたところの続きから聴く
+    private func listenOn() {
+        guard let d = draft else { return }
         draft = nil
+        formError = nil
+        setLoop(nil)
+        player.playFrom(d.1)
+    }
+
+    private func clipAgain() {
+        posted = nil
+        draft = nil
+        kind = .vocal
         setLoop(nil)
     }
 
-    private func finish(_ h: Double, _ t: Double) {
-        holdFrom = nil
-        let start = h - lead
-        let end = t - h < 2 ? start + 10 : t
-        pickRange(clampRange(start, end, length))
+    private func sendLine(_ m: Moment) {
+        guard let song else { return }
+        Track.send(.share, momentId: m.id, detail: "line")
+        if let url = lineShareURL(id: m.id, title: song.title, start: m.seconds) { openURL(url) }
     }
 
     private var length: Double {
         guard let detail else { return 300 }
         return currentVideo(detail)?.seconds ?? detail.song.length
-    }
-
-    private func markTyped(_ length: Double) {
-        guard let at = parseClock(typed), at < length else {
-            formError = "2:14 のように打ってください"
-            return
-        }
-        typed = ""
-        pickRange(clampRange(at, at + 10, length))
     }
 
     private func post(_ song: Song, _ kind: Kind, video: String) {
@@ -742,7 +702,7 @@ struct SongView: View {
         }
     }
 
-    /// 種類を押し間違えたとき：投稿を消して、同じ区間の直しに戻る
+    /// 種類や場所を間違えたとき：投稿を消して、同じ区間の直しに戻る
     private func undoPost(_ m: Moment) {
         guard !undoing else { return }
         undoing = true
@@ -773,40 +733,6 @@ struct SongView: View {
         } catch {
             self.error = error.localizedDescription
         }
-    }
-}
-
-/// 始まり・終わりを1秒ずつ動かす（横長の丸）
-struct NudgePill: View {
-    let name: String
-    let value: Double
-    let canDown: Bool
-    let canUp: Bool
-    let onStep: (Double) -> Void
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(name).font(AppFont.jp(11)).foregroundStyle(Color.sub)
-            Spacer(minLength: 0)
-            step("minus", -1, canDown)
-            Text(clock(value)).font(AppFont.num(16)).foregroundStyle(Color.ink).frame(minWidth: 38)
-            step("plus", 1, canUp)
-        }
-        .padding(.leading, 12).padding(.trailing, 6).frame(height: 42)
-        .background(Color.pale, in: Capsule())
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(name)
-    }
-
-    private func step(_ icon: String, _ delta: Double, _ enabled: Bool) -> some View {
-        Button { onStep(delta) } label: {
-            Image(systemName: icon).font(.system(size: 11, weight: .bold)).foregroundStyle(Color.ink)
-                .frame(width: 30, height: 30).background(.white, in: Circle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.35)
-        .accessibilityLabel("\(name) \(delta < 0 ? "−" : "+")1秒")
     }
 }
 

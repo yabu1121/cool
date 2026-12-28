@@ -12,8 +12,6 @@ struct Dial: View {
     var now: Double? = nil
     var others: [(Double, Double)] = []
     var editable = false
-    /// なぞって選べる範囲。外は濃いグレーで塞ぎ、なぞっても境目で止める（反対側へ抜けない）
-    var seekable: ClosedRange<Double>? = nil
     var onSeek: ((Double) -> Void)? = nil
     var onRange: (((Double, Double)) -> Void)? = nil
     /// 真ん中（ジャケット）を押したとき
@@ -23,7 +21,6 @@ struct Dial: View {
     @State private var spinBase = 0.0
     @State private var spinStart: Date?
     @State private var drag: Part?
-    @State private var lastSeek: Double?
 
     private enum Part { case start, end, seek }
 
@@ -35,11 +32,6 @@ struct Dial: View {
     var body: some View {
         ZStack {
             Circle().stroke(Color.ring, lineWidth: 7 * unit).frame(width: 88 * unit, height: 88 * unit)
-            if let seekable {
-                ForEach([(0, seekable.lowerBound), (seekable.upperBound, total)].filter { $0.1 > $0.0 }, id: \.0) { a, b in
-                    Arc(from: a / total, to: b / total).stroke(Color.blocked, style: StrokeStyle(lineWidth: 7 * unit, lineCap: .butt))
-                }
-            }
             ForEach(Array(others.enumerated()), id: \.offset) { _, o in
                 if o.1 > o.0 {
                     Arc(from: o.0 / total, to: o.1 / total).stroke(Color.othersArc, style: StrokeStyle(lineWidth: 7 * unit, lineCap: .round))
@@ -118,23 +110,10 @@ struct Dial: View {
         return min(d, 1 - d) < 0.035
     }
 
-    /// 選べる範囲の外に出たら、直前の位置に近い方の境目で止める（ぐるっと回して反対側へ抜けないように）
-    private func keepIn(_ t: Double) -> Double {
-        guard let r = seekable, !r.contains(t) else { return t }
-        let prev = lastSeek ?? t
-        func around(_ a: Double, _ b: Double) -> Double {
-            let d = abs(a - b).truncatingRemainder(dividingBy: total)
-            return min(d, total - d)
-        }
-        return around(prev, r.lowerBound) <= around(prev, r.upperBound) ? r.lowerBound : r.upperBound
-    }
-
     private func apply(_ part: Part, _ t: Double) {
         switch part {
         case .seek:
-            let to = keepIn(min(total, max(0, t)))
-            lastSeek = to
-            onSeek?(to)
+            onSeek?(min(total, max(0, t)))
         case .start:
             let s = min(max(0, t), end - 1)
             onRange?((max(s, end - maxRange), end))
@@ -154,7 +133,6 @@ struct Dial: View {
                         if near(t, end) { part = .end } else if near(t, start) { part = .start }
                     }
                     if part == nil, onSeek != nil, dist > 28, dist < 56 { part = .seek }
-                    if part == .seek { lastSeek = seekable.map { min($0.upperBound, max($0.lowerBound, now ?? 0)) } }
                     drag = part
                 }
                 if let part = drag { apply(part, t) }
@@ -162,7 +140,6 @@ struct Dial: View {
             .onEnded { _ in
                 if drag == .start { onSeek?(start) }
                 drag = nil
-                lastSeek = nil
             }
     }
 
@@ -224,7 +201,5 @@ struct Arc: Shape {
 }
 
 extension Color {
-    static let blocked = Color(hex: 0x9AA5AF)
-    static let blockedStrong = Color(hex: 0x78838E)
     static let othersArc = Color(hex: 0x8CC4E6)
 }
