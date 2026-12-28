@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-export const MOMENT_KINDS = ["guitar", "bass", "drums", "lyrics", "vocal", "intro", "riff"] as const;
+export const MOMENT_KINDS = ["guitar", "bass", "drums", "lyrics", "vocal", "intro", "riff", "chorus"] as const;
 export type MomentKind = (typeof MOMENT_KINDS)[number];
 
 export const REACTIONS = ["cool", "shimiru", "agaru", "toriha"] as const;

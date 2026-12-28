@@ -16,6 +16,7 @@ export const KIND_LABEL: Record<MomentKind, string> = {
 	vocal: "声",
 	intro: "イントロ",
 	riff: "リフ",
+	chorus: "サビ",
 };
 
 // 文の中で使う短い呼び方（「1:02の歌詞が頭から離れない」など）
@@ -29,6 +30,7 @@ const KIND_HOOK: Record<MomentKind, string> = {
 	vocal: "この声、聴いて",
 	intro: "このイントロ、聴いて",
 	riff: "このリフ、聴いて",
+	chorus: "このサビ、聴いて",
 };
 
 export const CATCH_COPY = ["曲のカッケー区間を", "切り抜いて共有"];

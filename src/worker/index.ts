@@ -213,13 +213,18 @@ const VARIANT = /live|first take|instrumental|inst\.|off vocal|remix|karaoke|aco
 
 const db = (env: Env) => drizzle(env.DB);
 
+// 1.0.2 までの iPhone アプリは、知らない種類が1件でもあると、フィードや曲の全体を読めなくなる。
+// だから kind には前からある種類だけを返し（サビは声）、本当の種類は exactKind で返す
+const kindForOldApps = sql<MomentKind>`case when ${moments.kind} = 'chorus' then 'vocal' else ${moments.kind} end`;
+
 const publicMoment = {
 	id: moments.id,
 	songId: moments.songId,
 	seconds: moments.seconds,
 	endSeconds: moments.endSeconds,
 	youtubeId: moments.youtubeId,
-	kind: moments.kind,
+	kind: kindForOldApps,
+	exactKind: moments.kind,
 	body: moments.body,
 	likes: moments.likes,
 	authorKey: moments.authorKey,
@@ -1292,9 +1297,9 @@ app.get("/api/songs", async (c) => {
 		};
 		e.total += 1;
 		e.score += 1 + m.likes;
-		e.kinds[m.kind] = (e.kinds[m.kind] ?? 0) + 1;
+		e.kinds[m.exactKind] = (e.kinds[m.exactKind] ?? 0) + 1;
 		if (m.likes > e.top.likes) e.top = m;
-		e.marks.push({ seconds: m.seconds, endSeconds: m.endSeconds, kind: m.kind });
+		e.marks.push({ seconds: m.seconds, endSeconds: m.endSeconds, kind: m.exactKind });
 		bySong.set(m.songId, e);
 	}
 	const total = bySong.size;
@@ -1351,9 +1356,9 @@ app.get("/api/artists/:id", async (c) => {
 		const e = bySong.get(m.songId) ?? { total: 0, score: 0, kinds: {}, top: m, marks: [] };
 		e.total += 1;
 		e.score += 1 + m.likes;
-		e.kinds[m.kind] = (e.kinds[m.kind] ?? 0) + 1;
+		e.kinds[m.exactKind] = (e.kinds[m.exactKind] ?? 0) + 1;
 		if (m.likes > e.top.likes) e.top = m;
-		e.marks.push({ seconds: m.seconds, endSeconds: m.endSeconds, kind: m.kind });
+		e.marks.push({ seconds: m.seconds, endSeconds: m.endSeconds, kind: m.exactKind });
 		bySong.set(m.songId, e);
 	}
 	const clipped = songRows
