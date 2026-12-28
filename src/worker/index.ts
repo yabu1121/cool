@@ -22,6 +22,7 @@ import {
 	type Reaction,
 } from "./db/schema";
 import { appleClientSecret, appleWebEnabled, createAuth, currentUser, googleEnabled } from "./auth";
+import { bakeMoment } from "./card-store";
 import { lookupSong, mostPlayedIds, searchSongs } from "./itunes";
 import { makeRankingNotices, mountNotices, noteReaction } from "./notices";
 import { mountPush, sendPushes } from "./push";
@@ -686,6 +687,8 @@ app.post("/api/songs/:id/moments", async (c) => {
 			userId: u?.id ?? null,
 		})
 		.returning(publicMoment);
+	// 送ったリンクが開かれる前に、共有カードを描いて置いておく。描けなくても、カードを頼まれたときにまた描く
+	c.executionCtx.waitUntil(bakeMoment(c.env, moment.id).catch((e) => console.error("card bake", moment.id, e)));
 	return c.json({ moment, editToken }, 201);
 });
 

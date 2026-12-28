@@ -1,7 +1,8 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { Context, Hono } from "hono";
-import { cardNameOf, clock, cut, esc, KIND_LABEL, momentCard, songCard } from "./cards";
+import { CARD_VERSION, loadMoment, momentImage, songImage, visible } from "./card-store";
+import { cardNameOf, clock, cut, esc, KIND_LABEL } from "./cards";
 import { moments, songs } from "./db/schema";
 
 const SITE = "cool";
@@ -30,19 +31,7 @@ type Meta = {
 
 const db = (env: Env) => drizzle(env.DB);
 
-// API（index.ts の visible）と同じ。隠したものと、削除の途中のものは出さない
-const visible = and(eq(moments.hidden, false), eq(moments.deleting, false));
-
-const loadMoment = async (env: Env, id: string) => {
-	if (!MOMENT_ID.test(id)) return null;
-	const [row] = await db(env)
-		.select({ moment: moments, song: songs })
-		.from(moments)
-		.innerJoin(songs, eq(moments.songId, songs.id))
-		.where(and(eq(moments.id, Number(id)), visible))
-		.limit(1);
-	return row ?? null;
-};
+const findMoment = async (env: Env, id: string) => (MOMENT_ID.test(id) ? loadMoment(env, Number(id)) : null);
 
 const loadSong = async (env: Env, id: string) => {
 	if (!SONG_ID.test(id)) return null;
@@ -97,51 +86,26 @@ const rewrite = async (c: Context<{ Bindings: Env }>, meta: Meta | null) => {
 	return out.transform(new Response(page.body, { status: 200, headers }));
 };
 
-// カードの柄を変えたら上げる。X などは画像を URL ごとに覚えているので、URL を変えて取り直させる
-const CARD_VERSION = 3;
-
-const cached = async (c: Context<{ Bindings: Env }>, make: () => Promise<Response | null>) => {
-	const cache = caches.default;
-	const key = new Request(c.req.url);
-	const hit = await cache.match(key);
-	if (hit) return hit;
-	const made = await make();
-	if (!made) return c.notFound();
-	const res = new Response(made.body, { headers: { "Content-Type": "image/png", "Cache-Control": `public, max-age=${IMAGE_TTL}` } });
-	c.executionCtx.waitUntil(cache.put(key, res.clone()));
-	return res;
-};
+const png = (c: Context<{ Bindings: Env }>, body: ReadableStream | ArrayBuffer) =>
+	c.body(body, 200, { "Content-Type": "image/png", "Cache-Control": `public, max-age=${IMAGE_TTL}` });
 
 export const mountShare = (app: Hono<{ Bindings: Env }>) => {
-	app.get("/og/c/:file", (c) =>
-		cached(c, async () => {
-			const row = await loadMoment(c.env, c.req.param("file").replace(/\.png$/, ""));
-			if (!row) return null;
-			const { moment, song } = row;
-			return momentCard({
-				id: moment.id,
-				title: song.title,
-				artist: song.artistName,
-				kind: moment.kind,
-				seconds: moment.seconds,
-				endSeconds: moment.endSeconds,
-				durationMs: song.durationMs,
-				card: cardNameOf(c.req.query("card")),
-			});
-		}),
-	);
+	// 消した・隠した切り抜きのカードを出さないように、R2 に置いてあっても先に D1 を見る
+	app.get("/og/c/:file", async (c) => {
+		const row = await findMoment(c.env, c.req.param("file").replace(/\.png$/, ""));
+		if (!row) return c.notFound();
+		return png(c, await momentImage(c.env, row, cardNameOf(c.req.query("card")), (task) => c.executionCtx.waitUntil(task)));
+	});
 
-	app.get("/og/s/:file", (c) =>
-		cached(c, async () => {
-			const found = await loadSong(c.env, c.req.param("file").replace(/\.png$/, ""));
-			if (!found) return null;
-			return songCard({ title: found.song.title, artist: found.song.artistName, count: found.count });
-		}),
-	);
+	app.get("/og/s/:file", async (c) => {
+		const found = await loadSong(c.env, c.req.param("file").replace(/\.png$/, ""));
+		if (!found) return c.notFound();
+		return png(c, await songImage(c.env, found.song, found.count, (task) => c.executionCtx.waitUntil(task)));
+	});
 
 	app.get("/c/:id", async (c) => {
 		const origin = new URL(c.req.url).origin;
-		const row = await loadMoment(c.env, c.req.param("id"));
+		const row = await findMoment(c.env, c.req.param("id"));
 		if (!row) return rewrite(c, null);
 		const { moment, song } = row;
 		const range = `${clock(moment.seconds)}–${clock(moment.endSeconds)}`;

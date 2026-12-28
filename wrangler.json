@@ -22,6 +22,12 @@
 			"migrations_dir": "drizzle"
 		}
 	],
+	"r2_buckets": [
+		{
+			"binding": "CARDS",
+			"bucket_name": "cool-cards"
+		}
+	],
 	"ratelimits": [
 		{
 			"name": "WRITE_LIMIT",

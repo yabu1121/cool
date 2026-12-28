@@ -63,6 +63,24 @@ test("the card design can be chosen in the shared link", async ({ request }) => 
 	expect(await image("?v=e2e&card=unknown")).toBe(await image("?v=e2e"));
 });
 
+test("a deleted clip stops serving its card even after the card was stored", async ({ request }) => {
+	const { moments } = (await (await request.get("/api/moments")).json()) as { moments: { songId: string; youtubeId: string }[] };
+	const { songId, youtubeId } = moments[0];
+	const posted = await request.post(`/api/songs/${songId}/moments`, {
+		data: { seconds: 11, endSeconds: 19, kind: "bass", body: "", youtubeId, deviceId: crypto.randomUUID() },
+	});
+	expect(posted.status()).toBe(201);
+	const { moment, editToken } = (await posted.json()) as { moment: { id: number }; editToken: string };
+
+	const first = await request.get(`/og/c/${moment.id}.png`);
+	expect(first.status()).toBe(200);
+	const again = await request.get(`/og/c/${moment.id}.png`);
+	expect((await again.body()).equals(await first.body())).toBe(true);
+
+	expect((await request.delete(`/api/moments/${moment.id}`, { data: { token: editToken } })).status()).toBe(200);
+	expect((await request.get(`/og/c/${moment.id}.png`)).status()).toBe(404);
+});
+
 test("届いたリンクはフィードで開き、その切り抜きが先頭に印付きで出る", async ({ page, request }) => {
 	const { moments } = (await (await request.get("/api/moments")).json()) as { moments: { id: number; song: { title: string } }[] };
 	// 新着の先頭ではない切り抜きを選ぶ（先頭に来たことが分かるように）
