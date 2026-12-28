@@ -59,6 +59,11 @@ struct Release: Identifiable {
     var id: String { version }
 
     static let all: [Release] = [
+        Release(version: "1.0.3", month: "2026年12月", items: [
+            "切り抜きが2タップでできるようになりました。いいところで「今のとこ！」を押すと、直前の15秒が選ばれます",
+            "ずれていたら、5秒ボタンや空の帯をなぞってすぐ直せます",
+            "みんなが切り抜いたところが、雲で見えるようになりました",
+        ]),
         Release(version: "1.0.2", month: "2026年12月", items: [
             "好きなところを、LINEですぐ友だちに送れるようになりました",
             "届いた曲を聴き終わったら、お返しに1曲送れます",
