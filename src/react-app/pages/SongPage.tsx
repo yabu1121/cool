@@ -244,23 +244,28 @@ const SongPage = () => {
 		setLen(range.end - range.start);
 	};
 
-	// 終わりを直したとき：くり返しで頭へ戻るところまで聴けるよう、終わりの少し前から流す
-	const playEnd = (range: Range) => {
-		const from = Math.max(range.start, range.end - END_PREVIEW);
-		setNow(from);
-		player.current?.playFrom(from);
+	// 時刻の表示を合わせて、そこから流す
+	const playAt = (seconds: number) => {
+		setNow(seconds);
+		player.current?.playFrom(seconds);
+	};
+
+	// 切り抜きの始まりから流す
+	const playFromClipStart = (range: Range) => {
+		playAt(range.start);
+	};
+
+	// 切り抜きの終わりの少し前から流す（くり返しで頭へ戻るところまで聴けるように）
+	const playNearClipEnd = (range: Range) => {
+		playAt(Math.max(range.start, range.end - END_PREVIEW));
 	};
 
 	// 直したところをすぐ聴けるように流す（終わりだけを直したら終わりの少し前から、それ以外は頭から）
 	const commitRange = (range: Range) => {
 		const onlyEnd = loop !== null && range.start === loop.start && range.end !== loop.end;
 		changeRange(range);
-		if (onlyEnd) {
-			playEnd(range);
-			return;
-		}
-		setNow(range.start);
-		player.current?.playFrom(range.start);
+		if (onlyEnd) playNearClipEnd(range);
+		else playFromClipStart(range);
 	};
 
 	const shiftRange = (delta: number) => {
@@ -272,7 +277,7 @@ const SongPage = () => {
 		if (!draft) return;
 		const range = resizeRange(draft, Math.max(LEN_MIN, draft.end - draft.start + delta), duration);
 		changeRange(range);
-		playEnd(range);
+		playNearClipEnd(range);
 	};
 
 	// 選ぶのをやめて、選んでいたところの続きから聴く
@@ -282,8 +287,7 @@ const SongPage = () => {
 		setDraft(null);
 		setLoop(null);
 		setFormError(null);
-		setNow(to);
-		player.current?.playFrom(to);
+		playAt(to);
 	};
 
 	const post = async () => {
@@ -331,8 +335,7 @@ const SongPage = () => {
 	const seek = (sec: number) => {
 		// くり返している区間の外へ動かしたら、くり返しをやめて曲を通しで流す
 		if (loop && (sec < loop.start || sec >= loop.end)) stopLoop();
-		setNow(sec);
-		player.current?.playFrom(sec);
+		playAt(sec);
 	};
 	const skip = (dir: -1 | 1) => {
 		if (draft) shiftRange(dir * SKIP);
@@ -387,7 +390,7 @@ const SongPage = () => {
 				playing={playing}
 				onSeek={posted ? undefined : (t) => (draft ? commitRange(placeRange(t, draft.end - draft.start, duration)) : seek(t))}
 				onRange={changeRange}
-				onEndSet={() => draft && playEnd(draft)}
+				onEndSet={() => draft && playNearClipEnd(draft)}
 				editable={!!draft}
 			/>
 		</div>
