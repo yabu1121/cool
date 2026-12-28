@@ -92,6 +92,8 @@ export type CardData = {
 	seconds: number;
 	endSeconds: number;
 	durationMs: number | null;
+	// 指定された柄
+	card?: CardName;
 };
 
 type Font = { name: string; family: string; weight: number };
@@ -222,10 +224,18 @@ const layout = (t: Template, span: Span | null, w: Words) => {
 </div>`;
 };
 
-// 切り抜きの番号で決める。同じ切り抜きはいつ送っても同じ柄になる
-export const TEMPLATES: Template[] = [record, wave, cassette, dial, headphones];
+// 名前は、送ったリンクの ?card= に残る。変えたり消したりすると、そのリンクは番号で決まる柄に戻る
+const TEMPLATES = { record, wave, cassette, dial, headphones };
 
-export const pickTemplate = (id: number) => TEMPLATES[((id % TEMPLATES.length) + TEMPLATES.length) % TEMPLATES.length];
+export type CardName = keyof typeof TEMPLATES;
+
+const CARD_NAMES = Object.keys(TEMPLATES) as CardName[];
+
+// ?card= の値を読む。知らない名前は、指定がないのと同じにする
+export const cardNameOf = (v: string | undefined) => CARD_NAMES.find((name) => name === v);
+
+// 指定がなければ切り抜きの番号で決める。同じ切り抜きはいつ送っても同じ柄になる
+const pickTemplate = (id: number, card?: CardName) => TEMPLATES[card ?? CARD_NAMES[id % CARD_NAMES.length]];
 
 const fontCache = new Map<string, ArrayBuffer>();
 
@@ -263,7 +273,7 @@ export const momentCard = (d: CardData) => {
 	const total = d.durationMs ? d.durationMs / 1000 : Math.max(d.endSeconds + 30, 240);
 	const span: Span = [Math.min(0.98, d.seconds / total), Math.min(1, d.endSeconds / total)];
 	const time = `<img src="${playUri(NAVY)}" width="34" height="34" style="margin-right:10px;" /><span style="font-family:Quicksand;">${clock(d.seconds)}–${clock(d.endSeconds)}</span>`;
-	return render(layout(pickTemplate(d.id), span, { hook: KIND_HOOK[d.kind], title: d.title, artist: d.artist, foot: time }));
+	return render(layout(pickTemplate(d.id, d.card), span, { hook: KIND_HOOK[d.kind], title: d.title, artist: d.artist, foot: time }));
 };
 
 // 曲のページのカード。区間がないので、光るところのないレコードを出す

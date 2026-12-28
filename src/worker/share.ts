@@ -1,7 +1,7 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { Context, Hono } from "hono";
-import { clock, cut, esc, KIND_LABEL, momentCard, songCard } from "./cards";
+import { cardNameOf, clock, cut, esc, KIND_LABEL, momentCard, songCard } from "./cards";
 import { moments, songs } from "./db/schema";
 
 const SITE = "cool";
@@ -17,6 +17,8 @@ type Meta = {
 	title: string;
 	description: string;
 	url: string;
+	// og:url に入れる URL。柄の指定も残す（Facebook などは og:url を開き直して画像を決めるため）。なければ url と同じ
+	shareUrl?: string;
 	image: string;
 	imageAlt: string;
 	jsonLd: unknown;
@@ -76,7 +78,7 @@ const rewrite = async (c: Context<{ Bindings: Env }>, meta: Meta | null) => {
 		set('meta[name="description"]', meta.description),
 		set('meta[property="og:title"]', meta.title),
 		set('meta[property="og:description"]', meta.description),
-		set('meta[property="og:url"]', meta.url),
+		set('meta[property="og:url"]', meta.shareUrl ?? meta.url),
 		set('meta[property="og:image"]', meta.image),
 		set('meta[property="og:image:alt"]', meta.imageAlt),
 		set('meta[property="og:type"]', "article"),
@@ -124,6 +126,7 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 				seconds: moment.seconds,
 				endSeconds: moment.endSeconds,
 				durationMs: song.durationMs,
+				card: cardNameOf(c.req.query("card")),
 			});
 		}),
 	);
@@ -146,12 +149,15 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 		const title = `${song.title}（${song.artistName}）の ${range}｜${SITE}`;
 		const description = `${song.artistName}「${song.title}」の ${range} を「${kind}」として切り抜き。${moment.body ? `「${cut(moment.body, 60)}」` : ""}cool で聴けます。`;
 		const url = `${origin}/c/${moment.id}`;
+		// /c/123?card=wave のように、カードの柄を選んで送れる
+		const card = cardNameOf(c.req.query("card"));
 		return rewrite(c, {
 			title,
 			description,
 			url,
+			shareUrl: card ? `${url}?card=${card}` : url,
 			appUrl: `cool://c/${moment.id}?from=link`,
-			image: `${origin}/og/c/${moment.id}.png?v=${CARD_VERSION}`,
+			image: `${origin}/og/c/${moment.id}.png?v=${CARD_VERSION}${card ? `&card=${card}` : ""}`,
 			imageAlt: `${song.title} ${range} ${kind}`,
 			body: [
 				`<h1>${esc(song.title)}（${esc(song.artistName)}）の ${range}</h1>`,
