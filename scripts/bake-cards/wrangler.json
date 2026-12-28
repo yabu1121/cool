@@ -1,0 +1,23 @@
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "cool-bake-cards",
+	"main": "./worker.ts",
+	"compatibility_date": "2025-10-08",
+	"compatibility_flags": ["nodejs_compat"],
+	"workers_dev": false,
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "cool",
+			"database_id": "68498d9d-3624-4384-8e67-2d5f9ff2e0e2",
+			"remote": true
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "CARDS",
+			"bucket_name": "cool-cards",
+			"remote": true
+		}
+	]
+}
