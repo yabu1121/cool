@@ -34,15 +34,31 @@ final class ReactionMarks: ObservableObject {
     private static let key = "cool:rx"
 
     init() {
-        items = Set(Shared.defaults.stringArray(forKey: Self.key) ?? [])
+        items = Self.stored
     }
+
+    /// 端末に置いてある印。ウィジェットも同じ場所に書く
+    private static var stored: Set<String> {
+        Set(Shared.defaults.stringArray(forKey: key) ?? [])
+    }
+
+    var isSending: Bool { sending > 0 }
 
     func contains(_ v: String) -> Bool {
         items.contains(v)
     }
 
+    /// アプリを離れている間に、ウィジェットで付けた・外した分を読む
+    func reload() {
+        let new = Self.stored
+        guard new != items else { return }
+        revision += 1
+        items = new
+    }
+
     func set(_ v: String, _ on: Bool) {
-        var new = items
+        // 手元の古い印で上書きして、ウィジェットで付けた分を消さないように、置いてある印に足し引きする
+        var new = Self.stored
         if on { new.insert(v) } else { new.remove(v) }
         save(new)
     }

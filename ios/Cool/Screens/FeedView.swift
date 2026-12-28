@@ -284,6 +284,7 @@ struct FeedView: View {
 
     /// 読み直して、新しい並びの先頭の1枚から見せる
     private func refresh() async {
+        Task { await AuthStore.shared.refreshOnReturn() }
         await load()
         if let first = list?.first { active = Item(round: 0, m: first).id }
         refreshed += 1
