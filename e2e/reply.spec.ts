@@ -32,7 +32,12 @@ test("own clips can be sent back without cutting a new one", async ({ page }) =>
 	await page.route(/\/api\/me(\?|$)/, (r) => r.fulfill({ json: { user: null, deletion: null, reacted: [], mine: [own] } }));
 	await page.goto("/post?reply=1");
 	await expect(page.getByRole("heading", { name: "お返しに1曲送る" })).toBeVisible();
-	await page.getByRole("region", { name: "自分の切り抜きから送る" }).getByRole("button", { name: "自分の曲" }).click();
+	// 検索欄は、いつもの切り抜く画面と同じくいちばん上に置く
+	const ownList = page.getByRole("region", { name: "自分の切り抜きから送る" });
+	const search = page.getByPlaceholder("曲名か YouTube のリンク");
+	// 出てくる動きが終わるまで待って比べる
+	await expect.poll(async () => (await ownList.boundingBox())!.y - (await search.boundingBox())!.y).toBeGreaterThan(0);
+	await ownList.getByRole("button", { name: "自分の曲" }).click();
 	const sheet = page.getByRole("dialog", { name: "友だちに送る" });
 	await expect(sheet.getByText("ここ聴いて！「自分の曲」1:04")).toBeVisible();
 	await expect(sheet.getByRole("link", { name: "LINE で送る" })).toHaveAttribute("href", /9301/);

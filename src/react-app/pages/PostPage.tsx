@@ -73,6 +73,9 @@ const PostPage = () => {
 					</ol>
 				)}
 
+				<div className="boom" style={{ animationDelay: "0.1s" }}>
+					<SongSearch placeholder="曲名か YouTube のリンク" onTyping={setTyping} />
+				</div>
 				{own.length > 0 && !typing && (
 					<section className="stack" style={{ gap: 10 }} aria-label="自分の切り抜きから送る">
 						<h2 className="section-title" style={{ marginLeft: 4 }}>
@@ -91,15 +94,6 @@ const PostPage = () => {
 					</section>
 				)}
 				{sending && <SendSheet moment={sending} song={sending.song} onClose={() => setSending(null)} />}
-				{own.length > 0 && (
-					<h2 className="section-title" style={{ margin: "4px 0 -8px 4px" }}>
-						新しく切り抜いて送る
-					</h2>
-				)}
-
-				<div className="boom" style={{ animationDelay: "0.1s" }}>
-					<SongSearch placeholder="曲名か YouTube のリンク" onTyping={setTyping} />
-				</div>
 				{!reply && recent.length > 0 && (
 					<section className="stack" style={{ gap: 10 }}>
 						<h2 className="section-title" style={{ marginLeft: 4 }}>
