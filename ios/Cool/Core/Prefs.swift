@@ -59,7 +59,7 @@ struct Release: Identifiable {
     var id: String { version }
 
     static let all: [Release] = [
-        Release(version: "1.0.4", month: "2026年12月", items: [
+        Release(version: "1.1.0", month: "2026年12月", items: [
             "アプリの名前が、cool から「モルソ（morceau）」に変わりました。これまでの切り抜きやコレクションは、そのまま使えます",
         ]),
         Release(version: "1.0.3", month: "2026年12月", items: [
