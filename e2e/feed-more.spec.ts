@@ -86,3 +86,21 @@ test("feed wraps with what it has when older clips cannot be loaded", async ({ p
 	await expect(title(page, 30)).toHaveText("Song 0", { timeout: 15_000 });
 	expect(calls.more).toBe(3);
 });
+
+test("feed keeps up with a swipe made while older clips are being added", async ({ page }) => {
+	await serve(page);
+	await page.goto("/");
+	await expect(title(page, 0)).toHaveText("Song 0");
+	// 続きが並んだ瞬間に、次の1枚へめくる
+	await page.evaluate(() => {
+		const box = document.querySelector(".feedbox")!;
+		const watch = new MutationObserver(() => {
+			if (!box.querySelector('.slide[data-index="30"]')) return;
+			watch.disconnect();
+			box.querySelector('.slide[data-index="26"]')!.scrollIntoView({ block: "start", behavior: "instant" });
+		});
+		watch.observe(box, { childList: true });
+	});
+	await jump(page, 25);
+	await expect.poll(() => page.evaluate(() => (window as unknown as { __ytLoads: string[] }).__ytLoads.at(-1))).toBe("vid26");
+});

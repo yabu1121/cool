@@ -344,26 +344,37 @@ const FeedPage = () => {
 		return Array.from({ length: rounds }, (_, round) => list.map((m) => ({ m, round }))).flat();
 	}, [list, looped, rounds]);
 
+	// 見張りは1つを使い続け、足したカードだけを加える。作り直すと、その瞬間にめくった動きを見落として、動画が前の1枚のままになる
+	const watcher = useRef<IntersectionObserver | null>(null);
+	const watched = useRef(new WeakSet<Element>());
 	useEffect(() => {
 		const root = box.current;
-		if (!root || !shown) return;
-		// 付けた直後の最初の通知は、今見えている1枚を知らせるだけなので使わない。
-		// 使うと、下に並びを足したとき（スクロールが動かない裏のタブなど）に、前の1枚へ戻ってしまう
-		let first = true;
+		if (!root) return;
+		// カードごとの最初の通知は、付けたときの位置を知らせるだけなので使わない。
+		// 使うと、並びを替えたとき（スクロールが動かない裏のタブなど）に、前の1枚へ戻ってしまう
+		const told = new WeakSet<Element>();
 		const io = new IntersectionObserver(
 			(entries) => {
-				if (first) {
-					first = false;
-					return;
-				}
 				for (const e of entries) {
-					if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.index));
+					if (!told.has(e.target)) told.add(e.target);
+					else if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.index));
 				}
 			},
 			{ root, threshold: 0.6 },
 		);
-		for (const el of slides.current) if (el) io.observe(el);
-		return () => io.disconnect();
+		watcher.current = io;
+		return () => {
+			io.disconnect();
+			watcher.current = null;
+			watched.current = new WeakSet();
+		};
+	}, []);
+	useEffect(() => {
+		for (const el of slides.current) {
+			if (!el || watched.current.has(el)) continue;
+			watched.current.add(el);
+			watcher.current?.observe(el);
+		}
 	}, [shown]);
 
 	// 戻ってきたときは、前に見ていた1枚の位置までスクロールしておく（最初に並べたときに1回だけ）
