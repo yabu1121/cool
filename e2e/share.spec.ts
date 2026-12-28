@@ -25,15 +25,42 @@ test("切り抜きのページに共有カードと説明が入る", async ({ pa
 });
 
 test("切り抜きの共有カードは、どの柄でも画像になる", async ({ request }) => {
-	// 柄は切り抜きの番号の下1桁で決まる。DB にある切り抜きを全部開く（見本のデータが入っていれば10枚とも通る）
+	// 柄は切り抜きの番号を5で割った余りで決まる。DB にある切り抜きを全部開く（見本のデータが入っていれば5枚とも通る）
 	const { moments } = (await (await request.get("/api/moments")).json()) as { moments: { id: number }[] };
 	expect(moments.length).toBeGreaterThan(0);
 	for (const m of moments) {
 		const img = await request.get(`/og/c/${m.id}.png?v=e2e`);
-		expect(img.status(), `切り抜き ${m.id}（柄 ${m.id % 10}）`).toBe(200);
+		expect(img.status(), `切り抜き ${m.id}（柄 ${m.id % 5}）`).toBe(200);
 		expect(img.headers()["content-type"]).toBe("image/png");
 		expect((await img.body()).length).toBeGreaterThan(20_000);
 	}
+});
+
+test("the card design can be chosen in the shared link", async ({ request }) => {
+	const { moments } = (await (await request.get("/api/moments")).json()) as { moments: { id: number }[] };
+	const id = moments[0].id;
+	const html = async (query: string) => (await request.get(`/c/${id}${query}`)).text();
+	const image = async (query: string) => {
+		const res = await request.get(`/og/c/${id}.png${query}`);
+		expect(res.status()).toBe(200);
+		return (await res.body()).toString("base64");
+	};
+
+	const chosen = await html("?card=wave");
+	expect(chosen).toMatch(new RegExp(`og:image" content="[^"]*/og/c/${id}\\.png\\?v=\\d+&(amp;)?card=wave"`));
+	expect(chosen).toMatch(new RegExp(`og:url" content="[^"]*/c/${id}\\?card=wave"`));
+	// 検索のロボットに見せる正規の URL は、柄によらず1つ
+	expect(chosen).toMatch(new RegExp(`rel="canonical" href="[^"]*/c/${id}"`));
+
+	// 5枚とも違う絵になる
+	const cards = ["record", "wave", "cassette", "dial", "headphones"];
+	const images: string[] = [];
+	for (const card of cards) images.push(await image(`?v=e2e&card=${card}`));
+	expect(new Set(images).size).toBe(cards.length);
+
+	// 知らない名前は、指定がないのと同じになる
+	expect(await html("?card=unknown")).not.toContain("card=unknown");
+	expect(await image("?v=e2e&card=unknown")).toBe(await image("?v=e2e"));
 });
 
 test("届いたリンクはフィードで開き、その切り抜きが先頭に印付きで出る", async ({ page, request }) => {
