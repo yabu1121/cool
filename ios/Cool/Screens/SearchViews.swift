@@ -636,7 +636,15 @@ struct ClippedSongRow: View {
 struct PostView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
+    @Environment(\.replying) private var replying
+    /// 開いたときの「さっき聴いた曲」
+    @State private var heard: [HeardSong] = HeardSongs.shared.list
     @State private var recent: [API.MeMoment] = []
+    /// お返しに選べる、自分の切り抜き（新しい順）
+    @State private var mine: [API.MeMoment] = []
+    /// 「友だちに送る」のシートを出している、自分の切り抜き
+    @State private var sending: API.MeMoment?
+    private let mineCount = 12
     /// 文字を打つ前から選べる曲。はじめての人は「最近反応した曲」がないので、これがないと検索欄の下が空になる
     @State private var suggested: (title: String, songs: [Song])?
     private let suggestedCount = 20
@@ -647,7 +655,7 @@ struct PostView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack {
-                        Text("切り抜く").font(AppFont.jp(28))
+                        Text(replying ? "お返しに1曲送る" : "どの曲を切り抜く？").font(AppFont.jp(26)).lineLimit(1).minimumScaleFactor(0.8)
                         Spacer()
                         Button { dismiss() } label: {
                             Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(Color.ink)
@@ -655,30 +663,20 @@ struct PostView: View {
                         }
                         .accessibilityLabel("閉じる")
                     }
-                    HStack(spacing: 6) {
-                        step(1, "曲を選ぶ", on: true)
-                        step(2, "今のとこ！", on: false)
-                        step(3, "切り抜く", on: false)
-                    }
                     SongSearch(query: $query, placeholder: "曲名か YouTube のリンク")
-                    if query.isEmpty && !recent.isEmpty {
-                        Text("最近反応した曲").font(AppFont.jp(15)).padding(.leading, 4)
-                        ScrollView(.horizontal) {
-                            HStack(alignment: .top, spacing: 14) {
-                                ForEach(recent) { m in
-                                    NavigationLink(value: m.song) {
-                                        VStack(spacing: 6) {
-                                            Dial(size: 84, length: m.song.length, start: -1, end: -1, art: m.song.artwork(300), others: [(m.seconds, m.endSeconds)])
-                                            Text(m.song.title).font(AppFont.jp(12)).lineLimit(1).frame(maxWidth: 100)
-                                        }
-                                        .foregroundStyle(Color.ink)
-                                    }
-                                    .buttonStyle(.plain)
-                                }
+                    if query.isEmpty {
+                        if replying {
+                            discs("自分の切り抜きから送る", mine) { m in
+                                Button { sending = m } label: { disc(m.song, picked: (m.seconds, m.endSeconds)) }
                             }
-                            .padding(.horizontal, 4)
+                        } else {
+                            discs("さっき聴いた曲", heard) { h in
+                                NavigationLink(value: h) { disc(h.song, other: (h.start, h.end)) }
+                            }
+                            discs("最近反応した曲", recent) { m in
+                                NavigationLink(value: m.song) { disc(m.song, other: (m.seconds, m.endSeconds)) }
+                            }
                         }
-                        .scrollIndicators(.hidden)
                     }
                     if query.isEmpty {
                         if let s = suggested {
@@ -702,10 +700,14 @@ struct PostView: View {
             }
         }
         .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
+        // 聴いていた動画のまま開くので、動画を選び直さない
+        .navigationDestination(for: HeardSong.self) { SongView(songId: $0.id, known: $0.song, video: $0.youtubeId) }
+        .sheet(item: $sending) { m in SendSheet(m: m.moment, song: m.song) }
         .task {
             Track.send(.post_open)
             guard let me = try? await API.me() else { return }
-            var seen = Set<String>()
+            mine = Array(me.mine.prefix(mineCount))
+            var seen = Set(heard.map(\.id))
             recent = Array((me.reacted + me.mine).filter { seen.insert($0.song.id).inserted }.prefix(8))
         }
         .task {
@@ -725,13 +727,25 @@ struct PostView: View {
         suggested = (next.title, Array(next.songs.prefix(suggestedCount)))
     }
 
-    private func step(_ n: Int, _ label: String, on: Bool) -> some View {
-        HStack(spacing: 5) {
-            Text("\(n)").font(AppFont.num(11)).foregroundStyle(on ? .white : Color.ink)
-                .frame(width: 18, height: 18).background(on ? Color.ink : .white, in: Circle())
-            Text(label).font(AppFont.jp(11))
+    /// 横に並べる曲の円盤。中身がなければ見出しも出さない
+    @ViewBuilder private func discs<T: Identifiable, Row: View>(_ title: String, _ items: [T], @ViewBuilder row: @escaping (T) -> Row) -> some View {
+        if !items.isEmpty {
+            Text(title).font(AppFont.jp(15)).padding(.leading, 4).accessibilityAddTraits(.isHeader)
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(items) { row($0).buttonStyle(.plain) }
+                }
+                .padding(.horizontal, 4)
+            }
+            .scrollIndicators(.hidden)
         }
-        .padding(.horizontal, 8).padding(.vertical, 5)
-        .background(.white.opacity(on ? 1 : 0.7), in: Capsule())
+    }
+
+    private func disc(_ song: Song, picked: (Double, Double) = (-1, -1), other: (Double, Double)? = nil) -> some View {
+        VStack(spacing: 6) {
+            Dial(size: 84, length: song.length, start: picked.0, end: picked.1, art: song.artwork(300), others: other.map { [$0] } ?? [])
+            Text(song.title).font(AppFont.jp(12)).lineLimit(1).frame(maxWidth: 100)
+        }
+        .foregroundStyle(Color.ink)
     }
 }

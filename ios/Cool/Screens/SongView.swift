@@ -44,6 +44,9 @@ struct SongView: View {
     @State private var askConsent = !ConsentToggle.agreed()
     @State private var note = ""
     @State private var clipsSheet = false
+    /// お返しで「ほかの送り方」を開いている切り抜き
+    @State private var sending: Moment?
+    @Environment(\.replying) private var replying
     /// くり返している区間（リンクやランキングから開いたとき・区間を決めたとき）
     @State private var loop: (Double, Double)?
     @ObservedObject private var auth = AuthStore.shared
@@ -118,6 +121,9 @@ struct SongView: View {
             Button("やめる", role: .cancel) { pasteURL = "" }
         } message: {
             Text("YouTube の動画のリンクを貼ってください。")
+        }
+        .sheet(item: $sending) { m in
+            if let song { SendSheet(m: m, song: song) }
         }
         .sheet(isPresented: $clipsSheet) {
             if let detail {
@@ -453,21 +459,37 @@ struct SongView: View {
                 Spacer()
             }
             .accessibilityElement(children: .combine)
-            Button { navigate(.feed) } label: {
-                Label("フィードで見る", systemImage: "dot.radiowaves.left.and.right").font(AppFont.jp(20)).frame(maxWidth: .infinity, minHeight: bigHeight)
-            }
-            .buttonStyle(BigButton(fill: .sun, text: .ink))
-            HStack(spacing: 8) {
-                Button { navigate(.post) } label: { Text("別の曲を切り抜く").font(AppFont.jp(15)).frame(maxWidth: .infinity, minHeight: 48) }
+            if replying {
                 Button { sendLine(m) } label: {
-                    HStack(spacing: 6) {
-                        Image("brand-line").resizable().renderingMode(.template).scaledToFit().frame(width: 18, height: 18)
-                        Text("LINE で送る").font(AppFont.jp(15))
+                    HStack(spacing: 8) {
+                        Image("brand-line").resizable().renderingMode(.template).scaledToFit().frame(width: 24, height: 24)
+                        Text("LINE でお返しする").font(AppFont.jp(20))
                     }
-                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .frame(maxWidth: .infinity, minHeight: bigHeight)
                 }
+                .buttonStyle(BigButton(fill: Color(hex: 0x06C755), text: .white))
+                HStack(spacing: 8) {
+                    Button { sending = m } label: { Text("ほかの送り方").font(AppFont.jp(15)).frame(maxWidth: .infinity, minHeight: 48) }
+                    Button { navigate(.feed) } label: { Text("フィードで見る").font(AppFont.jp(15)).frame(maxWidth: .infinity, minHeight: 48) }
+                }
+                .buttonStyle(BigButton(fill: .ring, text: .ink))
+            } else {
+                Button { navigate(.feed) } label: {
+                    Label("フィードで見る", systemImage: "dot.radiowaves.left.and.right").font(AppFont.jp(20)).frame(maxWidth: .infinity, minHeight: bigHeight)
+                }
+                .buttonStyle(BigButton(fill: .sun, text: .ink))
+                HStack(spacing: 8) {
+                    Button { navigate(.post) } label: { Text("別の曲を切り抜く").font(AppFont.jp(15)).frame(maxWidth: .infinity, minHeight: 48) }
+                    Button { sendLine(m) } label: {
+                        HStack(spacing: 6) {
+                            Image("brand-line").resizable().renderingMode(.template).scaledToFit().frame(width: 18, height: 18)
+                            Text("LINE で送る").font(AppFont.jp(15))
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                    }
+                }
+                .buttonStyle(BigButton(fill: .ring, text: .ink))
             }
-            .buttonStyle(BigButton(fill: .ring, text: .ink))
             if m.body.isEmpty {
                 HStack(spacing: 8) {
                     TextField("一言（なくてもいい）", text: $note).font(AppFont.jp(15, bold: false))
