@@ -8,7 +8,7 @@ import Dial from "../ui/Dial";
 import { Close } from "../ui/Icons";
 import { track } from "../track";
 
-const STEPS = ["曲を選ぶ", "流しながら2回タップ", "種類を選ぶ"];
+const STEPS = ["曲を選ぶ", "今のとこ！", "切り抜く"];
 
 const SUGGESTED = 20;
 
@@ -66,10 +66,6 @@ const PostPage = () => {
 				<div className="boom" style={{ animationDelay: "0.1s" }}>
 					<SongSearch placeholder="曲名か YouTube のリンク" onTyping={setTyping} />
 				</div>
-				<p className="sub small" style={{ margin: "-4px 8px 0" }}>
-					曲を選んだあと、<span className="num">2:14</span> のように時間を打っても選べます。
-				</p>
-
 				{recent.length > 0 && (
 					<section className="stack" style={{ gap: 10 }}>
 						<h2 className="section-title" style={{ marginLeft: 4 }}>

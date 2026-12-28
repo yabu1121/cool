@@ -1,47 +1,52 @@
-import { Clock, List, Minus, Plus, RotateCcw, RotateCw, Scissors, SquarePlay } from "lucide-react";
+import { List, RotateCcw, RotateCw, Scissors, SquarePlay } from "lucide-react";
+import { siLine } from "simple-icons";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import { api, clock, KINDS, kindOf, parseClock, songLength, timeAgo, type Kind, type Moment, type Song, type SongDetail, type Video } from "../api";
+import {
+	api,
+	clock,
+	friendText,
+	KINDS,
+	kindOf,
+	lineShareUrl,
+	songLength,
+	timeAgo,
+	type Kind,
+	type Moment,
+	type Song,
+	type SongDetail,
+	type Video,
+} from "../api";
 import { fetchCached, keep, peek, seenSong } from "../cache";
 import YouTubePlayer, { type PlayerHandle, type Range } from "../YouTubePlayer";
+import Brand from "../ui/Brand";
+import { placeRange } from "../ui/clipRange";
 import Dial from "../ui/Dial";
 import { Check, Chevron, NavIcon, Pause, Play } from "../ui/Icons";
 import { NAV_ICONS } from "../ui/navIcons";
 import MomentMenu from "../ui/MomentMenu";
 import ReactionBar from "../ui/ReactionBar";
-import SendPanel from "../ui/SendPanel";
 import VideoPicker from "../ui/VideoPicker";
 import { track } from "../track";
 import LoginNudge from "../ui/LoginNudge";
 import Consent from "../ui/Consent";
 import { useAgreed } from "../ui/agreements";
-import Scrubber from "../ui/Scrubber";
 import Sheet from "../ui/Sheet";
+import SkyStrip from "../ui/SkyStrip";
 import { SongHead, SongMore } from "../ui/SongHead";
 import { blockedAuthors, visibleTo } from "../ui/store";
 import { tokens } from "../ui/tokens";
 import { useWide } from "../ui/useWide";
 import EmptyArt from "../ui/EmptyArt";
 
-const REACTION_LEAD = 1;
-const TAP_LENGTH = 10;
-const MIN_TAP_GAP = 2;
-const RANGE_MAX = 60;
 const SKIP = 5;
-// 終わりを直したら、終わりの何秒前から流して確かめるか
+const LENGTHS = [10, 15, 30, 60];
+const LEN_DEFAULT = 15;
+// 終わりだけを直したら、終わりの何秒前から流して確かめるか
 const END_PREVIEW = 3;
-// 種類は「楽器」と「歌と曲」の2行に分けて、行ごとに同じ幅で並べる
-const KIND_ROWS: { label: string; ids: Kind[] }[] = [
-	{ label: "楽器", ids: ["guitar", "bass", "drums", "riff"] },
-	{ label: "歌と曲", ids: ["vocal", "lyrics", "intro"] },
-];
-const STEPS = ["ここから", "ここまで", "種類"];
-
-const clampRange = (start: number, end: number, duration: number): Range => {
-	const s = Math.max(0, Math.min(Math.floor(start), duration - 1));
-	const e = Math.max(s + 1, Math.min(Math.ceil(end), duration, s + RANGE_MAX));
-	return { start: s, end: e };
-};
+// 種類は最初から「声」にしておき、変えたい人だけが選び直す
+const KIND_DEFAULT: Kind = "vocal";
+const KIND_ORDER: Kind[] = ["vocal", "lyrics", "guitar", "bass", "drums", "intro", "riff"];
 
 type Posted = { moment: Moment; token: string };
 
@@ -52,28 +57,14 @@ const cachedDetail = (id: string) => {
 	return c && !("redirect" in c) ? c : null;
 };
 
-// 円盤の大きさ。種類を選ぶ段は下の操作が多いので小さく、投稿したあとは少し小さくする
-const dialSize = (wide: boolean, step: number) => (wide ? (step === 3 ? 180 : step === 4 ? 220 : 240) : step === 3 ? 128 : 148);
+const dialSize = (wide: boolean) => (wide ? 216 : 148);
 
-// 5秒戻る・進む。Lucide の回る矢印の下に小さく「5」
-const SkipButton = ({ dir, onClick }: { dir: -1 | 1; onClick: () => void }) => (
-	<button type="button" className="sg-skip" aria-label={dir < 0 ? "5秒戻る" : "5秒進む"} onClick={onClick}>
+// 5秒ボタン。聴いているときは再生位置を、選んだあとは区間を動かす。Lucide の回る矢印の下に小さく「5」
+const SkipButton = ({ dir, label, onClick }: { dir: -1 | 1; label: string; onClick: () => void }) => (
+	<button type="button" className="sg-skip" aria-label={label} onClick={onClick}>
 		{dir < 0 ? <RotateCcw size={18} aria-hidden="true" /> : <RotateCw size={18} aria-hidden="true" />}
 		<span className="num">{SKIP}</span>
 	</button>
-);
-
-const Steps = ({ step }: { step: number }) => (
-	<ol className="sg-steps" aria-label="手順">
-		{STEPS.map((label, i) => {
-			const n = i + 1;
-			return (
-				<li key={n} aria-current={Math.min(step, 3) === n ? "step" : undefined} className={step === 4 || n < step ? "done" : n === step ? "now" : ""}>
-					<span className="num">{n}</span> {label}
-				</li>
-			);
-		})}
-	</ol>
 );
 
 // 曲の詳しい情報（動画と切り抜き）が届くまで、手元にある曲名・ジャケット・長さで先に組んでおく
@@ -101,7 +92,7 @@ const SongPreview = ({ song }: { song: Song }) => {
 			<section className="sg-panel">
 				<div className="sg-stage-wrap">
 					<div className="trim-dial">
-						<Dial size={dialSize(wide, 1)} len={songLength(song)} start={-1} end={-1} art={song.artworkUrl} now={0} playing={false} />
+						<Dial size={dialSize(wide)} len={songLength(song)} start={-1} end={-1} art={song.artworkUrl} now={0} playing={false} />
 					</div>
 				</div>
 			</section>
@@ -121,13 +112,18 @@ const SongPage = () => {
 	const [loaded, setLoaded] = useState<{ id: string; detail: SongDetail | null; error: string | null }>(() => ({ id, detail: cachedDetail(id), error: null }));
 	const player = useRef<PlayerHandle>(null);
 	const agreed = useAgreed("all");
+	// 前に同意した人には出さない。ここで同意した人には、押したとたんに消えないよう出したままにする
+	const [askConsent] = useState(!agreed);
 	const [now, setNow] = useState(startAt ?? 0);
 	const [playing, setPlaying] = useState(false);
 	const [muted, setMuted] = useState(false);
 	const [broken, setBroken] = useState(false);
 	const [picked, setPicked] = useState<string | null>(params.get("v"));
 	const [choosing, setChoosing] = useState(false);
-	const [holdFrom, setHoldFrom] = useState<number | null>(null);
+	// 一度でも流れたか。自動再生が止められた端末では、最初の1回だけ「再生して始める」になる
+	const [started, setStarted] = useState(false);
+	const [len, setLen] = useState(LEN_DEFAULT);
+	const [kind, setKind] = useState<Kind>(KIND_DEFAULT);
 	const [draft, setDraft] = useState<Range | null>(null);
 	const [loop, setLoop] = useState<Range | null>(() =>
 		startAt !== undefined && Number.isFinite(sharedEnd) && sharedEnd > startAt ? { start: startAt, end: Math.ceil(sharedEnd) } : null,
@@ -136,7 +132,6 @@ const SongPage = () => {
 	const [formError, setFormError] = useState<string | null>(null);
 	const [posted, setPosted] = useState<Posted | null>(null);
 	const [note, setNote] = useState("");
-	const [typed, setTyped] = useState("");
 	const [filter, setFilter] = useState<Kind | "all">("all");
 	const [clipsOpen, setClipsOpen] = useState(false);
 	const myTokens = tokens.use();
@@ -208,7 +203,7 @@ const SongPage = () => {
 		setDraft(null);
 		setPosted(null);
 		setLoop(null);
-		setHoldFrom(null);
+		setStarted(false);
 		setParams(
 			(p) => {
 				p.set("v", video.youtubeId);
@@ -225,56 +220,51 @@ const SongPage = () => {
 		player.current?.playFrom(range.start);
 	};
 
-	const pickRange = (range: Range) => {
+	const tapNow = () => {
+		if (!current || draft || posted) return;
+		if (!started) {
+			player.current?.toggle();
+			return;
+		}
+		const range = placeRange(currentTime() - len, len, duration);
 		track("clip_mark", { songId: song.id });
 		setDraft(range);
-		setPosted(null);
 		setFormError(null);
 		listen(range);
 	};
+	// oxlint-disable-next-line react/refs -- キー操作から最新の tapNow を呼ぶため。早期 return の後なので useEffect に入れられない
+	tapRef.current = tapNow;
 
-	const finishMark = (from: number, until: number) => {
-		setHoldFrom(null);
-		const start = from - REACTION_LEAD;
-		const end = until - from < MIN_TAP_GAP ? start + TAP_LENGTH : until;
-		pickRange(clampRange(start, end, duration));
+	const changeRange = (range: Range) => {
+		setDraft(range);
+		setLoop(range);
+		setLen(range.end - range.start);
 	};
 
-	const tapMark = () => {
-		if (!current || draft || posted) return;
-		if (holdFrom === null) {
-			setLoop(null);
-			setHoldFrom(currentTime());
-			return;
-		}
-		finishMark(holdFrom, currentTime());
+	// 直したところをすぐ聴けるように流す（終わりだけを直したら終わりの少し前から、それ以外は頭から）
+	const commitRange = (range: Range) => {
+		const onlyEnd = loop !== null && range.start === loop.start && range.end !== loop.end;
+		changeRange(range);
+		setNow(range.start);
+		player.current?.playFrom(onlyEnd ? Math.max(range.start, range.end - END_PREVIEW) : range.start);
 	};
-	// oxlint-disable-next-line react/refs -- キー操作から最新の tapMark を呼ぶため。早期 return の後なので useEffect に入れられない
-	tapRef.current = tapMark;
 
-	const nudge = (edge: "start" | "end", delta: number) => {
+	const shiftRange = (delta: number) => {
+		if (draft) commitRange(placeRange(draft.start + delta, draft.end - draft.start, duration));
+	};
+
+	// 選ぶのをやめて、選んでいたところの続きから聴く
+	const listenOn = () => {
 		if (!draft) return;
-		const next =
-			edge === "start"
-				? clampRange(Math.min(draft.start + delta, draft.end - 1), draft.end, duration)
-				: clampRange(draft.start, Math.max(draft.end + delta, draft.start + 1), duration);
-		setDraft(next);
-		setLoop(next);
-		preview(edge, next);
-	};
-
-	// 直した側がすぐ聴けるように流す（始まりなら頭から、終わりなら終わりの少し前から）
-	const preview = (part: "start" | "end" | "move", range: Range) => {
-		player.current?.playFrom(part === "end" ? Math.max(range.start, range.end - END_PREVIEW) : range.start);
-	};
-
-	const cancelMark = () => {
-		setHoldFrom(null);
+		const to = draft.end;
 		setDraft(null);
 		setLoop(null);
+		setFormError(null);
+		setNow(to);
+		player.current?.playFrom(to);
 	};
 
-	const post = async (kind: Kind) => {
+	const post = async () => {
 		if (!draft || posting) return;
 		setPosting(true);
 		setFormError(null);
@@ -306,17 +296,6 @@ const SongPage = () => {
 		}
 	};
 
-	const markTyped = (e: FormEvent) => {
-		e.preventDefault();
-		const at = parseClock(typed);
-		if (at === null || at >= duration) {
-			setFormError("2:14 のように打ってください");
-			return;
-		}
-		setTyped("");
-		pickRange(clampRange(at, at + TAP_LENGTH, duration));
-	};
-
 	const stopLoop = () => {
 		setLoop(null);
 		if (params.has("e")) {
@@ -325,22 +304,18 @@ const SongPage = () => {
 		}
 	};
 
-	const step = posted ? 4 : draft ? 3 : holdFrom !== null ? 2 : 1;
 	const clip = draft ?? (posted ? { start: posted.moment.seconds, end: posted.moment.endSeconds } : loop);
 
-	// 「ここから」を押したあとは、始まりより前には戻せない（終わりが始まりより前の区間を作らせない）
-	// 区間は最長60秒なので、「ここから」から60秒より先へも進めない
-	const markFloor = holdFrom !== null ? Math.max(0, holdFrom - REACTION_LEAD) : null;
-	const markCeil = markFloor !== null ? Math.min(duration, markFloor + RANGE_MAX) : null;
-	// 「ここから」から今までの区間。バーとレコードの両方に黄色で出す
-	const marking = holdFrom !== null && markFloor !== null ? { start: markFloor, end: Math.max(holdFrom, now) } : null;
 	const seek = (sec: number) => {
-		// 上は境目の1秒手前まで（境目ちょうどだと、60秒で自動的に区間が決まってしまう）
-		const to = markFloor !== null && markCeil !== null ? Math.min(markCeil - 1, Math.max(sec, markFloor + 1)) : sec;
-		setNow(to);
-		player.current?.playFrom(to);
+		// くり返している区間の外へ動かしたら、くり返しをやめて曲を通しで流す
+		if (loop && (sec < loop.start || sec >= loop.end)) stopLoop();
+		setNow(sec);
+		player.current?.playFrom(sec);
 	};
-	const skip = (dir: -1 | 1) => seek(Math.min(duration, Math.max(0, Math.floor(currentTime()) + dir * SKIP)));
+	const skip = (dir: -1 | 1) => {
+		if (draft) shiftRange(dir * SKIP);
+		else seek(Math.min(duration, Math.max(0, Math.floor(currentTime()) + dir * SKIP)));
+	};
 
 	const removeMoment = async (m: Moment) => {
 		await api.remove(m.id, myTokens[m.id] ?? (posted?.moment.id === m.id ? posted.token : undefined));
@@ -349,111 +324,113 @@ const SongPage = () => {
 		update({ ...detail, moments: detail.moments.filter((x) => x.id !== m.id) });
 	};
 
-	// 種類を押し間違えたとき：投稿を消して、同じ区間の直しに戻る
+	// 種類や場所を間違えたとき：投稿を消して、同じ区間の直しに戻る
 	const undoPost = async () => {
 		if (!posted) return;
 		const range = { start: posted.moment.seconds, end: posted.moment.endSeconds };
 		try {
 			await removeMoment(posted.moment);
-			setDraft(range);
-			setLoop(range);
+			changeRange(range);
 		} catch (err) {
 			setFormError((err as Error).message);
 		}
 	};
 
+	const clipAgain = () => {
+		setPosted(null);
+		setLoop(null);
+		setKind(KIND_DEFAULT);
+	};
+
 	const changeVideo = () => setChoosing(true);
 	const togglePlay = () => player.current?.toggle();
-	const shownRange = clip ?? marking;
 	const playLabel = playing ? "一時停止" : "再生";
 
 	// ---- 部品 ----
 
-	const timeMain = shownRange ? `${clock(shownRange.start)} – ${clock(shownRange.end)}` : clock(now);
-	const timeSub = shownRange ? `${Math.round(shownRange.end - shownRange.start)}秒` : `/ ${clock(duration)}`;
+	const timeMain = clip ? `${clock(clip.start)} – ${clock(clip.end)}` : clock(now);
+	const timeSub = clip ? `${Math.round(clip.end - clip.start)}秒` : `/ ${clock(duration)}`;
 
 	const dial = (
 		<div className="trim-dial">
 			<Dial
-				size={dialSize(wide, step)}
+				size={dialSize(wide)}
 				len={duration}
-				start={shownRange?.start ?? -1}
-				end={shownRange?.end ?? -1}
-				// 聴いている段だけ、ほかの人の切り抜きを薄い青で出す（区間を作っている間は自分の区間が見づらくなるため出さない）
-				others={step === 1 ? forVideo.map((m) => [m.seconds, m.endSeconds] as [number, number]) : []}
+				start={clip?.start ?? -1}
+				end={clip?.end ?? -1}
+				// 聴いている間だけ、ほかの人の切り抜きを薄い青で出す（選んだあとは自分の区間が見づらくなるため出さない）
+				others={draft || posted ? [] : forVideo.map((m) => [m.seconds, m.endSeconds] as [number, number])}
 				art={song.artworkUrl}
 				now={now}
 				playing={playing}
-				onSeek={seek}
-				onRange={(r) => {
-					setDraft(r);
-					setLoop(r);
-				}}
+				onSeek={posted ? undefined : (t) => (draft ? commitRange(placeRange(t, draft.end - draft.start, duration)) : seek(t))}
+				onRange={changeRange}
 				editable={!!draft}
-				seekable={markFloor !== null && markCeil !== null ? { min: markFloor + 1, max: markCeil - 1 } : null}
 			/>
 		</div>
 	);
 
-	// PC：円盤の左右に5秒（聴いている段と「ここから」のあと）、下に再生と時刻
-	// スマホ：円盤を左に、右の列に時刻・秒数・5秒と再生（投稿したあとは再生だけ）
+	const skipButton = (dir: -1 | 1) => {
+		if (posted) return null;
+		const label = draft ? (dir < 0 ? "5秒前にずらす" : "5秒後ろにずらす") : dir < 0 ? "5秒戻る" : "5秒進む";
+		return <SkipButton dir={dir} label={label} onClick={() => skip(dir)} />;
+	};
+	const playButton = (size: number) => (
+		<button type="button" className="sg-play" aria-label={playLabel} onClick={togglePlay}>
+			{playing ? <Pause size={size} /> : <Play size={size} />}
+		</button>
+	);
+
+	// PC：円盤の左右に5秒、下に再生と時刻。スマホ：円盤を左に、右の列に時刻・秒数・5秒と再生
 	const stage = wide ? (
 		<div className="sg-stage">
 			<div className="sg-dialrow">
-				{step <= 2 && <SkipButton dir={-1} onClick={() => skip(-1)} />}
+				{skipButton(-1)}
 				{dial}
-				{step <= 2 && <SkipButton dir={1} onClick={() => skip(1)} />}
+				{skipButton(1)}
 			</div>
 			<div className="sg-timerow">
-				<button type="button" className="sg-play" aria-label={playLabel} onClick={togglePlay}>
-					{playing ? <Pause size={14} /> : <Play size={14} />}
-				</button>
+				{playButton(14)}
 				<span className="num sg-time">{timeMain}</span>
 				<span className="num sg-time-sub">{timeSub}</span>
 			</div>
 		</div>
 	) : (
-		<div className="sg-stage">
+		<div className={`sg-stage ${posted ? "done" : ""}`}>
 			{dial}
 			<div className="sg-side">
-				<div className={`num sg-time ${shownRange ? "range" : ""}`}>{timeMain}</div>
+				<div className={`num sg-time ${clip ? "range" : ""}`}>{timeMain}</div>
 				<div className="num sg-time-sub">{timeSub}</div>
 				<div className="sg-btns">
-					{step !== 4 && <SkipButton dir={-1} onClick={() => skip(-1)} />}
-					<button type="button" className="sg-play" aria-label={playLabel} onClick={togglePlay}>
-						{playing ? <Pause size={16} /> : <Play size={16} />}
-					</button>
-					{step !== 4 && <SkipButton dir={1} onClick={() => skip(1)} />}
+					{skipButton(-1)}
+					{playButton(16)}
+					{skipButton(1)}
 				</div>
 			</div>
 		</div>
 	);
 
-	const controls = (
-		<>
-			{/* 投稿したあとは、パネルを投稿の中身だけにして1画面に収める（見本どおり） */}
-			{step !== 4 && <Steps step={step} />}
-			{step !== 4 && (
-				<Scrubber
-					duration={duration}
-					now={now}
-					playing={playing}
-					// 区間を作っている間は、ほかの人の切り抜きを出さない（自分の区間が見づらくなるため）
-					marks={step === 1 ? forVideo.map((m) => [m.seconds, m.endSeconds] as [number, number]) : []}
-					range={marking ?? clip}
-					editable={!!draft}
-					floor={markFloor}
-					ceil={markCeil}
-					onSeek={seek}
-					onRange={(r) => {
-						setDraft(r);
-						setLoop(r);
-					}}
-					onCommit={preview}
-				/>
-			)}
+	const strip = (
+		<SkyStrip
+			duration={duration}
+			now={now}
+			playing={playing}
+			clips={forVideo}
+			range={draft}
+			len={len}
+			onSeek={seek}
+			onRange={(r) => {
+				setDraft(r);
+				setLen(r.end - r.start);
+			}}
+			onCommit={commitRange}
+		/>
+	);
 
-			{step === 1 && loop && (
+	const listening = (
+		<>
+			{strip}
+			{loop && (
 				<div className="sg-looping">
 					<span className="num">
 						{clock(loop.start)}–{clock(loop.end)} をくり返し中
@@ -463,138 +440,129 @@ const SongPage = () => {
 					</button>
 				</div>
 			)}
+			<button type="button" className="btn block dark sg-tap" onClick={tapNow}>
+				{started ? "今のとこ！" : "再生して始める"}
+			</button>
+			<p className="sg-hint">
+				いいところが来たあとに押すと、直前の<span className="num">{len}</span>秒が選ばれます
+			</p>
+		</>
+	);
 
-			{step <= 2 && (
-				<>
+	const picking = draft && (
+		<>
+			{strip}
+			<div className="sg-lens" role="group" aria-label="長さを選ぶ">
+				{LENGTHS.map((n) => (
 					<button
+						key={n}
 						type="button"
-						className={`btn block sg-tap ${step === 2 ? "yellow" : "dark"} ${playing || holdFrom !== null ? "pulse" : ""}`}
-						onClick={() => (!playing && holdFrom === null ? togglePlay() : tapMark())}
+						aria-pressed={draft.end - draft.start === n}
+						disabled={n > duration}
+						onClick={() => {
+							const range = placeRange(draft.start, n, duration);
+							changeRange(range);
+							listen(range);
+						}}
 					>
-						<Scissors size={18} aria-hidden="true" />
-						{step === 2 ? "ここまで" : playing ? "ここから" : "再生して始める"}
+						{n}秒
 					</button>
-					{step === 2 ? (
-						<button type="button" className="text-btn sg-center" onClick={cancelMark}>
-							始まりからやり直す
-						</button>
-					) : (
-						<form className="sg-typed" onSubmit={markTyped}>
-							<Clock size={16} aria-hidden="true" />
-							<input
-								className="num"
-								inputMode="numeric"
-								placeholder="時間で選ぶ（2:14）"
-								value={typed}
-								onChange={(e) => setTyped(e.target.value)}
-								aria-label="時間"
-							/>
-							{typed && (
-								<button type="submit" className="btn small dark">
-									決める
-								</button>
-							)}
-						</form>
-					)}
-				</>
-			)}
+				))}
+			</div>
+			<div className="sg-kindrow">
+				<label className="sg-kind">
+					種類
+					<span>
+						<select aria-label="種類" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
+							{KIND_ORDER.map((k) => (
+								<option key={k} value={k}>
+									{kindOf(k).label}
+								</option>
+							))}
+						</select>
+						<Chevron size={14} />
+					</span>
+				</label>
+				<button type="button" className="text-btn" onClick={listenOn}>
+					聴き直す
+				</button>
+			</div>
+			{askConsent && <Consent />}
+			<button type="button" className="btn block yellow sg-tap" disabled={posting || !agreed} onClick={post}>
+				<Scissors size={20} aria-hidden="true" />
+				切り抜く
+			</button>
+		</>
+	);
 
-			{draft && (
-				<>
-					<div className="nudges">
-						{(["start", "end"] as const).map((edge) => {
-							const name = edge === "start" ? "始まり" : "終わり";
-							const len = draft.end - draft.start;
-							// それ以上動かせない向きのボタンは押せなくする
-							const canDown = edge === "start" ? draft.start > 0 && len < RANGE_MAX : len > 1;
-							const canUp = edge === "start" ? len > 1 : draft.end < duration && len < RANGE_MAX;
-							return (
-								<div key={edge} className="nudge" role="group" aria-label={name}>
-									<span className="nudge-label">{name}</span>
-									<button type="button" className="icon-btn" aria-label={`${name} −1秒`} disabled={!canDown} onClick={() => nudge(edge, -1)}>
-										<Minus size={14} aria-hidden="true" />
-									</button>
-									<span className="num nudge-time">{clock(draft[edge])}</span>
-									<button type="button" className="icon-btn" aria-label={`${name} +1秒`} disabled={!canUp} onClick={() => nudge(edge, 1)}>
-										<Plus size={14} aria-hidden="true" />
-									</button>
-								</div>
-							);
-						})}
-					</div>
-					<Consent />
-					<div className="kinds">
-						{KIND_ROWS.map((row) => (
-							<div key={row.label} className={`kind-grid cols-${row.ids.length}`} role="group" aria-label={row.label}>
-								{row.ids.map((id) => (
-									<button key={id} type="button" className="btn kind-btn" disabled={posting || !agreed} onClick={() => post(id)}>
-										{kindOf(id).label}
-									</button>
-								))}
-							</div>
-						))}
-					</div>
-					<div className="sg-foot">
-						<span>種類を押すと投稿</span>
-						<button type="button" className="text-btn" onClick={cancelMark}>
-							やめる
-						</button>
-					</div>
-				</>
+	const done = posted && (
+		<form className="sg-posted" onSubmit={saveNote}>
+			<div className="posted-head" role="status">
+				<span className="posted-check">
+					<Check size={16} />
+				</span>
+				<div style={{ minWidth: 0 }}>
+					<p className="posted-title">投稿しました</p>
+					<p className="posted-sub">
+						{kindOf(posted.moment.kind).label}・
+						<span className="num">
+							{clock(posted.moment.seconds)}–{clock(posted.moment.endSeconds)}
+						</span>{" "}
+						がフィードに出ます
+					</p>
+				</div>
+			</div>
+			<Link to="/" className="btn yellow block sg-tap">
+				<NavIcon d={NAV_ICONS.feed} size={20} />
+				フィードで見る
+			</Link>
+			<div className="posted-actions">
+				<Link to="/post" className="btn pale">
+					別の曲を切り抜く
+				</Link>
+				<a
+					className="btn pale"
+					href={lineShareUrl(posted.moment.id, friendText(song, posted.moment), wide)}
+					target="_blank"
+					rel="noopener noreferrer"
+					onClick={() => track("share", { momentId: posted.moment.id, detail: "line" })}
+				>
+					<Brand path={siLine.path} size={18} />
+					LINE で送る
+				</a>
+			</div>
+			{posted.moment.body ? (
+				<p className="sg-note-done">{posted.moment.body}</p>
+			) : (
+				<div className="sg-note">
+					<input
+						className="input"
+						maxLength={200}
+						aria-label="一言"
+						placeholder="一言（なくてもいい）"
+						value={note}
+						onChange={(e) => setNote(e.target.value)}
+					/>
+					<button type="submit" className="text-btn" disabled={note.trim().length === 0}>
+						足す
+					</button>
+				</div>
 			)}
+			<LoginNudge />
+			<div className="sg-foot">
+				<button type="button" className="text-btn" onClick={undoPost}>
+					取り消して直す
+				</button>
+				<button type="button" className="text-btn" onClick={clipAgain}>
+					この曲でもう1つ
+				</button>
+			</div>
+		</form>
+	);
 
-			{posted && (
-				<form className="sg-posted" onSubmit={saveNote}>
-					<div className="posted-head" role="status">
-						<span className="posted-check">
-							<Check size={16} />
-						</span>
-						<div style={{ minWidth: 0 }}>
-							<p className="posted-title">投稿しました</p>
-							<p className="posted-sub">
-								{kindOf(posted.moment.kind).label}・
-								<span className="num">
-									{clock(posted.moment.seconds)}–{clock(posted.moment.endSeconds)}
-								</span>{" "}
-								がフィードに出ます
-							</p>
-						</div>
-					</div>
-					<section className="posted-send" aria-label="友だちに送る">
-						<p className="posted-send-title">友だちに送る</p>
-						<SendPanel moment={posted.moment} song={song} />
-					</section>
-					{posted.moment.body ? (
-						<p className="sg-note-done">{posted.moment.body}</p>
-					) : (
-						<div className="sg-note">
-							<input className="input" maxLength={200} placeholder="一言（なくてもいい）" value={note} onChange={(e) => setNote(e.target.value)} />
-							<button type="submit" className="text-btn" disabled={note.trim().length === 0}>
-								足す
-							</button>
-						</div>
-					)}
-					<Link to="/post" className="btn yellow block posted-next">
-						<Scissors size={18} aria-hidden="true" />
-						別の曲を切り抜く
-					</Link>
-					<div className="posted-actions">
-						<button type="button" className="btn pale" onClick={() => setPosted(null)}>
-							この曲でもう1つ
-						</button>
-						<Link to="/" className="btn pale">
-							<NavIcon d={NAV_ICONS.feed} size={18} />
-							フィードで見る
-						</Link>
-					</div>
-					<LoginNudge />
-					<div className="sg-foot">
-						<button type="button" className="text-btn" onClick={undoPost}>
-							取り消して直す
-						</button>
-					</div>
-				</form>
-			)}
+	const controls = (
+		<>
+			{done || picking || listening}
 			{formError && <p className="error">{formError}</p>}
 		</>
 	);
@@ -682,7 +650,7 @@ const SongPage = () => {
 					onTick={(t, p) => {
 						setNow(t);
 						setPlaying(p);
-						if (holdFrom !== null && t - holdFrom >= RANGE_MAX - REACTION_LEAD) finishMark(holdFrom, t);
+						if (p) setStarted(true);
 					}}
 					onMuted={setMuted}
 					onUnplayable={() => setBroken(true)}
@@ -728,10 +696,9 @@ const SongPage = () => {
 				<section className="sg-panel" aria-label="切り抜く">
 					{current ? (
 						<>
-							{/* 投稿したあとは、送るボタンに場所をゆずる */}
-							{!posted && <div className="sg-stage-wrap">{stage}</div>}
+							<div className="sg-stage-wrap">{stage}</div>
 							{controls}
-							{!posted && <p className="sg-space">スペースキーでも「ここから」「ここまで」</p>}
+							{!posted && !draft && <p className="sg-space">スペースキーでも「今のとこ！」</p>}
 						</>
 					) : (
 						<div className="sg-stage-wrap">
@@ -758,7 +725,7 @@ const SongPage = () => {
 			</SongHead>
 			<div className={`sg-middle ${current ? "" : "picking"}`}>
 				{video}
-				{current && !posted && stage}
+				{current && stage}
 			</div>
 			{current && (
 				<section className="sg-panel" aria-label="切り抜く">

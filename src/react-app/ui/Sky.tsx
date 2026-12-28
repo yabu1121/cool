@@ -1,4 +1,4 @@
-const CLOUD = "M28 48c4-17 31-21 41-7 8-14 35-10 36 7 14 0 22 10 22 19H10c0-10 6-19 18-19z";
+export const CLOUD = "M28 48c4-17 31-21 41-7 8-14 35-10 36 7 14 0 22 10 22 19H10c0-10 6-19 18-19z";
 
 const Sky = () => (
 	<div className="sky" aria-hidden="true">
