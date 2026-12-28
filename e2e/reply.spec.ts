@@ -43,7 +43,7 @@ test("own clips can be sent back without cutting a new one", async ({ page }) =>
 	await expect(sheet.getByRole("link", { name: "LINE で送る" })).toHaveAttribute("href", /9301/);
 	// ふつうに切り抜きに来たときは出さない
 	await page.goto("/post");
-	await expect(page.getByRole("heading", { name: "切り抜く", exact: true })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "どの曲を切り抜く？" })).toBeVisible();
 	await expect(page.getByRole("region", { name: "自分の切り抜きから送る" })).toHaveCount(0);
 });
 
