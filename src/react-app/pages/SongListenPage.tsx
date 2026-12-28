@@ -13,6 +13,7 @@ import { SongHead, SongMore } from "../ui/SongHead";
 import { blockedAuthors, visibleTo } from "../ui/store";
 import { useSmoothTime } from "../ui/useSmoothTime";
 import { useWide } from "../ui/useWide";
+import { UnmuteButton } from "../ui/UnmuteButton";
 import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 
 // 流す区間。切り抜きから来たときは、一覧から押すまでリンクの区間をそのまま流す
@@ -148,12 +149,7 @@ const Listen = ({ id }: { id: string }) => {
 	const screen = (
 		<div className="sg-video sl-video">
 			{detail && video && clip ? (
-				<div
-					className="video tappable"
-					onClick={(e) => {
-						if (!(e.target as HTMLElement).closest("button")) toggle();
-					}}
-				>
+				<div className="video tappable" onClick={toggle}>
 					<YouTubePlayer
 						ref={player}
 						videoId={video}
@@ -169,11 +165,6 @@ const Listen = ({ id }: { id: string }) => {
 							setPlaying(false);
 						}}
 					/>
-					{muted && (
-						<button type="button" className="btn white unmute" onClick={() => player.current?.unmute()}>
-							タップで音を出す
-						</button>
-					)}
 				</div>
 			) : (
 				<div className="video">
@@ -242,6 +233,7 @@ const Listen = ({ id }: { id: string }) => {
 		<div className="song-page sg sl" aria-busy={!detail}>
 			<div className="sg-main">
 				<SongHead song={song} back="/">
+					{video && clip && muted && <UnmuteButton onUnmute={() => player.current?.unmute()} />}
 					<SongMore song={song} music={false} />
 				</SongHead>
 				{screen}

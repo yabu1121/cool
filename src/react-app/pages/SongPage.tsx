@@ -38,6 +38,7 @@ import { blockedAuthors, visibleTo } from "../ui/store";
 import { tokens } from "../ui/tokens";
 import { useWide } from "../ui/useWide";
 import EmptyArt from "../ui/EmptyArt";
+import { UnmuteButton } from "../ui/UnmuteButton";
 
 const SKIP = 5;
 const LEN_STEP = 5;
@@ -641,12 +642,7 @@ const SongPage = () => {
 
 	const video = current ? (
 		<div className="sg-video boom">
-			<div
-				className="video tappable"
-				onClick={(e) => {
-					if (!(e.target as HTMLElement).closest("button")) togglePlay();
-				}}
-			>
+			<div className="video tappable" onClick={togglePlay}>
 				<YouTubePlayer
 					ref={player}
 					key={current}
@@ -661,11 +657,6 @@ const SongPage = () => {
 					onMuted={setMuted}
 					onUnplayable={() => setBroken(true)}
 				/>
-				{muted && (
-					<button type="button" className="btn white unmute" onClick={() => player.current?.unmute()}>
-						タップで音を出す
-					</button>
-				)}
 			</div>
 		</div>
 	) : (
@@ -684,6 +675,7 @@ const SongPage = () => {
 			<div className="song-page sg">
 				<div className="sg-main">
 					<SongHead song={song} back={`/songs/${song.id}`}>
+						{current && muted && <UnmuteButton onUnmute={() => player.current?.unmute()} />}
 						{current && song.storeUrl && (
 							<a className="sg-pill link" href={song.storeUrl} target="_blank" rel="noopener noreferrer">
 								Apple Music で聴く
@@ -723,6 +715,7 @@ const SongPage = () => {
 	return (
 		<div className="song-page sg">
 			<SongHead song={song} back={`/songs/${song.id}`}>
+				{current && muted && <UnmuteButton onUnmute={() => player.current?.unmute()} />}
 				<button type="button" className="sg-pill" onClick={() => setClipsOpen(true)} aria-label={`この曲の切り抜き ${forVideo.length}件`}>
 					<List size={14} aria-hidden="true" />
 					切り抜き <span className="num">{forVideo.length}</span>
