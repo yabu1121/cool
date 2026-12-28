@@ -59,8 +59,10 @@ struct Release: Identifiable {
     var id: String { version }
 
     static let all: [Release] = [
-        Release(version: "1.0.3", month: "2026年12月", items: [
+        Release(version: "1.0.4", month: "2026年12月", items: [
             "アプリの名前が、cool から「モルソ（morceau）」に変わりました。これまでの切り抜きやコレクションは、そのまま使えます",
+        ]),
+        Release(version: "1.0.3", month: "2026年12月", items: [
             "切り抜きが2タップでできるようになりました。いいところで「今のとこ！」を押すと、そこから15秒が選ばれます",
             "長さは「−5秒」「+5秒」で、すぐ変えられます",
             "みんなが切り抜いたところが、雲で見えるようになりました",
