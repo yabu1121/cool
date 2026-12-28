@@ -510,17 +510,15 @@ struct CollectionView: View {
             }
             // 音は YouTube の埋め込みから流す。決まりで隠せないので、収録曲の上に 200×200 以上で出す
             Group {
-                if let v = vid(r, track) {
+                if player.failed {
+                    // 埋め込みの上には何も重ねない（YouTube の決まり）。流せないときは、プレーヤーを外して入れ替える
+                    Text("この動画は流せません").font(AppFont.jp(13)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.ink)
+                } else if let v = vid(r, track) {
                     let m = r.moments[track]
                     // 盤ごとに作り直す。同じ曲の別の月の盤は動画が同じなので、動画だけで見分けると前の盤の区間のまま流れる
                     YouTubePlayer(videoId: v, start: m.seconds, loop: (m.seconds, m.endSeconds), controller: player)
                         .id("\(r.id)/\(v)")
-                        .overlay {
-                            if player.failed {
-                                Text("この動画は流せません").font(AppFont.jp(13)).foregroundStyle(.white)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.ink)
-                            }
-                        }
                 } else {
                     Text("この切り抜きには動画がありません").font(AppFont.jp(13)).foregroundStyle(.white)
                         .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.ink)
@@ -935,6 +933,7 @@ struct CollectionView: View {
         putting?.cancel()
         track = 0
         paused = false
+        player.failed = false
         focus = r.id
         if still {
             onDeck = r; armDown = true; showTracks = true
@@ -975,7 +974,10 @@ struct CollectionView: View {
         let same = vid(r, track) == vid(r, i)
         track = i
         paused = false
-        if same {
+        if player.failed {
+            // 流せずにプレーヤーを外していたら、選んだ収録曲で作り直す
+            player.failed = false
+        } else if same {
             player.setLoop(r.moments[i].seconds, r.moments[i].endSeconds)
             player.release()
         }
