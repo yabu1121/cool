@@ -1,16 +1,15 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { Context, Hono } from "hono";
-import { CARD_VERSION, loadMoment, momentImage, songImage, visible } from "./card-store";
-import { cardNameOf, clock, cut, esc, KIND_LABEL } from "./cards";
+import { CARD_VERSION, cardNameOf, clock, cut, esc, KIND_LABEL } from "./card-link";
 import { moments, songs } from "./db/schema";
+import { loadMoment, visible } from "./visible-moment";
 
 const SITE = "cool";
 // App Store の番号（index.html の apple-itunes-app と同じ）
 const APP_ID = "6846746829";
 const MOMENT_ID = /^\d{1,12}$/;
 const SONG_ID = /^\d{1,20}$/;
-const IMAGE_TTL = 60 * 60 * 24 * 7;
 // 曲のページの本文に並べる切り抜きの数（反応の多い順）
 const CLIP_LIST_MAX = 50;
 
@@ -86,22 +85,9 @@ const rewrite = async (c: Context<{ Bindings: Env }>, meta: Meta | null) => {
 	return out.transform(new Response(page.body, { status: 200, headers }));
 };
 
-const png = (c: Context<{ Bindings: Env }>, body: ReadableStream | ArrayBuffer) =>
-	c.body(body, 200, { "Content-Type": "image/png", "Cache-Control": `public, max-age=${IMAGE_TTL}` });
-
 export const mountShare = (app: Hono<{ Bindings: Env }>) => {
-	// 消した・隠した切り抜きのカードを出さないように、R2 に置いてあっても先に D1 を見る
-	app.get("/og/c/:file", async (c) => {
-		const row = await findMoment(c.env, c.req.param("file").replace(/\.png$/, ""));
-		if (!row) return c.notFound();
-		return png(c, await momentImage(c.env, row, cardNameOf(c.req.query("card")), (task) => c.executionCtx.waitUntil(task)));
-	});
-
-	app.get("/og/s/:file", async (c) => {
-		const found = await loadSong(c.env, c.req.param("file").replace(/\.png$/, ""));
-		if (!found) return c.notFound();
-		return png(c, await songImage(c.env, found.song, found.count, (task) => c.executionCtx.waitUntil(task)));
-	});
+	// 共有カードの画像は、描く Worker（cool-cards）にそのまま渡す
+	app.get("/og/*", (c) => c.env.CARD_WORKER.fetch(c.req.raw));
 
 	app.get("/c/:id", async (c) => {
 		const origin = new URL(c.req.url).origin;

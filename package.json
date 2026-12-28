@@ -5,8 +5,8 @@
 	"scripts": {
 		"build": "tsc -b && vite build",
 		"cf-typegen": "wrangler types",
-		"check": "tsc && vite build && wrangler deploy --dry-run",
-		"deploy": "wrangler deploy",
+		"check": "tsc && vite build && wrangler deploy --dry-run -c dist/cool_cards/wrangler.json && wrangler deploy --dry-run",
+		"deploy": "wrangler deploy -c dist/cool_cards/wrangler.json && wrangler deploy",
 		"dev": "vite",
 		"lint": "oxlint",
 		"preview": "npm run build && vite preview",

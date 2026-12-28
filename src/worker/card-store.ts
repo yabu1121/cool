@@ -1,30 +1,10 @@
 // 共有カードの置き場所（R2）。描くのは重い（1枚で CPU を300ミリ秒以上使う）ので、同じカードは1度だけ描いて、ずっと置く
-import { and, eq } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/d1";
-import { cardFor, type CardName, momentCard, songCard } from "./cards";
-import { moments, songs } from "./db/schema";
+import { CARD_VERSION, cardFor, type CardName } from "./card-link";
+import { momentCard, songCard } from "./cards";
+import { loadMoment, type MomentRow } from "./visible-moment";
 
-type Store = Pick<Env, "DB" | "CARDS">;
+export type Store = { DB: D1Database; CARDS: R2Bucket };
 type Defer = (task: Promise<unknown>) => void;
-
-// カードの柄を変えたら上げる。X などは画像を URL ごとに覚えているので、URL を変えて取り直させる。
-// 置き場所の名前にも入るので、上げたら本番に出す前に npm run cards:bake で先に描いておく
-export const CARD_VERSION = 3;
-
-// API（index.ts の visible）と同じ。隠したものと、削除の途中のものは出さない
-export const visible = and(eq(moments.hidden, false), eq(moments.deleting, false));
-
-export const loadMoment = async (env: Store, id: number) => {
-	const [row] = await drizzle(env.DB)
-		.select({ moment: moments, song: songs })
-		.from(moments)
-		.innerJoin(songs, eq(moments.songId, songs.id))
-		.where(and(eq(moments.id, id), visible))
-		.limit(1);
-	return row ?? null;
-};
-
-type MomentRow = NonNullable<Awaited<ReturnType<typeof loadMoment>>>;
 
 // カードに描く中身から名前を作る。曲名があとから直ると名前も変わるので、古いカードを出し続けない
 const digest = async (parts: unknown[]) => {
@@ -75,7 +55,7 @@ export const songImage = async (env: Store, song: { id: string; title: string; a
 	return hit ? hit.body : draw(env, key, () => songCard({ title: song.title, artist: song.artistName, count }), defer);
 };
 
-// 頼まれる前に描いて置く（投稿されたときと、npm run cards:bake）。もうあれば何もしない
+// 頼まれる前に描いて置く（投稿されたときの Queue と、npm run cards:bake）。もうあれば何もしない
 export const bakeMoment = async (env: Store, id: number) => {
 	const row = await loadMoment(env, id);
 	if (!row) return "missing";

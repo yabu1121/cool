@@ -28,13 +28,13 @@ https://cool.y4bu.net
 | DB         | Cloudflare D1（SQLite）・Drizzle ORM                             |
 | ログイン   | Better Auth（Google）                                            |
 | 外部       | YouTube IFrame Player API・YouTube Data API・iTunes Search API   |
-| 共有カード | workers-og（satori と resvg）・Cloudflare R2                     |
+| 共有カード | workers-og（satori と resvg）・Cloudflare R2・Cloudflare Queues  |
 | テスト     | Playwright（スマホ幅とパソコン幅の E2E）                         |
 
 ### 決めたこと
 
 - **曲の検索はブラウザから Apple に直接送る。** Cloudflare の共有 IP は iTunes Search API に 429 で断られるため。サーバーはブラウザから受け取った曲情報を未確認として保存し、曲が開かれるたびに Apple で確かめ直して上書きする。確かめは返事を待たせずに裏で行う（Cloudflare からは断られることが多く、待つと開くたびに数百ミリ秒かかるため）
-- **共有カードは投稿されたときに1度だけ描き、R2 に置く。** 1枚描くのに CPU を300ミリ秒以上使い、頼まれるたびに描くと、続けて開かれたときに Worker の上限を超えてフィードまで落ちるため。置く名前に曲名や区間から作ったハッシュを入れ、曲名が直ったら描き直す。R2 にないときはその場で描いて置く。消した切り抜きのカードを出さないように、R2 にあっても先に D1 を見る。柄を変えて `CARD_VERSION` を上げたら、本番に出す前に `npm run cards:bake` で手元からまとめて描いておく。字は Google Fonts から使う文字だけ取るので、日本語のフォントを丸ごと Worker に入れない
+- **共有カードは投稿されたときに1度だけ描き、R2 に置く。** 1枚描くのに CPU を300ミリ秒以上使い、頼まれるたびに描くと、続けて開かれたときに Worker の上限を超えてフィードまで落ちるため。描くのもカードを返すのも、フィードや API とは別の Worker（`cool-cards`、設定は `wrangler.cards.json`）が受け持つ。投稿されたら `cool` は Cloudflare Queues に番号を入れるだけで、`cool-cards` が1枚ずつ描き、失敗したら1分空けて3回までやり直す。置く名前に曲名や区間から作ったハッシュを入れ、曲名が直ったら描き直す。R2 にないときはその場で描いて置く。消した切り抜きのカードを出さないように、R2 にあっても先に D1 を見る。柄を変えて `CARD_VERSION` を上げたら、本番に出す前に `npm run cards:bake` で手元からまとめて描いておく。字は Google Fonts から使う文字だけ取るので、日本語のフォントを丸ごと Worker に入れない
 - **共有カードにジャケットは使わない。** ジャケットは Apple の検索から借りているもので、cool の外（X など）に加工して出すと借りる条件から外れるため。柄は切り抜きの番号で5枚から決まり（`src/worker/cards.ts`。`/c/123?card=wave` のように `record`・`wave`・`cassette`・`dial`・`headphones` で選ぶこともできる）、柄を変えたら `CARD_VERSION` を上げて X などに取り直させる
 - **切り抜きと曲のページは、サーバーが HTML を書き換えて返す。** SPA のままだと X や LINE が title や og を読めないため。HTMLRewriter で title・説明・canonical・og・JSON-LD を入れる
 - **YouTube のプレーヤーは隠さない。** 規約どおり、タイトルとロゴは残し、字幕とマウスを乗せたときの操作だけ出さない
@@ -54,7 +54,7 @@ https://cool.y4bu.net
 
 ```
 src/react-app/   画面（pages/ がページ、ui/ が部品）
-src/worker/      サーバー（index.ts が API、share.ts がページの書き換え、cards.ts が共有カード、auth.ts がログイン）
+src/worker/      サーバー（index.ts が API、share.ts がページの書き換え、card-worker.ts が共有カードの Worker で cards.ts が絵、auth.ts がログイン）
 src/worker/db/   Drizzle のスキーマ
 drizzle/         D1 のマイグレーション
 e2e/             Playwright のテスト

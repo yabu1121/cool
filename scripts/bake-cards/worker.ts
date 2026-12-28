@@ -2,10 +2,11 @@
 import { desc } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
-import { bakeMoment, visible } from "../../src/worker/card-store";
+import { bakeMoment, type Store } from "../../src/worker/card-store";
 import { moments } from "../../src/worker/db/schema";
+import { visible } from "../../src/worker/visible-moment";
 
-const app = new Hono<{ Bindings: Pick<Env, "DB" | "CARDS"> }>();
+const app = new Hono<{ Bindings: Store }>();
 
 app.get("/ids", async (c) => {
 	const rows = await drizzle(c.env.DB).select({ id: moments.id }).from(moments).where(visible).orderBy(desc(moments.id));
