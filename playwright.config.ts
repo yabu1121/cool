@@ -16,7 +16,8 @@ export default defineConfig({
 	},
 	projects: [
 		{ name: "phone", use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } },
-		{ name: "desktop", use: { viewport: { width: 1440, height: 900 } } },
+		// @once は、画面の幅で変わらないテスト。スマホの方だけで流す
+		{ name: "desktop", grepInvert: /@once/, use: { viewport: { width: 1440, height: 900 } } },
 	],
 	webServer: {
 		command: "sh e2e/server.sh",

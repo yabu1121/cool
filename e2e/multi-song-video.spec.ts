@@ -10,18 +10,18 @@ const medley = {
 const first = { id: "1", title: "空腹な動物のための", artistName, durationMs: 199000 };
 const second = { id: "2", title: "シュガーサーフ", artistName, durationMs: 209000 };
 
-test("splits song titles listed in one video", () => {
+test("splits song titles listed in one video", { tag: "@once" }, () => {
 	expect(songTitlesInVideo(medley)).toEqual([first.title, second.title]);
 	expect(songTitlesInVideo({ title: "「A曲／B曲／C曲」", channel: "x" })).toEqual(["A曲", "B曲", "C曲"]);
 });
 
-test("does not split a single song", () => {
+test("does not split a single song", { tag: "@once" }, () => {
 	expect(songTitlesInVideo({ title: "ヨルシカ「ただ君に晴れ」", channel: "ヨルシカ" })).toEqual([]);
 	expect(songTitlesInVideo({ title: "「ただ君に晴れ / ヨルシカ」", channel: "ヨルシカ Official" })).toEqual([]);
 	expect(songTitlesInVideo({ title: "「Fate/Zero」", channel: "x" })).toEqual([]);
 });
 
-test("returns one search term per listed song", () => {
+test("returns one search term per listed song", { tag: "@once" }, () => {
 	expect(listedSongs(medley)).toEqual([
 		{ title: first.title, artist: artistName, query: `${artistName} ${first.title}` },
 		{ title: second.title, artist: artistName, query: `${artistName} ${second.title}` },
@@ -73,7 +73,7 @@ test("keeps the other song when one search fails", async ({ page }) => {
 	await expect(choices).toContainText(second.title);
 });
 
-test("allows a longer video only when it lists several songs", () => {
+test("allows a longer video only when it lists several songs", { tag: "@once" }, () => {
 	expect(checkPastedVideo(medley, first, 491)).toBeNull();
 	expect(checkPastedVideo(medley, second, 491)).toBeNull();
 	expect(checkPastedVideo(medley, first, 3600)).toContain("動画の長さが曲と合いません");

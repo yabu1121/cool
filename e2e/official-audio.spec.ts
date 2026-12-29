@@ -19,7 +19,7 @@ const cover = {
 	description: "",
 };
 
-test("picks the album audio with a romanized title as official", () => {
+test("picks the album audio with a romanized title as official", { tag: "@once" }, () => {
 	const picked = pickVideos([cover, audio], song);
 	expect(picked.map((v) => [v.youtubeId, v.title, v.kind])).toEqual([
 		[cover.youtubeId, cover.title, "cover"],
@@ -27,7 +27,7 @@ test("picks the album audio with a romanized title as official", () => {
 	]);
 });
 
-test("ignores romanized audio unless artist, length and album all match", () => {
+test("ignores romanized audio unless artist, length and album all match", { tag: "@once" }, () => {
 	const wrong = [
 		{ ...audio, channel: "Someone Else - Topic" },
 		{ ...audio, channel: "My Hair Is Bad fan" },
@@ -40,11 +40,11 @@ test("ignores romanized audio unless artist, length and album all match", () => 
 	expect(pickVideos([audio], { ...song, albumName: null })).toEqual([]);
 });
 
-test("does not guess when two tracks match", () => {
+test("does not guess when two tracks match", { tag: "@once" }, () => {
 	expect(pickVideos([audio, { ...audio, youtubeId: "AAAv9LQ8Hr0", title: "Maboroshi" }], song)).toEqual([]);
 });
 
-test("allows lyric videos only from the artist's own channel", () => {
+test("allows lyric videos only from the artist's own channel", { tag: "@once" }, () => {
 	const chevon = { title: "サクラループ", artistName: "Chevon" };
 	const title = "サクラループ／Chevon 【Lyric Video】";
 	expect(usableVideo(title, "Chevon-シェボン", chevon)).toBe(true);

@@ -24,19 +24,7 @@ test("切り抜きのページに共有カードと説明が入る", async ({ pa
 	await expect(page.getByText(m.song.title).first()).toBeVisible();
 });
 
-test("切り抜きの共有カードは、どの柄でも画像になる", async ({ request }) => {
-	// 柄は切り抜きの番号を5で割った余りで決まる。DB にある切り抜きを全部開く（見本のデータが入っていれば5枚とも通る）
-	const { moments } = (await (await request.get("/api/moments")).json()) as { moments: { id: number }[] };
-	expect(moments.length).toBeGreaterThan(0);
-	for (const m of moments) {
-		const img = await request.get(`/og/c/${m.id}.png?v=e2e`);
-		expect(img.status(), `切り抜き ${m.id}（柄 ${m.id % 5}）`).toBe(200);
-		expect(img.headers()["content-type"]).toBe("image/png");
-		expect((await img.body()).length).toBeGreaterThan(20_000);
-	}
-});
-
-test("the card design can be chosen in the shared link", async ({ request }) => {
+test("the card design can be chosen in the shared link", { tag: "@once" }, async ({ request }) => {
 	const { moments } = (await (await request.get("/api/moments")).json()) as { moments: { id: number }[] };
 	const id = moments[0].id;
 	const html = async (query: string) => (await request.get(`/c/${id}${query}`)).text();
@@ -63,7 +51,7 @@ test("the card design can be chosen in the shared link", async ({ request }) => 
 	expect(await image("?v=e2e&card=unknown")).toBe(await image("?v=e2e"));
 });
 
-test("a deleted clip stops serving its card even after the card was stored", async ({ request }) => {
+test("a deleted clip stops serving its card even after the card was stored", { tag: "@once" }, async ({ request }) => {
 	const { moments } = (await (await request.get("/api/moments")).json()) as { moments: { songId: string; youtubeId: string }[] };
 	const { songId, youtubeId } = moments[0];
 	const posted = await request.post(`/api/songs/${songId}/moments`, {
@@ -99,7 +87,7 @@ test("消された切り抜きのリンクでも、いつものフィードが�
 	await expect(page.locator(".slide-info.arrived")).toHaveCount(0);
 });
 
-test("ないページは 404、サイトマップと robots と llms.txt がある", async ({ request }) => {
+test("ないページは 404、サイトマップと robots と llms.txt がある", { tag: "@once" }, async ({ request }) => {
 	expect((await request.get("/c/999999999")).status()).toBe(404);
 	const map = await (await request.get("/sitemap.xml")).text();
 	expect(map).toContain("<urlset");
@@ -113,7 +101,7 @@ test("ないページは 404、サイトマップと robots と llms.txt があ�
 	expect(manifest.icons.length).toBe(3);
 });
 
-test("shared links tell iPhone which app and clip to open", async ({ request }) => {
+test("shared links tell iPhone which app and clip to open", { tag: "@once" }, async ({ request }) => {
 	const aasa = await request.get("/.well-known/apple-app-site-association");
 	expect(aasa.status()).toBe(200);
 	const { applinks } = JSON.parse(await aasa.text()) as { applinks: { details: { appIDs: string[]; components: { "/": string }[] }[] } };

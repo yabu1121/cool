@@ -37,7 +37,7 @@ test("絞った種類にまだないときは、表彰台の形を残して、�
 	await expect(page.getByRole("link", { name: "ベースで切り抜く" })).toHaveAttribute("href", "/post");
 });
 
-test("ランキングの API は offset と limit で続きを返し、100位までで止まる", async ({ request }) => {
+test("ランキングの API は offset と limit で続きを返し、100位までで止まる", { tag: "@once" }, async ({ request }) => {
 	const ok = await request.get("/api/ranking?type=moments&period=all&offset=0&limit=50");
 	expect(ok.status()).toBe(200);
 	const body = (await ok.json()) as { moments: unknown[]; hasMore: boolean };

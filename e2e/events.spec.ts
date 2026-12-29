@@ -8,18 +8,26 @@ const asHuman = (page: Page) => page.addInitScript(() => Object.defineProperty(n
 
 const sentEvents = (req: Request) => (req.postDataJSON() as Sent).events;
 
-test("フィードを開くと、来たことと見た切り抜きが記録に送られる", async ({ page }) => {
+test("フィードを開くと、来たことと見た切り抜きが記録に送られる", { tag: "@once" }, async ({ page }) => {
 	await asHuman(page);
-	// ためた記録は10秒ごとにまとめて送られる
-	const sent = page.waitForRequest((r) => r.url().endsWith("/api/events") && r.method() === "POST", { timeout: 20_000 });
+	const events: Sent["events"] = [];
+	page.on("request", (r) => {
+		if (r.url().endsWith("/api/events") && r.method() === "POST") events.push(...sentEvents(r));
+	});
+	await page.clock.install();
 	await page.goto("/");
 	await expect(page.locator(".slide").first()).toBeVisible();
-	const events = sentEvents(await sent);
+	// ためた記録は10秒ごとにまとめて送られるので、時計を進めながら待つ
+	await expect
+		.poll(async () => {
+			await page.clock.runFor(10_000);
+			return events.find((e) => e.name === "feed_view")?.momentId ?? 0;
+		})
+		.toBeGreaterThan(0);
 	expect(events).toContainEqual(expect.objectContaining({ name: "visit", detail: "feed" }));
-	expect(events.find((e) => e.name === "feed_view")?.momentId).toBeGreaterThan(0);
 });
 
-test("?notrack を付けて開いた端末は記録を送らず、URL から印が消える", async ({ page }) => {
+test("?notrack を付けて開いた端末は記録を送らず、URL から印が消える", { tag: "@once" }, async ({ page }) => {
 	await asHuman(page);
 	await page.goto("/songs?notrack");
 	await expect.poll(() => page.evaluate(() => localStorage.getItem("cool:no-track"))).toBe("1");
@@ -35,21 +43,24 @@ test("?notrack を付けて開いた端末は記録を送らず、URL から印�
 	expect(posted).toBe(false);
 });
 
-test("automated browsers send no events", async ({ page }) => {
+test("automated browsers send no events", { tag: "@once" }, async ({ page }) => {
 	const posted: string[] = [];
 	page.on("request", (r) => {
 		if (r.url().endsWith("/api/events")) posted.push(r.url());
 	});
+	await page.clock.install();
 	await page.goto("/");
 	await expect(page.locator(".slide").first()).toBeVisible();
 	// ページを離れるときに送る分も出ない
 	await page.goto("/post");
 	// 10秒ごとにまとめて送る分も出ない
-	await page.waitForTimeout(11_000);
+	await page.clock.runFor(11_000);
+	// 送っていれば、ここまでに届く
+	await page.waitForTimeout(500);
 	expect(posted).toEqual([]);
 });
 
-test("記録の API は形の違うものを断り、知らない操作は捨てる", async ({ request }) => {
+test("記録の API は形の違うものを断り、知らない操作は捨てる", { tag: "@once" }, async ({ request }) => {
 	expect((await request.post("/api/events", { data: { deviceId: "bad", events: [] } })).status()).toBe(400);
 	const ok = await request.post("/api/events", {
 		data: { deviceId: "e2e-device-0001", events: [{ name: "visit", detail: "feed" }, { name: "hack" }, { name: "share", detail: "<script>" }] },

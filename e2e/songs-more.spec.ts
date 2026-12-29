@@ -50,7 +50,7 @@ test("the song list loads to the end while scrolling", async ({ page }) => {
 	expect(new Set(titles).size).toBe(COUNT);
 });
 
-test("counts by kind include every song, not only the first page", async ({ page }) => {
+test("counts by kind include every song, not only the first page", { tag: "@once" }, async ({ page }) => {
 	await serve(page);
 	await page.goto("/songs");
 	await expect(page.getByRole("group", { name: "種類で絞る" }).getByRole("button", { name: /イントロ/ })).toContainText(String(COUNT));
@@ -68,7 +68,7 @@ test("the list keeps its length after opening a song and coming back", async ({ 
 	await expect.poll(() => rows(page).count()).toBeGreaterThanOrEqual(PAGE * 2);
 });
 
-test("a failed page can be loaded again with a button", async ({ page }) => {
+test("a failed page can be loaded again with a button", { tag: "@once" }, async ({ page }) => {
 	const state = await serve(page, { fail: true });
 	await page.goto("/songs");
 	await expect(rows(page)).toHaveCount(PAGE);

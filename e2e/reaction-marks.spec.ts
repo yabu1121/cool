@@ -44,17 +44,17 @@ const open = async (page: Page, server: Server, marks: string[]) => {
 const button = (page: Page, label: string) => page.getByRole("group", { name: "リアクション" }).first().getByRole("button", { name: label });
 const comeBack = (page: Page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 
-test("drops a mark that was removed on another device", async ({ page }) => {
+test("drops a mark that was removed on another device", { tag: "@once" }, async ({ page }) => {
 	await open(page, { signedIn: true, kinds: [], meCalls: 0 }, ["1:cool"]);
 	await expect(button(page, "カッケー！")).toHaveAttribute("aria-pressed", "false");
 });
 
-test("drops marks left behind after signing out", async ({ page }) => {
+test("drops marks left behind after signing out", { tag: "@once" }, async ({ page }) => {
 	await open(page, { signedIn: false, kinds: [], meCalls: 0 }, ["1:cool"]);
 	await expect(button(page, "カッケー！")).toHaveAttribute("aria-pressed", "false");
 });
 
-test("shows a reaction made on another device when coming back to the tab", async ({ page }) => {
+test("shows a reaction made on another device when coming back to the tab", { tag: "@once" }, async ({ page }) => {
 	const server: Server = { signedIn: true, kinds: [], meCalls: 0 };
 	await open(page, server, []);
 	await expect(button(page, "シミル〜 0")).toHaveAttribute("aria-pressed", "false");
@@ -64,7 +64,7 @@ test("shows a reaction made on another device when coming back to the tab", asyn
 	await expect(button(page, "シミル〜 1")).toHaveAttribute("aria-pressed", "true");
 });
 
-test("keeps a tap made while the server record is still loading", async ({ page }) => {
+test("keeps a tap made while the server record is still loading", { tag: "@once" }, async ({ page }) => {
 	const server: Server = { signedIn: true, kinds: [], meCalls: 0 };
 	await open(page, server, []);
 	await expect.poll(() => server.meCalls).toBeGreaterThan(0);
@@ -88,7 +88,7 @@ test("keeps a tap made while the server record is still loading", async ({ page 
 	await expect(button(page, "カッケー！ 1")).toHaveAttribute("aria-pressed", "true");
 });
 
-test("keeps the saved marks on screen while the page is loading", async ({ page }) => {
+test("keeps the saved marks on screen while the page is loading", { tag: "@once" }, async ({ page }) => {
 	const server: Server = { signedIn: true, kinds: ["cool"], meCalls: 0 };
 	await page.addInitScript(() => {
 		const seen: string[] = [];
