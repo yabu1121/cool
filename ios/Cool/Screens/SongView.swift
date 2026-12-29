@@ -89,6 +89,11 @@ struct SongView: View {
                 Spacer(minLength: 0)
                 VStack(spacing: compact ? 8 : 14) {
                     videoArea
+                    // 曲のどこへでも飛べるバー。選んだあとは場所が決まっているので出さない
+                    if detail != nil, draft == nil, posted == nil {
+                        FeedProgress(ticker: player.clock, start: 0, end: length.rounded(.down), label: "曲全体の再生位置", onSeek: { seek($0) })
+                            .padding(.horizontal, 14)
+                    }
                     if posted == nil || !compact { stage }
                 }
                 Spacer(minLength: 0)
@@ -143,6 +148,11 @@ struct SongView: View {
         .task {
             if picked == nil { picked = video }
             if loop == nil, !repicked { loop = clip }
+            // 流れ出すまでも、渡された位置を見せておく
+            if let startAt, !started, !repicked {
+                player.time = startAt
+                player.clock.jump(startAt)
+            }
             // 共有された区間（リンクやランキング）から開いたかも残す
             Track.send(.song_open, songId: songId, detail: clip != nil || startAt != nil ? "link" : "")
             await load()
@@ -288,6 +298,7 @@ struct SongView: View {
                         if let d = draft { commit(ClipRange.place(t, d.1 - d.0, in: length)) } else { seek(t) }
                     } : nil,
                     onRange: { setDraft($0) },
+                    onEndSet: { if let d = draft { playNearEnd(d) } },
                     onTapCenter: { player.toggle() }
                 )
             }
@@ -686,7 +697,12 @@ struct SongView: View {
         if !fromStart { adjusted = true }
         let onlyEnd = !fromStart && loop.map { $0.0 == r.0 && $0.1 != r.1 } ?? false
         setDraft(r)
-        player.playFrom(onlyEnd ? max(r.0, r.1 - endPreview) : r.0)
+        if onlyEnd { playNearEnd(r) } else { player.playFrom(r.0) }
+    }
+
+    /// 終わりの少し前から流す（くり返しで頭へ戻るところまで聴けるように）
+    private func playNearEnd(_ r: (Double, Double)) {
+        player.playFrom(max(r.0, r.1 - endPreview))
     }
 
     /// くり返す区間を変える。nil なら続きも流す
@@ -720,11 +736,13 @@ struct SongView: View {
         if player.playing { setDraft(range) } else { commit(range, fromStart: true) }
     }
 
-    /// 曲は止めずに、終わりだけを伸び縮みさせる
+    /// 始まりは動かさず、終わりだけを伸び縮みさせる
     private func stretch(_ delta: Double) {
         guard let d = draft else { return }
         adjusted = true
-        setDraft(ClipRange.resize(d, to: max(ClipRange.minLength, d.1 - d.0 + delta), in: length))
+        let r = ClipRange.resize(d, to: max(ClipRange.minLength, d.1 - d.0 + delta), in: length)
+        setDraft(r)
+        playNearEnd(r)
     }
 
     /// 選ぶのをやめて、選んでいたところの続きから聴く

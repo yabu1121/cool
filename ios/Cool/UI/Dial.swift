@@ -14,6 +14,8 @@ struct Dial: View {
     var editable = false
     var onSeek: ((Double) -> Void)? = nil
     var onRange: (((Double, Double)) -> Void)? = nil
+    /// 終わりのつまみから指を離したとき
+    var onEndSet: (() -> Void)? = nil
     /// 真ん中（ジャケット）を押したとき
     var onTapCenter: (() -> Void)? = nil
 
@@ -139,6 +141,7 @@ struct Dial: View {
             }
             .onEnded { _ in
                 if drag == .start { onSeek?(start) }
+                if drag == .end { onEndSet?() }
                 drag = nil
             }
     }
