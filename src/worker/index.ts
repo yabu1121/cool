@@ -381,10 +381,8 @@ const saveVideos = async (env: Env, songId: string, list: VideoCandidate[]) => {
 		db(env)
 			.insert(songVideos)
 			.values(part.map((v) => ({ songId, ...v })))
-			.onConflictDoUpdate({
-				target: [songVideos.songId, songVideos.youtubeId],
-				set: { views: sql`excluded.views`, seconds: sql`excluded.seconds`, refreshedAt: new Date() },
-			}),
+			// 題名は入れ直さないので、取り直した時刻（refreshedAt）もここでは進めない
+			.onConflictDoUpdate({ target: [songVideos.songId, songVideos.youtubeId], set: { views: sql`excluded.views`, seconds: sql`excluded.seconds` } }),
 	);
 	if (head) await db(env).batch([head, ...rest]);
 };
