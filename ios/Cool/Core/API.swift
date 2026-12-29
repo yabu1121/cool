@@ -10,7 +10,7 @@ enum API {
         #if DEBUG
         return URL(string: "http://localhost:5179")!
         #else
-        return URL(string: "https://cool.y4bu.net")!
+        return URL(string: "https://morceau.y4bu.net")!
         #endif
     }()
 
