@@ -1,6 +1,7 @@
 import type { Context, Hono } from "hono";
 import { and, desc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
+import { chunksForD1 } from "./db/chunks";
 import { likes, moments, noticeReads, notices, REACTIONS, releases, songs, type Reaction } from "./db/schema";
 import { currentUser } from "./auth";
 
@@ -111,12 +112,14 @@ export const mountNotices = (app: Hono<{ Bindings: Bindings }>, deps: Deps) => {
 			.where(and(mine(keys), wanted ? inArray(notices.id, wanted.length > 0 ? wanted : [-1]) : undefined))
 			.orderBy(desc(notices.createdAt))
 			.limit(500);
-		if (targets.length > 0) {
-			await db(c.env)
+		// 1件に値を3個使い、重なったときの書き換えに1個使う
+		const [head, ...rest] = chunksForD1(targets, 3, 1).map((part) =>
+			db(c.env)
 				.insert(noticeReads)
-				.values(targets.map((t) => ({ noticeId: t.id, readerKey: main, hidden })))
-				.onConflictDoUpdate({ target: [noticeReads.noticeId, noticeReads.readerKey], set: hidden ? { hidden: true } : { readerKey: main } });
-		}
+				.values(part.map((t) => ({ noticeId: t.id, readerKey: main, hidden })))
+				.onConflictDoUpdate({ target: [noticeReads.noticeId, noticeReads.readerKey], set: hidden ? { hidden: true } : { readerKey: main } }),
+		);
+		if (head) await db(c.env).batch([head, ...rest]);
 		return c.json({ ok: true, unread: await unreadCount(c.env, keys) });
 	};
 	app.post("/api/notices/read", (c) => mark(c, false));
