@@ -10,6 +10,7 @@ import {
 	contacts,
 	events,
 	likes,
+	notices,
 	pendingDeletions,
 	MOMENT_KINDS,
 	moments,
@@ -25,6 +26,7 @@ import {
 } from "./db/schema";
 import { appleClientSecret, appleWebEnabled, createAuth, currentUser, googleEnabled } from "./auth";
 import type { CardJob } from "./card-worker";
+import { lineOf } from "./client-key";
 import { lookupSong, mostPlayedIds, searchSongs } from "./itunes";
 import { makeRankingNotices, mountNotices, noteReaction } from "./notices";
 import { mountPush, sendPushes } from "./push";
@@ -234,7 +236,7 @@ const DEVICE_ID = /^[A-Za-z0-9-]{8,64}$/;
 const CONTACT_MAX = 1000;
 const REPLY_MAX = 100;
 
-const clientKey = (header: (name: string) => string | undefined) => header("CF-Connecting-IP") ?? "local";
+const clientKey = (header: (name: string) => string | undefined) => lineOf(header("CF-Connecting-IP") ?? "local");
 
 const authorKeyOf = async (deviceId: string) => {
 	const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`cool-author:${deviceId}`));
@@ -289,9 +291,14 @@ const verifySong = async (env: Env, id: string) => {
 	const checked = await lookupSong(id).catch(() => undefined);
 	if (checked === undefined) return undefined;
 	if (checked === null) {
-		await db(env)
-			.delete(songs)
-			.where(and(eq(songs.id, id), eq(songs.verified, false), sql`not exists (select 1 from moments where moments.song_id = ${id})`));
+		const unused = and(eq(songs.id, id), eq(songs.verified, false), sql`not exists (select 1 from moments where moments.song_id = ${id})`);
+		// 確かめている間に動画が付くことがある。残っていると曲を消せない
+		await db(env).batch([
+			db(env)
+				.delete(songVideos)
+				.where(inArray(songVideos.songId, db(env).select({ id: songs.id }).from(songs).where(unused))),
+			db(env).delete(songs).where(unused),
+		]);
 		return null;
 	}
 	await db(env)
@@ -334,26 +341,31 @@ const VERSION_SUFFIX = /\s*[(（[［【][^)）\]］】]*[)）\]］】]\s*$/;
 
 const titleKey = (title: string) => (title.replace(VERSION_SUFFIX, "").trim() || title).normalize("NFKC").toLowerCase().replace(/\s+/g, "");
 
+const VERSIONS_MAX = 90;
+
 const versionsOf = async (env: Env, song: typeof songs.$inferSelect) => {
 	const rows = await db(env).select({ id: songs.id, title: songs.title, createdAt: songs.createdAt }).from(songs).where(eq(songs.artistId, song.artistId));
 	const key = titleKey(song.title);
 	const same = rows.filter((r) => r.id === song.id || titleKey(r.title) === key);
 	if (same.length < 2) return { ids: [song.id], mainId: song.id };
-	const used = await db(env)
-		.selectDistinct({ id: moments.songId })
-		.from(moments)
-		.where(
-			and(
-				inArray(
-					moments.songId,
-					same.map((r) => r.id),
-				),
-				visible,
-			),
-		);
-	const usedIds = new Set(used.map((u) => u.id));
+	// 値は、曲の番号のほかに visible の2個が付く
+	const used = await Promise.all(
+		chunksForD1(
+			same.map((r) => r.id),
+			1,
+			2,
+		).map((part) =>
+			db(env)
+				.selectDistinct({ id: moments.songId })
+				.from(moments)
+				.where(and(inArray(moments.songId, part), visible)),
+		),
+	);
+	const usedIds = new Set(used.flat().map((u) => u.id));
 	const main = same.filter((r) => usedIds.has(r.id)).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))[0];
-	return { ids: same.map((r) => r.id), mainId: main?.id ?? song.id };
+	const mainId = main?.id ?? song.id;
+	// この番号はほかの条件と一緒に1回で渡すので、まとめる版は90個まで（開いた曲とまとめ先は必ず入れる）
+	return { ids: [...new Set([song.id, mainId, ...same.map((r) => r.id)])].slice(0, VERSIONS_MAX), mainId };
 };
 
 const VIDEO_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
@@ -652,8 +664,7 @@ app.post("/api/songs/:id/moments", async (c) => {
 	if (!chosen && youtubeId !== song.youtubeId) {
 		// 同じ曲の別の版（ライブ版など）で開いて貼った動画は、その版に付いている。まとめ先の曲にも付けて使えるようにする
 		const { ids } = await versionsOf(c.env, song);
-		// D1 に一度に渡せる値は100個まで
-		chosen = await videoOf(ids.slice(0, 90));
+		chosen = await videoOf(ids);
 		if (chosen) await saveVideos(c.env, song.id, [chosen]);
 	}
 	if (!chosen && youtubeId !== song.youtubeId) return c.json({ error: "この曲の動画ではありません" }, 400);
@@ -714,6 +725,8 @@ app.delete("/api/moments/:id", async (c) => {
 	await db(c.env).batch([
 		db(c.env).delete(likes).where(eq(likes.momentId, target.id)),
 		db(c.env).delete(reports).where(eq(reports.momentId, target.id)),
+		// 残すと、押しても開けないお知らせになり、まだ送っていない分は通知でも届く
+		db(c.env).delete(notices).where(eq(notices.momentId, target.id)),
 		db(c.env).delete(moments).where(eq(moments.id, target.id)),
 	]);
 	return c.json({ ok: true });
@@ -872,7 +885,11 @@ app.post("/api/me/claim", async (c) => {
 	const userKey = `user:${u.id}`;
 	await c.env.DB.batch([
 		c.env.DB.prepare(
-			"UPDATE moments SET agrees = max(agrees - 1, 0) WHERE id IN (SELECT d.moment_id FROM likes d WHERE d.device_id = ?1 AND EXISTS (SELECT 1 FROM likes x WHERE x.device_id = ?2 AND x.moment_id = d.moment_id AND x.kind = d.kind))",
+			// 同じ切り抜きに2種類以上が重なっていることもあるので、消す件数だけ引く
+			`UPDATE moments SET agrees = max(agrees - (
+				SELECT count(*) FROM likes d WHERE d.moment_id = moments.id AND d.device_id = ?1
+				AND EXISTS (SELECT 1 FROM likes x WHERE x.device_id = ?2 AND x.moment_id = d.moment_id AND x.kind = d.kind)
+			), 0) WHERE id IN (SELECT moment_id FROM likes WHERE device_id = ?1)`,
 		).bind(deviceId, userKey),
 		c.env.DB.prepare(
 			"DELETE FROM likes WHERE device_id = ?1 AND EXISTS (SELECT 1 FROM likes x WHERE x.device_id = ?2 AND x.moment_id = likes.moment_id AND x.kind = likes.kind)",
@@ -907,6 +924,7 @@ const purgeUser = (env: Env, userId: string) => {
 	return env.DB.batch([
 		env.DB.prepare("DELETE FROM likes WHERE moment_id IN (SELECT id FROM moments WHERE user_id = ?1)").bind(userId),
 		env.DB.prepare("DELETE FROM reports WHERE moment_id IN (SELECT id FROM moments WHERE user_id = ?1)").bind(userId),
+		env.DB.prepare("DELETE FROM notices WHERE moment_id IN (SELECT id FROM moments WHERE user_id = ?1)").bind(userId),
 		env.DB.prepare("DELETE FROM moments WHERE user_id = ?1").bind(userId),
 		env.DB.prepare(
 			"UPDATE moments SET agrees = max(agrees - (SELECT count(*) FROM likes l WHERE l.moment_id = moments.id AND l.device_id = ?1), 0) WHERE id IN (SELECT moment_id FROM likes WHERE device_id = ?1)",
@@ -1328,10 +1346,8 @@ app.get("/api/artists/:id", async (c) => {
 		.where(
 			and(
 				visible,
-				inArray(
-					moments.songId,
-					songRows.map((s) => s.id),
-				),
+				// 曲の番号を並べて渡すと、曲の多いアーティストで D1 の上限（100個）を超えるので、DB の中で選ぶ
+				inArray(moments.songId, db(c.env).select({ id: songs.id }).from(songs).where(eq(songs.artistId, id))),
 			),
 		)
 		.limit(INDEX_SCAN);
@@ -1389,7 +1405,8 @@ app.post("/api/moments/:id/report", async (c) => {
 		.select({ n: sql<number>`count(DISTINCT ${reports.reporterKey})` })
 		.from(reports)
 		.where(eq(reports.momentId, target.id));
-	const hide = n >= AUTO_HIDE_REPORTS;
+	// 前に報告した人がもう一度押しただけでは隠さない（運営が見て表に戻した切り抜きが、知らせもなくまた隠れるため）
+	const hide = added.length > 0 && n >= AUTO_HIDE_REPORTS;
 	if (hide) await db(c.env).update(moments).set({ hidden: true }).where(eq(moments.id, target.id));
 	// 24時間以内に見て対応するため、すぐ知らせる。同じ人が同じ切り抜きを報告し直したときは知らせない
 	if (added.length > 0) {
