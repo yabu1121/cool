@@ -4,7 +4,7 @@ import Foundation
 @MainActor
 enum Track {
     enum Name: String {
-        case visit, feed_view, feed_complete, post_open, song_open, clip_mark, clip_post, share, share_open
+        case visit, feed_view, feed_complete, post_open, song_open, clip_mark, clip_post, share, share_open, guide
     }
 
     private static let flushAfter: Duration = .seconds(10)

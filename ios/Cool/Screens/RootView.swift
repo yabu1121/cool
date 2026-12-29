@@ -53,7 +53,7 @@ struct RootView: View {
         .accessibilityHidden(guideOpen)
         .overlay {
             if guideOpen {
-                Guide(first: !prefs.onboarded) { closeGuide() }.transition(.opacity)
+                Guide { closeGuide() }.transition(.opacity)
             }
         }
         .animation(.easeOut(duration: 0.2), value: guideOpen)
@@ -151,19 +151,22 @@ struct RootView: View {
         }
     }
 
-    private var guideOpen: Bool { !prefs.onboarded || prefs.guiding }
+    private var guideOpen: Bool { prefs.guiding }
 
     private func closeGuide() {
         prefs.guiding = false
-        guard !prefs.onboarded else { return }
+        // 自分でガイドを読んだ人には、フィードの案内を続けて出さない
         prefs.onboarded = true
-        // 初めての人には、同じ版の「新しくなりました」は出さない
-        prefs.releaseSeen = Release.current
     }
 
     /// 前から使っている人が更新して初めて開いたとき
     private func showRelease() {
-        guard prefs.onboarded, prefs.releaseSeen != Release.current, let r = Release.latest else { return }
+        // 初めての人には、入れた版の「新しくなりました」は出さない
+        guard prefs.onboarded else {
+            prefs.releaseSeen = Release.current
+            return
+        }
+        guard prefs.releaseSeen != Release.current, let r = Release.latest else { return }
         prefs.releaseSeen = Release.current
         release = r
     }

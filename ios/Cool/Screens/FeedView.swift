@@ -38,6 +38,8 @@ struct FeedView: View {
     @State private var more: FeedMoment?
     /// 「友だちに送る」のシートを出している切り抜き
     @State private var sending: FeedMoment?
+    /// 流し終わって自動で進んだ先。案内では、自分で進んだときと見分ける
+    @State private var autoTo: String?
     /// 一言の全文を開いている切り抜き
     @State private var reading: FeedMoment?
     /// 引っぱって読み直し終えたら増やす（軽く震わせる）
@@ -152,7 +154,10 @@ struct FeedView: View {
                                         onReply: { navigate(.reply) },
                                         onWhole: { guest?.whole = true },
                                         onReact: { withAnimation(.easeOut(duration: 0.25)) { guest?.step = .reacting } },
-                                        onNext: looped ? { go(i + 1, items) } : nil
+                                        onNext: looped ? { go(i + 1, items) } : nil,
+                                        tour: on ? tourStep : nil,
+                                        onTourNext: { go(i + 1, items) },
+                                        onTourReact: endTour
                                     )
                                     // 読み上げでは、上になぞる代わりに操作で前後へ
                                     .accessibilityAction(named: "次の切り抜き") { go(i + 1, items) }
@@ -277,8 +282,9 @@ struct FeedView: View {
         }
         .coolHaptic(trigger: active)
         .coolHaptic(.impact(weight: .light), trigger: refreshed)
-        .onChange(of: active) { _, id in
+        .onChange(of: active) { old, id in
             plays = 0
+            showTour(from: old, to: id)
             if let id, let i = index(of: id), let n = list?.count { lastAt = (i, n) }
             if let id, let i = index(of: id), let list, !list.isEmpty {
                 Track.send(.feed_view, momentId: list[i % list.count].id, detail: top ? "top" : "new")
@@ -337,15 +343,38 @@ struct FeedView: View {
 
     private func advance() {
         guard let active, let i = index(of: active) else { return }
-        go(i + 1, shown)
+        autoTo = go(i + 1, shown)
     }
 
-    private func go(_ i: Int, _ items: [Item]) {
-        guard i >= 0 else { return }
+    /// 初めての人に、今の1枚で出す案内。届いた切り抜きは、聴き終わるとお返しと次の入口が出るので、そこには出さない
+    private var tourStep: FeedTour.Step? {
+        guard !prefs.onboarded, !prefs.guiding, !isGuest else { return nil }
+        return prefs.tour.step == .swipe && !looped ? nil : prefs.tour.step
+    }
+
+    private func showTour(from old: String?, to id: String?) {
+        guard !prefs.onboarded, id != nil, let m = current else { return }
+        let before = prefs.tour.moved
+        prefs.tour.show(m.id, first: old == nil || isGuest, byHand: id != autoTo)
+        autoTo = nil
+        if !before, prefs.tour.moved { Track.send(.guide, detail: "swipe") }
+        if prefs.tour.ended { prefs.onboarded = true }
+    }
+
+    private func endTour() {
+        guard tourStep == .react else { return }
+        Track.send(.guide, detail: "react")
+        prefs.tour.react()
+        prefs.onboarded = true
+    }
+
+    @discardableResult private func go(_ i: Int, _ items: [Item]) -> String? {
+        guard i >= 0 else { return nil }
         // 足した周の分は shown を作り直したときに出るので、まだなければ次の周の先頭の id を作って送る
         let id = i < items.count ? items[i].id : list.map { l in Item(round: i / l.count, m: l[i % l.count]).id }
-        guard let id else { return }
+        guard let id else { return nil }
         withAnimation(.easeInOut(duration: 0.35)) { active = id }
+        return id
     }
 
     /// 上の段のすぐ下に出す、読み直しの印。引っぱるほど濃く、離して読み直す間は回る
@@ -451,6 +480,11 @@ struct FeedSlide: View {
     /// 「次の切り抜きへ」。次がなければ nil
     var onNext: (() -> Void)?
     @Environment(\.openURL) private var openURL
+    /// 初めての人への案内
+    var tour: FeedTour.Step? = nil
+    var onTourNext: () -> Void = {}
+    /// 案内の途中でリアクションを押したとき
+    var onTourReact: () -> Void = {}
     @State private var shownHeight: CGFloat = 0
     @State private var fullHeight: CGFloat = 0
 
@@ -494,8 +528,18 @@ struct FeedSlide: View {
     /// 円盤の下：一言 → リアクション → 友だちに送る
     @ViewBuilder private var under: some View {
         note
-        ReactionBar(momentId: m.id, counts: m.reactions, tiles: true)
-        actions
+        if tour == .swipe {
+            // リアクション（88）と操作（44）の場所にちょうど収める
+            SwipeStep(onNext: onTourNext).frame(height: 146)
+        } else {
+            ReactionBar(momentId: m.id, counts: m.reactions, tiles: true)
+                .simultaneousGesture(TapGesture().onEnded { onTourReact() })
+                .tourRing(tour == .react, radius: 19)
+                .overlay(alignment: .topTrailing) {
+                    if tour == .react { TourLabel(text: "いいと思ったら押す").offset(x: -10, y: -24).allowsHitTesting(false) }
+                }
+            actions
+        }
     }
 
     private func arrivedCard(_ step: ArrivedStep, low: Bool) -> some View {
