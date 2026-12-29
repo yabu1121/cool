@@ -9,6 +9,7 @@ import { Close } from "../ui/Icons";
 import SendSheet from "../ui/SendSheet";
 import { heardSongs } from "../heard";
 import { track } from "../track";
+import { feedTour, markGuideSeen, markPickGuideSeen, pickGuideSeen } from "../ui/guideStore";
 
 // お返しに選べる、自分の切り抜きの数（新しい順）
 const OWN_MAX = 12;
@@ -60,9 +61,18 @@ const PostPage = () => {
 	const own = reply ? (me?.mine ?? []).slice(0, OWN_MAX) : [];
 	const [heard] = useState(heardSongs);
 	const suggested = useCached<Suggested>("post:suggested", loadSuggested).data;
+	// 初めての人への案内。お返しを選びに来た人には出さない
+	const [guided, setGuided] = useState(() => !reply && !pickGuideSeen());
+	const endGuide = () => {
+		if (!guided) return;
+		markPickGuideSeen();
+		setGuided(false);
+	};
 
 	useEffect(() => {
 		track("post_open");
+		// フィードで誘われて来たら、フィードの案内はそこで終わり
+		if (feedTour.leg === "cut") markGuideSeen();
 		api
 			.me()
 			.then(setMe)
@@ -77,7 +87,12 @@ const PostPage = () => {
 	}, [me, heard]);
 
 	return (
-		<div className="post-page">
+		<div
+			className="post-page"
+			onClickCapture={(e) => {
+				if ((e.target as Element).closest('a[href^="/songs/"]')) endGuide();
+			}}
+		>
 			<div className="wrap stack">
 				<div className="page-head">
 					<h1 className="page-title">{reply ? "お返しに1曲送る" : "どの曲を切り抜く？"}</h1>
@@ -86,8 +101,19 @@ const PostPage = () => {
 					</Link>
 				</div>
 
-				<div className="boom" style={{ animationDelay: "0.1s" }}>
-					<SongSearch placeholder="曲名か YouTube のリンク" onTyping={setTyping} />
+				<div className={`boom ${guided ? "tour-ring tour-pick" : ""}`} style={{ animationDelay: "0.1s" }}>
+					<SongSearch
+						placeholder="曲名か YouTube のリンク"
+						onTyping={(on) => {
+							setTyping(on);
+							if (on) endGuide();
+						}}
+					/>
+					{guided && (
+						<span className="tour-label" role="status">
+							好きな曲の名前を入れる
+						</span>
+					)}
 				</div>
 				{own.length > 0 && !typing && (
 					<section className="stack" style={{ gap: 10 }} aria-label="自分の切り抜きから送る">

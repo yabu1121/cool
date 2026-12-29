@@ -1,4 +1,4 @@
-import { ChevronRight, CircleQuestionMark, Crown, Ellipsis, Scissors, Send } from "lucide-react";
+import { ChevronRight, Crown, Ellipsis, Scissors, Send } from "lucide-react";
 import { type MouseEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, clock, cutPath, kindOf, momentPath, songLength, type FeedList, type FeedMoment, type Moment } from "../api";
@@ -6,9 +6,8 @@ import { fetchCached, keep as keepCached, peek, rememberSongs, useCached } from 
 import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
 import { Chevron, Play } from "../ui/Icons";
-import FeedGuide from "../ui/FeedGuide";
-import { ReactStep, SoundStep, SwipeStep, type TourStep } from "../ui/FeedTour";
-import { feedTour, guideSeen, markGuideSeen } from "../ui/guideStore";
+import { CutStep, ReactStep, SoundStep, SwipeStep, type TourStep } from "../ui/FeedTour";
+import { cutGuideSeen, feedTour, guideSeen, markGuideSeen, type TourLeg } from "../ui/guideStore";
 import PullToRefresh from "../ui/PullToRefresh";
 import MomentActions from "../ui/MomentActions";
 import SettingsButton from "../ui/SettingsButton";
@@ -74,7 +73,13 @@ const refreshed = (old: FeedMoment[], fresh: FeedMoment[]) => {
 // この時間とどまった曲だけを「さっき聴いた曲」に残す（めくって通り過ぎた曲は残さない）
 const HEARD_AFTER = 2000;
 // 初めての人に、この枚数目で「いいと思ったら押す」を出す
-const TOUR_REACT_AT = 3;
+const TOUR_REACT_AT = 2;
+// 自分でめくらず流したままの人には、めくり方をもう1曲ぶん出しておく
+const TOUR_REACT_IDLE = 3;
+// リアクションを押してから、✂の案内に替えるまで（数が増えるのを見せる）
+const TOUR_CUT_MS = 1200;
+// これだけ見えていた案内を「見せた」と数える。勢いよくめくって一瞬だけ通った1枚で、案内を終わらせないため
+const TOUR_SHOWN_MS = 800;
 const OTHERS_MAX = 3;
 // PC の「このあと」に並べる数
 const UPCOMING = 8;
@@ -257,12 +262,12 @@ const FeedPage = () => {
 	const wide = useWide();
 	// 「その他」を開いている切り抜き（スライドの番号）
 	const [menuAt, setMenuAt] = useState<number | null>(null);
-	const [guiding, setGuiding] = useState(false);
 	// 初めての人への案内の途中か
 	const [touring, setTouring] = useState(() => !guideSeen());
 	const [heard, setHeard] = useState(feedTour.heard);
 	const [moved, setMoved] = useState(feedTour.moved);
 	const [clipsSeen, setClipsSeen] = useState(feedTour.clips.size);
+	const [tourLeg, setTourLeg] = useState<TourLeg>(() => (feedTour.leg === "learn" ? "learn" : "cut"));
 	// 「友だちに送る」を開いている切り抜き（スライドの番号）
 	const [sendAt, setSendAt] = useState<number | null>(null);
 	// 聴き終わって「お返しに1曲送る」を出している、届いた切り抜き
@@ -447,20 +452,49 @@ const FeedPage = () => {
 	}, [arrivedId, tab, activeId, activeRound]);
 	const currentVideo = current ? videoOf(current) : null;
 
-	// 初めての人への案内：音を出す → なぞって次の曲 → 3曲目でリアクション。できた操作の案内は出さない
+	// 初めての人への案内：音を出す → なぞって次の曲 → 2曲目でリアクション → 下の✂。できた操作の案内は出さない
 	const arrivedNow = activeId !== undefined && activeId === arrivedMomentId && activeRound === 0;
 	const tourStep = ((): TourStep | null => {
-		if (!touring || guiding || !current) return null;
+		if (!touring || !current) return null;
 		if (!moved && !heard && videoMuted && currentVideo) return "sound";
 		// 届いた切り抜きは、聴き終わると「お返しに1曲送る」が出るので、次の曲へは誘わない
 		if (arrivedNow) return null;
-		if (clipsSeen >= TOUR_REACT_AT) return "react";
+		if (tourLeg === "cut") return "cut";
+		if (tourLeg === "reacted") return null;
+		if (clipsSeen >= (moved ? TOUR_REACT_AT : TOUR_REACT_IDLE)) return "react";
 		return !moved && looped ? "swipe" : null;
 	})();
 	const endTour = () => {
 		markGuideSeen();
 		setTouring(false);
 	};
+	const goLeg = (leg: TourLeg) => {
+		feedTour.leg = leg;
+		setTourLeg(leg);
+	};
+	// 前に切り抜いた人は、✂へ誘わずに終わる
+	const inviteToCut = () => (cutGuideSeen() ? endTour() : goLeg("cut"));
+	const onTourReact = () => {
+		track("guide", { detail: "react" });
+		if (cutGuideSeen()) endTour();
+		else goLeg("reacted");
+	};
+	useEffect(() => {
+		if (tourLeg !== "reacted") return;
+		const t = setTimeout(() => {
+			feedTour.leg = "cut";
+			setTourLeg("cut");
+		}, TOUR_CUT_MS);
+		return () => clearTimeout(t);
+	}, [tourLeg]);
+	// メニューの✂はこのページの外にあるので、印を付けて CSS で囲む
+	useEffect(() => {
+		if (tourStep !== "cut") return;
+		document.documentElement.dataset.tour = "cut";
+		return () => {
+			delete document.documentElement.dataset.tour;
+		};
+	}, [tourStep]);
 	const onVideoMuted = (muted: boolean) => {
 		setVideoMuted(muted);
 		if (!touring || heard === !muted) return;
@@ -470,6 +504,7 @@ const FeedPage = () => {
 		if (!muted) track("guide", { detail: "sound" });
 	};
 	const reactShown = useRef(false);
+	const cutShown = useRef(false);
 	const tourAt = useRef(active);
 	useEffect(() => {
 		if (!touring || activeId === undefined) return;
@@ -481,9 +516,14 @@ const FeedPage = () => {
 				track("guide", { detail: "swipe" });
 			}
 			autoTo.current = null;
-			// リアクションの案内は1枚だけ。押さずに進んでも、もう出さない
-			if (reactShown.current) {
+			// ✂の案内は1枚だけ。押さずに進んだら終わる
+			if (cutShown.current) {
 				endTour();
+				return;
+			}
+			// リアクションの案内も1枚だけ。押さずに進んだら、次は✂へ誘う
+			if (reactShown.current) {
+				inviteToCut();
 				return;
 			}
 		}
@@ -491,8 +531,13 @@ const FeedPage = () => {
 		setClipsSeen(feedTour.clips.size);
 	}, [touring, active, activeId]);
 	useEffect(() => {
-		if (tourStep === "react") reactShown.current = true;
-	}, [tourStep]);
+		if (tourStep !== "react" && tourStep !== "cut") return;
+		const shownRef = tourStep === "cut" ? cutShown : reactShown;
+		const t = setTimeout(() => {
+			shownRef.current = true;
+		}, TOUR_SHOWN_MS);
+		return () => clearTimeout(t);
+	}, [tourStep, active]);
 
 	// プレーヤーに渡す切り抜き。動画のない1枚に来ても、プレーヤーは消さずに前の動画のまま止めておく
 	const [stageClip, setStageClip] = useState<FeedMoment | null>(null);
@@ -544,17 +589,17 @@ const FeedPage = () => {
 		return () => ro.disconnect();
 		// お返しに替わると、枠の大きさは同じまま位置だけ動くので、そのときも合わせ直す
 		// 使い方ガイドを閉じるとプレーヤーが置かれるので、そのときも合わせる
-	}, [active, shown, currentVideo, replyTo, reacting, guiding]);
+	}, [active, shown, currentVideo, replyTo, reacting]);
 	useEffect(() => {
 		if (activeId) track("feed_view", { momentId: activeId, detail: tab });
 	}, [activeId, active, tab]);
 	useEffect(() => {
-		if (!current || guiding) return;
+		if (!current) return;
 		const { song, seconds, endSeconds } = current;
 		const timer = setTimeout(() => rememberHeard({ song, youtubeId: current.youtubeId ?? null, seconds, endSeconds }), HEARD_AFTER);
 		return () => clearTimeout(timer);
 		// oxlint-disable-next-line react/exhaustive-deps -- 今の1枚が変わったときだけ数え直す
-	}, [activeId, guiding]);
+	}, [activeId]);
 	// 設定の回数（1〜3回）流し終えたら次へ
 	const repeat = repeatCount.use();
 	const loops = useRef<{ key: string | null; n: number }>({ key: null, n: 0 });
@@ -631,25 +676,11 @@ const FeedPage = () => {
 					</button>
 				</div>
 				<span className="fd-keys desk-only">↑ ↓ キーでも前後へ</span>
-				<span className="fd-corner">
-					<button type="button" className="fd-help" aria-label="使い方" onClick={() => setGuiding(true)}>
-						<CircleQuestionMark size={22} aria-hidden="true" />
-					</button>
-					<span className="sp-only">
-						<SettingsButton />
-					</span>
+				<span className="sp-only">
+					<SettingsButton />
 				</span>
 			</header>
 
-			{guiding && (
-				<FeedGuide
-					wide={wide}
-					onClose={() => {
-						setGuiding(false);
-						setTouring(false);
-					}}
-				/>
-			)}
 			{/* スマホのブラウザは、いちばん上で下に引っぱると読み直す */}
 			<PullToRefresh
 				enabled={!wide}
@@ -663,7 +694,7 @@ const FeedPage = () => {
 				{fetched.error && <p className="error slide">{fetched.error}</p>}
 				{(!list || (list.length === 0 && more)) && !fetched.error && <p className="muted slide">読み込み中…</p>}
 				{/* 使い方ガイドは動画の上に重なるので、閉じるまで動画を流さない */}
-				{stageClip && !guiding && (
+				{stageClip && (
 					<Stage
 						m={stageClip}
 						stage={stage}
@@ -694,13 +725,7 @@ const FeedPage = () => {
 					const songLink = cutPath(m.song.id, m.youtubeId);
 					const step = isActive ? tourStep : null;
 					const reactions = (
-						<ReactStep
-							on={step === "react"}
-							onReact={() => {
-								track("guide", { detail: "react" });
-								endTour();
-							}}
-						>
+						<ReactStep on={step === "react"} onReact={onTourReact}>
 							<ReactionBar momentId={m.id} counts={m.reactions} variant="cards" />
 						</ReactStep>
 					);
@@ -729,10 +754,10 @@ const FeedPage = () => {
 					) : step === "swipe" ? (
 						<SwipeStep wide={wide} onNext={() => go(i + 1)} />
 					) : (
-						<>
+						<CutStep on={step === "cut"} wide={wide}>
 							{reactions}
 							{actions}
-						</>
+						</CutStep>
 					);
 					const upcoming =
 						wide && list && Math.abs(i - active) <= 1
