@@ -5140,6 +5140,11 @@ button.srow:hover,
 	border-top: 1px solid var(--gray);
 }
 
+.ex-more {
+	padding: 14px 0;
+	text-align: center;
+}
+
 .ex-row {
 	display: flex;
 	align-items: center;
