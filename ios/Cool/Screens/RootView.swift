@@ -101,7 +101,7 @@ struct RootView: View {
         .task { Track.send(.visit, detail: "app") }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                Task { await AuthStore.shared.refreshIfMissing() }
+                Task { await AuthStore.shared.refreshOnReturn() }
             } else {
                 Track.flush()
             }

@@ -424,6 +424,7 @@ struct FeedView: View {
 
     /// 読み直して、新しい並びの先頭の1枚から見せる
     private func refresh() async {
+        Task { await AuthStore.shared.refreshOnReturn() }
         await load()
         // 引っぱって読み直したら、届いた切り抜きは外して新着の先頭から見せる
         if !top { guest = nil }

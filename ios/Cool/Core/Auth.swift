@@ -150,6 +150,8 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
     /// ログインの状態を読み直す。読めなかったら false（今の状態のまま）
     @discardableResult
     func refresh() async -> Bool {
+        refreshing += 1
+        defer { refreshing -= 1 }
         guard token != nil else {
             user = nil
             deletion = nil
@@ -163,9 +165,14 @@ final class AuthStore: NSObject, ObservableObject, ASWebAuthenticationPresentati
         return true
     }
 
-    /// 起動したときに読めなかったログインの状態を、アプリに戻ったときに読み直す
-    func refreshIfMissing() async {
-        guard token != nil, user == nil, !busy else { return }
+    /// 読み直している途中の数
+    private var refreshing = 0
+
+    /// アプリに戻ったときと、フィードを引っぱったときに読み直す。
+    /// ウィジェットや別の端末で付けたリアクションの印と、起動したときに読めなかったログインの状態をそろえる
+    func refreshOnReturn() async {
+        Stores.reactions.reload()
+        guard !busy, refreshing == 0 else { return }
         await refresh()
     }
 

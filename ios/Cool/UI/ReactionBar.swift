@@ -12,6 +12,8 @@ struct ReactionBar: View {
     @State private var bounce: Reaction?
     /// 押すたびに増やす。続けて押したとき、先に押した分の古い数で上書きしないように
     @State private var taps = 0
+    /// ここで押して変えた印。これと違う印になったら、別のところで押した分
+    @State private var settled: Set<Reaction>?
     private let latest: ReactionCounts
 
     init(momentId: Int, counts: ReactionCounts?, tiles: Bool = false) {
@@ -36,13 +38,41 @@ struct ReactionBar: View {
         .sensoryFeedback(.impact(weight: .light), trigger: bounce)
         // 読み直して新しい数が来たら合わせる
         .onChange(of: latest) { _, v in counts = v }
+        // 別の端末・ウィジェット・ほかの画面で押して印が変わったら、数も読み直す
+        .onChange(of: marked) { _, now in
+            if now != settled { Task { await reread() } }
+            settled = now
+        }
+    }
+
+    /// 自分が押しているもの
+    private var marked: Set<Reaction> {
+        Set(Reaction.allCases.filter { mine.contains(key($0)) })
+    }
+
+    private func key(_ r: Reaction) -> String {
+        "\(momentId):\(r.rawValue)"
+    }
+
+    private func mark(_ r: Reaction, _ on: Bool) {
+        mine.set(key(r), on)
+        settled = marked
+    }
+
+    /// 送っている途中なら、終わってから数を読む。その間にここで押したら、押したほうの数を使う
+    private func reread() async {
+        let tap = taps
+        for _ in 0..<50 where mine.isSending {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard let new = try? await API.moment(momentId).moment.reactions, tap == taps else { return }
+        counts = new
     }
 
     private func button(_ r: Reaction) -> some View {
-        let key = "\(momentId):\(r.rawValue)"
-        let on = mine.contains(key)
+        let on = mine.contains(key(r))
         return Button {
-            toggle(r, key: key, on: !on)
+            toggle(r, on: !on)
         } label: {
             Group {
                 if tiles {
@@ -76,10 +106,10 @@ struct ReactionBar: View {
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private func toggle(_ r: Reaction, key: String, on: Bool) {
+    private func toggle(_ r: Reaction, on: Bool) {
         taps += 1
         let tap = taps
-        mine.set(key, on)
+        mark(r, on)
         counts[r.rawValue, default: 0] += on ? 1 : -1
         withAnimation(.spring(response: 0.25, dampingFraction: 0.5)) { bounce = on ? r : nil }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { withAnimation { bounce = nil } }
@@ -96,7 +126,7 @@ struct ReactionBar: View {
                     requestReview()
                 }
             } catch {
-                mine.set(key, !on)
+                mark(r, !on)
                 // 押した分だけ戻す（その間に押したほかのリアクションは残す）
                 counts[r.rawValue, default: 0] += on ? -1 : 1
             }
