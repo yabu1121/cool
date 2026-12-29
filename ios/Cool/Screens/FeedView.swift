@@ -221,7 +221,7 @@ struct FeedView: View {
                         }
                     }
                 } else if let error {
-                    Text(error).font(AppFont.jp(14)).foregroundStyle(.red).frame(maxHeight: .infinity)
+                    LoadFailed(message: error) { await load() }.frame(maxHeight: .infinity)
                 } else {
                     ProgressView().frame(maxHeight: .infinity)
                 }

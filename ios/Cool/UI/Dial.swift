@@ -23,6 +23,7 @@ struct Dial: View {
     @State private var spinBase = 0.0
     @State private var spinStart: Date?
     @State private var drag: Part?
+    @Environment(\.accessibilityReduceMotion) private var still
 
     private enum Part { case start, end, seek }
 
@@ -68,9 +69,11 @@ struct Dial: View {
         }
         .onAppear(perform: spin)
         .onChange(of: playing) { spin() }
+        .onChange(of: still) { spin() }
         .accessibilityElement()
         .accessibilityLabel(end > start ? "\(clock(start)) から \(clock(end))" : "曲")
         .accessibilityValue(now.map { clock($0) } ?? "")
+        .modifier(CenterButton(playing: playing, action: onTapCenter))
     }
 
     private var record: some View {
@@ -147,11 +150,29 @@ struct Dial: View {
     }
 
     private func spin() {
-        if playing {
+        // 「視差効果を減らす」の人には回さない（流れているかは、輪の上の印の動きで分かる）
+        if playing, !still {
             if spinStart == nil { spinStart = Date() }
         } else if let s = spinStart {
             spinBase = Spin.angle(base: spinBase, start: s, at: Date())
             spinStart = nil
+        }
+    }
+}
+
+/// 真ん中を押して流す・止める円盤は、読み上げでもボタンとして押せるようにする
+private struct CenterButton: ViewModifier {
+    let playing: Bool
+    let action: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let action {
+            content
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(playing ? "止めます" : "流します")
+                .accessibilityAction { action() }
+        } else {
+            content
         }
     }
 }

@@ -144,7 +144,7 @@ struct RankingView: View {
                 if rows.count > 3 { list(Array(rows.dropFirst(3))) }
             }
         } else if let error {
-            Text(error).font(AppFont.jp(13)).foregroundStyle(.red)
+            LoadFailed(message: error) { await load() }.frame(maxWidth: .infinity).padding(.top, 40)
         } else {
             ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
         }

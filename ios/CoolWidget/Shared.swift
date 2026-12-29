@@ -119,11 +119,11 @@ enum CoolAPI {
 }
 
 enum WidgetReactions {
-    static let kinds: [(id: String, symbol: String, bg: Color, fg: Color)] = [
-        ("cool", "bolt.fill", .sun, .ink),
-        ("shimiru", "drop.fill", Color(hex: 0xBFE3F6), Color(hex: 0x1B6E9E)),
-        ("agaru", "arrow.up", Color(hex: 0xFFD3C2), Color(hex: 0xB2441E)),
-        ("toriha", "sparkles", Color(hex: 0xE3DAF5), Color(hex: 0x5B3F99)),
+    static let kinds: [(id: String, name: String, symbol: String, bg: Color, fg: Color)] = [
+        ("cool", "カッケー", "bolt.fill", .sun, .ink),
+        ("shimiru", "シミル", "drop.fill", Color(hex: 0xBFE3F6), Color(hex: 0x1B6E9E)),
+        ("agaru", "アガる", "arrow.up", Color(hex: 0xFFD3C2), Color(hex: 0xB2441E)),
+        ("toriha", "トリハダ", "sparkles", Color(hex: 0xE3DAF5), Color(hex: 0x5B3F99)),
     ]
 
     private static let key = "cool:rx"
