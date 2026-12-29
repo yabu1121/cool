@@ -193,5 +193,6 @@ test("opens another page from the top", async ({ page, isMobile }) => {
 	});
 	await page.locator('nav[aria-label="メニュー"] a:visible', { hasText: "ランキング" }).click();
 	await expect(page).toHaveURL(/ranking/);
-	expect(await page.evaluate(() => scrollY)).toBe(0);
+	// URL は、画面が描き替わるより先に変わる
+	await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
 });

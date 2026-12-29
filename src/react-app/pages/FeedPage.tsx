@@ -828,7 +828,7 @@ const FeedPage = () => {
 											</Link>
 										</div>
 									</div>
-									{isActive && (dead === m.id || noPlayer) && (
+									{isActive && videoOf(m) && (dead === m.id || noPlayer) && (
 										<p className="small sub fd-dead" role="status">
 											{noPlayer ? "YouTube を読み込めませんでした。" : "この動画は、いまここでは流せません。"}
 											<a href={`https://www.youtube.com/watch?v=${videoOf(m)}&t=${m.seconds}s`} target="_blank" rel="noopener noreferrer">
