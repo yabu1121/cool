@@ -184,7 +184,8 @@ struct FeedView: View {
                                         onNext: looped ? { go(i + 1, items) } : nil,
                                         tour: on ? tourStep : nil,
                                         onTourNext: { go(i + 1, items) },
-                                        onTourReact: endTour
+                                        onTourReact: endTour,
+                                        onTourCut: { navigate(.post) }
                                     )
                                     // 読み上げでは、上になぞる代わりに操作で前後へ
                                     .accessibilityAction(named: "次の切り抜き") { go(i + 1, items) }
@@ -261,6 +262,7 @@ struct FeedView: View {
         }
         .task(id: top) { await load() }
         .task(id: olderKey) { await loadOlder() }
+        .onChange(of: tourStep == .cut, initial: true) { _, on in prefs.invitesCut = on }
         .onChange(of: arrived?.id, initial: true) { receive() }
         .onAppear { player.setHidden(!playable) }
         .onChange(of: playable) { _, on in player.setHidden(!on) }
@@ -387,7 +389,7 @@ struct FeedView: View {
     private func showTour(from old: String?, to id: String?) {
         guard !prefs.onboarded, id != nil, let m = current else { return }
         let before = prefs.tour.moved
-        prefs.tour.show(m.id, first: old == nil || isGuest, byHand: id != autoTo)
+        prefs.tour.show(m.id, first: old == nil || isGuest, byHand: id != autoTo, canCut: !prefs.knowsCut)
         autoTo = nil
         if !before, prefs.tour.moved { Track.send(.guide, detail: "swipe") }
         if prefs.tour.ended { prefs.onboarded = true }
@@ -396,8 +398,17 @@ struct FeedView: View {
     private func endTour() {
         guard tourStep == .react else { return }
         Track.send(.guide, detail: "react")
+        guard !prefs.knowsCut else {
+            prefs.tour.end()
+            prefs.onboarded = true
+            return
+        }
         prefs.tour.react()
-        prefs.onboarded = true
+        Task {
+            // 数が増えるのを見せてから、✂の案内に替える
+            try? await Task.sleep(for: .seconds(1.2))
+            withAnimation(.easeOut(duration: 0.25)) { prefs.tour.invite(true) }
+        }
     }
 
     @discardableResult private func go(_ i: Int, _ items: [Item]) -> String? {
@@ -430,22 +441,15 @@ struct FeedView: View {
     }
 
     private var header: some View {
-        HStack {
-            Logo(size: 20, waveColor: .white)
-            Spacer()
+        HStack(spacing: 0) {
+            // 狭い端末では、切り替えを折り返さずにロゴのほうを縮める
+            Logo()
+            Spacer(minLength: 8)
             CoolSeg(items: ["新着", "今週の人気"], on: Binding(get: { top ? 1 : 0 }, set: { pick($0 == 1) }))
-            Spacer()
-            HStack(spacing: 0) {
-                Button { prefs.guiding = true } label: {
-                    Image(systemName: "questionmark").font(.system(size: 16, weight: .heavy))
-                        .foregroundStyle(Color.ink)
-                        .frame(width: 34, height: 34).background(Color.sun, in: Circle())
-                        .frame(minWidth: 40, minHeight: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("使い方")
-                AccountButton()
-            }
+                .fixedSize()
+                .layoutPriority(1)
+            Spacer(minLength: 8)
+            AccountButton()
         }
         .padding(.horizontal, 16)
         .padding(.top, 4)
@@ -563,6 +567,8 @@ struct FeedSlide: View {
     var onTourNext: () -> Void = {}
     /// 案内の途中でリアクションを押したとき
     var onTourReact: () -> Void = {}
+    /// ✂の案内を押したとき
+    var onTourCut: () -> Void = {}
     @State private var shownHeight: CGFloat = 0
     @State private var fullHeight: CGFloat = 0
 
@@ -610,13 +616,22 @@ struct FeedSlide: View {
             // リアクション（88）と操作（44）の場所にちょうど収める
             SwipeStep(onNext: onTourNext).frame(height: 146)
         } else {
-            ReactionBar(momentId: m.id, counts: m.reactions, tiles: true)
-                .simultaneousGesture(TapGesture().onEnded { onTourReact() })
-                .tourRing(tour == .react, radius: 19)
-                .overlay(alignment: .topTrailing) {
-                    if tour == .react { TourLabel(text: "いいと思ったら押す").offset(x: -10, y: -24).allowsHitTesting(false) }
-                }
-            actions
+            VStack(spacing: arrived == nil ? 14 : 9) {
+                ReactionBar(momentId: m.id, counts: m.reactions, tiles: true)
+                    .simultaneousGesture(TapGesture().onEnded { onTourReact() })
+                    .tourRing(tour == .react, radius: 19)
+                    .overlay(alignment: .topTrailing) {
+                        if tour == .react { TourLabel(text: "いいと思ったら押す").offset(x: -10, y: -24).allowsHitTesting(false) }
+                    }
+                actions
+            }
+            // 場所と押した数を残すため、✂へ誘う間は隠すだけにして、その上に出す
+            .opacity(tour == .cut ? 0 : 1)
+            .allowsHitTesting(tour != .cut)
+            .accessibilityHidden(tour == .cut)
+            .overlay {
+                if tour == .cut { CutStep(onCut: onTourCut) }
+            }
         }
     }
 

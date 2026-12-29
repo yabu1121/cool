@@ -3553,6 +3553,53 @@ button.srow:hover,
 	margin-top: 12px;
 }
 
+/* 初めての人を✂へ誘う間、メニューの✂を囲む */
+[data-tour="cut"] .cut-btn {
+	outline: 2.5px solid var(--ink);
+	outline-offset: 4px;
+}
+
+.tour-under {
+	position: relative;
+}
+
+/* リアクションと操作のあいだは、置かれた場所の間隔に合わせる */
+.tour-under,
+.tour-under > div:first-child {
+	display: flex;
+	flex-direction: column;
+	gap: inherit;
+}
+
+.tour-hidden {
+	visibility: hidden;
+}
+
+.tour-cut {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 16px;
+	color: var(--ink);
+	font-size: 18px;
+	font-weight: 700;
+}
+
+.tour-pick {
+	position: relative;
+	border-radius: 999px;
+}
+
+.tour-pick .tour-label {
+	position: absolute;
+	right: 16px;
+	top: calc(100% - 8px);
+	z-index: 1;
+}
+
 .tour-swipe .fg-key {
 	background: var(--gray);
 }
@@ -4315,36 +4362,12 @@ button.srow:hover,
 	flex: 0 0 38%;
 }
 
-/* フィードの右上：使い方と設定 */
-.fd-corner {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-}
-
 /* 幅の狭いスマホで、設定が右へはみ出さないように */
 @media (max-width: 359px) {
 	.fd-tabs button {
 		padding: 0 9px;
 		font-size: 12px;
 	}
-
-	.fd-corner {
-		gap: 4px;
-	}
-}
-
-.fd-help {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 36px;
-	height: 36px;
-	padding: 0;
-	border: 0;
-	border-radius: 50%;
-	background: var(--yellow);
-	color: var(--ink);
 }
 
 .fg-art {

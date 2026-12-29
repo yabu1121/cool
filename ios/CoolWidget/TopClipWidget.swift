@@ -39,7 +39,7 @@ struct TopClipView: View {
             default: small(c)
             }
         } else if family == .accessoryInline || family == .accessoryCircular || family == .accessoryRectangular {
-            Text("cool")
+            Text("モルソ")
         } else {
             EmptyClip().padding(14)
         }

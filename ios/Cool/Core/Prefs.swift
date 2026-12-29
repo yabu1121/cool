@@ -33,13 +33,25 @@ final class Prefs: ObservableObject {
     /// フィードの案内の途中。フィードを作り直しても続きから出せるよう、ここに置く（アプリを閉じるまで）
     @Published var tour = FeedTour()
 
+    /// フィードで下の✂へ誘っている間。メニューの✂を囲む
+    @Published var invitesCut = false
+
+    /// 前に切り抜いたことがあるか、切り抜く画面の案内が終わったか。どちらでもなければ✂へ誘う
+    var knowsCut: Bool { cutGuided || !Stores.tokens.items.isEmpty }
+
+    /// 曲を選ぶ画面の案内が終わったか。文字を入れるか曲を選ぶと、もう出さない
+    var pickGuided: Bool {
+        get { Shared.defaults.bool(forKey: "cool:pickGuided") }
+        set { Shared.defaults.set(newValue, forKey: "cool:pickGuided") }
+    }
+
     /// 切り抜く画面の案内が終わったか
     var cutGuided: Bool {
         get { Shared.defaults.bool(forKey: "cool:cutGuided") }
         set { Shared.defaults.set(newValue, forKey: "cool:cutGuided") }
     }
 
-    /// 使い方ガイドを開いているか（フィードの「？」と設定の「使い方」）
+    /// 使い方ガイドを開いているか（設定の「使い方」）
     @Published var guiding = false
 
     /// 「新しくなりました」のシートを出した版
@@ -68,6 +80,16 @@ struct Release: Identifiable {
     var id: String { version }
 
     static let all: [Release] = [
+        Release(version: "1.1.0", month: "2026年12月", items: [
+            "アプリの名前が、cool から「モルソ（morceau）」に変わりました。これまでの切り抜きやコレクションは、そのまま使えます",
+            "切り抜く場所を探しやすくなりました。曲のどこへでも飛べるバーが付き、フィードのはさみからは、聴いていた続きで始まります",
+            "フィードと曲の一覧で、古い切り抜きや曲も最後まで見られるようになりました",
+            "切り抜きの長さを変えると、終わりの少し前から聴けるようになりました",
+            "届いた切り抜きが、フィードの先頭でそのまま聴けるようになりました",
+            "さっき聴いた曲から、すぐ切り抜けるようになりました",
+            "届いた曲へのお返しを、そのままLINEで送れるようになりました",
+            "コレクションで、流せない動画のあとに別の曲を選んでも流れるようにしました",
+        ]),
         Release(version: "1.0.3", month: "2026年12月", items: [
             "切り抜きが2タップでできるようになりました。いいところで「今のとこ！」を押すと、そこから15秒が選ばれます",
             "長さは「−5秒」「+5秒」で、すぐ変えられます",

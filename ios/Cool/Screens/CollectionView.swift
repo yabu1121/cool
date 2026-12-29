@@ -263,7 +263,7 @@ struct CollectionView: View {
                         .accessibilityHint("押すと止める・流す")
                         Circle().fill(Color(hex: 0x9AA5AF)).frame(width: 10, height: 10).allowsHitTesting(false)
                     } else {
-                        // 何も乗っていないとき：cool のロゴの円盤がゆっくり回る
+                        // 何も乗っていないとき：アイコンの円盤がゆっくり回る
                         LogoDisc(size: 176 * k, arc: true, spin: !still).accessibilityHidden(true)
                     }
                 }
