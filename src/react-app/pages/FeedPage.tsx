@@ -1,8 +1,8 @@
 import { ChevronRight, CircleQuestionMark, Crown, Ellipsis, Scissors, Send } from "lucide-react";
 import { type MouseEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { api, clock, cutPath, kindOf, momentPath, songLength, type FeedMoment, type Moment } from "../api";
-import { fetchCached, peek, rememberSongs, useCached } from "../cache";
+import { api, clock, cutPath, kindOf, momentPath, songLength, type FeedList, type FeedMoment, type Moment } from "../api";
+import { fetchCached, keep as keepCached, peek, rememberSongs, useCached } from "../cache";
 import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
 import { Chevron, Play } from "../ui/Icons";
@@ -32,11 +32,31 @@ type Tab = "new" | "top";
 type Arrived = { id: string; m: FeedMoment | null; others: Moment[] };
 
 const keyOf = (tab: Tab) => (tab === "new" ? "feed:new" : "rank:moments:week:all");
-const loadFeed = (tab: Tab) => () =>
-	(tab === "new" ? api.feed() : api.rankMoments("week", "all")).then((r) => {
-		rememberSongs(r.moments.map((m) => m.song));
-		return r;
-	});
+
+// 残りがこの枚数になったら、新着の続きを読む（PC の「このあと」が途切れない数）
+const MORE_AHEAD = 10;
+// 続きを続けてこの回数読めなかったら、手元の分だけで先頭へ続ける
+const MORE_TRIES = 3;
+const MORE_RETRY_MS = 2000;
+
+// 読み直すのは新しい30件だけなので、前に読んだ続きを後ろに付け直す。つながらないほど新しい投稿が増えていたら、新しい方だけにする
+const withTail = (fresh: FeedList, old: FeedList | undefined): FeedList => {
+	const lastId = fresh.moments[fresh.moments.length - 1]?.id;
+	const at = old?.moments.findIndex((m) => m.id === lastId) ?? -1;
+	if (!old || at < 0 || at === old.moments.length - 1) return fresh;
+	return { moments: appended(fresh.moments, old.moments.slice(at + 1)), next: old.next };
+};
+
+const appended = (list: FeedMoment[], more: FeedMoment[]) => {
+	const ids = new Set(list.map((m) => m.id));
+	return [...list, ...more.filter((m) => !ids.has(m.id))];
+};
+
+const loadFeed = (tab: Tab) => async (): Promise<FeedList> => {
+	const r = tab === "new" ? withTail(await api.feed(), peek<FeedList>(keyOf(tab))) : await api.rankMoments("week", "all");
+	rememberSongs(r.moments.map((m) => m.song));
+	return r;
+};
 
 // フィードで最後に見ていた1枚。ほかのページから戻ったとき、ここから続ける（タブを閉じるまで）
 let lastSpot: { tab: Tab; id: number; round: number } | null = null;
@@ -217,12 +237,15 @@ const FeedPage = () => {
 	// 戻ってきたときは、前に見ていたタブと1枚から（届いた切り抜きから来たときは先頭から）
 	const [spot] = useState(() => {
 		if (arrivedId || !lastSpot) return null;
-		const cached = peek<{ moments: FeedMoment[] }>(keyOf(lastSpot.tab));
-		return cached ? { tab: lastSpot.tab, active: spotIndex(visibleTo(cached.moments, blockedAuthors.get()), lastSpot) } : null;
+		const cached = peek<FeedList>(keyOf(lastSpot.tab));
+		if (!cached) return null;
+		// 続きが残っているうちは1周ぶんしか並べないので、1周目の同じ1枚へ戻す
+		const at = cached.next ? { ...lastSpot, round: 0 } : lastSpot;
+		return { tab: lastSpot.tab, active: spotIndex(visibleTo(cached.moments, blockedAuthors.get()), at) };
 	});
 	const [tab, setTab] = useState<Tab>(spot?.tab ?? "new");
 	const feedKey = keyOf(tab);
-	const fetched = useCached<{ moments: FeedMoment[] }>(feedKey, loadFeed(tab));
+	const fetched = useCached<FeedList>(feedKey, loadFeed(tab));
 	const [active, setActive] = useState(spot?.active ?? 0);
 	const blocked = blockedAuthors.use();
 	const slides = useRef<(HTMLElement | null)[]>([]);
@@ -247,11 +270,17 @@ const FeedPage = () => {
 	const [reacting, setReacting] = useState<number | null>(null);
 
 	// 出す一覧。見ている途中に読み直した一覧が届いても並びは変えない（今の1枚が別の切り抜きに入れ替わらないように）。先頭にいるときはそのまま差し替える
-	const [held, setHeld] = useState<{ key: string; from: FeedMoment[]; list: FeedMoment[] } | null>(null);
+	// next は、並べた最後の1枚より古い切り抜きを読む位置（もうなければ null）
+	const [held, setHeld] = useState<{ key: string; from: FeedMoment[]; list: FeedMoment[]; next: string | null } | null>(null);
 	const fresh = fetched.data?.moments;
 	if (fresh && (held?.key !== feedKey || held.from !== fresh)) {
 		const keep = held?.key === feedKey && active > 0;
-		setHeld({ key: feedKey, from: fresh, list: keep ? refreshed(held.list, fresh) : fresh });
+		setHeld({
+			key: feedKey,
+			from: fresh,
+			list: keep ? refreshed(held.list, fresh) : fresh,
+			next: keep ? held.next : (fetched.data?.next ?? null),
+		});
 	}
 
 	useEffect(() => {
@@ -287,37 +316,76 @@ const FeedPage = () => {
 		return visibleTo(base, blocked);
 	}, [held, feedKey, tab, blocked, arrived, waiting]);
 	const arrivedMomentId = tab === "new" ? arrived?.m?.id : undefined;
-	const looped = (list?.length ?? 0) > 1;
+	// 新着の続きを、最後に近づいたら裏で読んで後ろに足す。全部読むまでは先頭へ続けない（途中に足すと、2周目の並びがずれるため）
+	const [tries, setTries] = useState(0);
+	const cursor = held?.key === feedKey ? held.next : null;
+	const more = !!cursor && tries < MORE_TRIES;
+	const near = !!list && list.length - active <= MORE_AHEAD;
+	useEffect(() => {
+		if (!more || !near || !cursor) return;
+		let on = true;
+		const timer = setTimeout(() => {
+			api.feed(cursor).then(
+				(r) => {
+					if (!on) return;
+					rememberSongs(r.moments.map((m) => m.song));
+					setTries(0);
+					setHeld((h) => (h?.key === feedKey && h.next === cursor ? { ...h, list: appended(h.list, r.moments), next: r.next ?? null } : h));
+				},
+				() => on && setTries((n) => n + 1),
+			);
+		}, tries * MORE_RETRY_MS);
+		return () => {
+			on = false;
+			clearTimeout(timer);
+		};
+	}, [more, near, cursor, tries, feedKey]);
+	// ほかのページから戻ったときに同じ1枚から続けられるよう、足した分も置いておく
+	useEffect(() => {
+		if (held && held.list.length > held.from.length) keepCached(held.key, { moments: held.list, next: held.next });
+	}, [held]);
+	const looped = more || (list?.length ?? 0) > 1;
 	// 最後に近づいたら、同じ並びをもう一周ぶん後ろに足す（最初へ巻き戻さず、下へ流れ続ける）
 	// 「このあと」から先の1枚を選んだときは、そこまで足してから進む（reach）
 	const [reach, setReach] = useState(0);
-	const rounds = list && looped ? Math.floor((Math.max(active, reach) + 2) / list.length) + 1 : 1;
+	const rounds = list && looped && !more ? Math.floor((Math.max(active, reach) + 2) / list.length) + 1 : 1;
 	const shown = useMemo(() => {
 		if (!list) return null;
 		if (!looped) return list.map((m) => ({ m, round: 0 }));
 		return Array.from({ length: rounds }, (_, round) => list.map((m) => ({ m, round }))).flat();
 	}, [list, looped, rounds]);
 
+	// 見張りは1つを使い続け、足したカードだけを加える。作り直すと、その瞬間にめくった動きを見落として、動画が前の1枚のままになる
+	const watcher = useRef<IntersectionObserver | null>(null);
+	const watched = useRef(new WeakSet<Element>());
 	useEffect(() => {
 		const root = box.current;
-		if (!root || !shown) return;
-		// 付けた直後の最初の通知は、今見えている1枚を知らせるだけなので使わない。
-		// 使うと、下に並びを足したとき（スクロールが動かない裏のタブなど）に、前の1枚へ戻ってしまう
-		let first = true;
+		if (!root) return;
+		// カードごとの最初の通知は、付けたときの位置を知らせるだけなので使わない。
+		// 使うと、並びを替えたとき（スクロールが動かない裏のタブなど）に、前の1枚へ戻ってしまう
+		const told = new WeakSet<Element>();
 		const io = new IntersectionObserver(
 			(entries) => {
-				if (first) {
-					first = false;
-					return;
-				}
 				for (const e of entries) {
-					if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.index));
+					if (!told.has(e.target)) told.add(e.target);
+					else if (e.isIntersecting) setActive(Number((e.target as HTMLElement).dataset.index));
 				}
 			},
 			{ root, threshold: 0.6 },
 		);
-		for (const el of slides.current) if (el) io.observe(el);
-		return () => io.disconnect();
+		watcher.current = io;
+		return () => {
+			io.disconnect();
+			watcher.current = null;
+			watched.current = new WeakSet();
+		};
+	}, []);
+	useEffect(() => {
+		for (const el of slides.current) {
+			if (!el || watched.current.has(el)) continue;
+			watched.current.add(el);
+			watcher.current?.observe(el);
+		}
 	}, [shown]);
 
 	// 戻ってきたときは、前に見ていた1枚の位置までスクロールしておく（最初に並べたときに1回だけ）
@@ -332,12 +400,12 @@ const FeedPage = () => {
 
 	// 次へ進むのはスクロールを待たずに決める（タブが裏だと、見えている1枚の判定が届かないため）。
 	// 裏ではなめらかに動かさない。戻ったときに途中の切り抜きを通って、次々に読み込まないように
-	const pendingGo = useRef<number | null>(null);
+	const pendingGo = useRef<{ to: number; from: number } | null>(null);
 	const go = (i: number) => {
 		if (!slides.current[i]) {
 			// まだ並べていない先の1枚なら、並べてから進む（下の useLayoutEffect）
 			if (looped && i > active) {
-				pendingGo.current = i;
+				pendingGo.current = { to: i, from: active };
 				setReach(i);
 			}
 			return;
@@ -351,10 +419,14 @@ const FeedPage = () => {
 		slides.current[i]?.scrollIntoView({ behavior: document.visibilityState === "visible" ? "smooth" : "auto", block: "start" });
 	};
 	useLayoutEffect(() => {
-		const i = pendingGo.current;
-		if (i === null || !slides.current[i]) return;
-		pendingGo.current = null;
-		go(i);
+		const wait = pendingGo.current;
+		if (!wait) return;
+		// 待っている間に自分で別の1枚へ動いたら、進めない
+		if (wait.from !== active) pendingGo.current = null;
+		else if (slides.current[wait.to]) {
+			pendingGo.current = null;
+			go(wait.to);
+		}
 	});
 	// 区間を流し終えたら次の切り抜きへ（最後のあとは下に足した一周目が続く）。設定で切っているときと、1件しかないときはその区間をくり返す
 	const advance = autoNext.use();
@@ -501,6 +573,7 @@ const FeedPage = () => {
 
 	const pickTab = (t: Tab) => {
 		setTab(t);
+		setTries(0);
 		setActive(0);
 		box.current?.scrollTo({ top: 0 });
 	};
@@ -578,10 +651,17 @@ const FeedPage = () => {
 				/>
 			)}
 			{/* スマホのブラウザは、いちばん上で下に引っぱると読み直す */}
-			<PullToRefresh enabled={!wide} scroller={feedScroller} onRefresh={() => fetched.reload()} />
+			<PullToRefresh
+				enabled={!wide}
+				scroller={feedScroller}
+				onRefresh={() => {
+					setTries(0);
+					return fetched.reload();
+				}}
+			/>
 			<div className="feedbox" ref={box} role="feed" aria-label="切り抜き" aria-busy={!list}>
 				{fetched.error && <p className="error slide">{fetched.error}</p>}
-				{!list && !fetched.error && <p className="muted slide">読み込み中…</p>}
+				{(!list || (list.length === 0 && more)) && !fetched.error && <p className="muted slide">読み込み中…</p>}
 				{/* 使い方ガイドは動画の上に重なるので、閉じるまで動画を流さない */}
 				{stageClip && !guiding && (
 					<Stage
@@ -595,7 +675,7 @@ const FeedPage = () => {
 						onSkip={next}
 					/>
 				)}
-				{list && list.length === 0 && (
+				{list && list.length === 0 && !more && (
 					<div className="slide" style={{ justifyContent: "center", alignItems: "center", textAlign: "center" }}>
 						<EmptyArt size={140} />
 						<p className="muted">まだ切り抜きがありません。</p>
@@ -656,9 +736,9 @@ const FeedPage = () => {
 					);
 					const upcoming =
 						wide && list && Math.abs(i - active) <= 1
-							? Array.from({ length: Math.min(UPCOMING, looped ? UPCOMING : list.length - 1 - i) }, (_, n) => {
+							? Array.from({ length: Math.max(0, Math.min(UPCOMING, looped && !more ? UPCOMING : list.length - 1 - i)) }, (_, n) => {
 									const at = i + n + 1;
-									return { at, m: looped ? list[at % list.length] : list[at] };
+									return { at, m: looped && !more ? list[at % list.length] : list[at] };
 								}).filter((x) => x.m)
 							: [];
 					return (
