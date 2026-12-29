@@ -2099,6 +2099,12 @@ button.srow:hover,
 	border-radius: 20px;
 }
 
+.sg-songbar {
+	width: 100%;
+	max-width: 560px;
+	margin: 0 auto;
+}
+
 .sg-stage {
 	display: flex;
 	align-items: center;
@@ -2695,6 +2701,10 @@ button.srow:hover,
 
 	.sg-video .video {
 		border-radius: 22px;
+	}
+
+	.sg-songbar {
+		max-width: none;
 	}
 
 	.sg-clips-card {

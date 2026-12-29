@@ -26,6 +26,7 @@ import { cutGuideSeen, markCutGuideSeen } from "../ui/guideStore";
 import { Check, Chevron, NavIcon, Pause, Play } from "../ui/Icons";
 import { NAV_ICONS } from "../ui/navIcons";
 import MomentMenu from "../ui/MomentMenu";
+import RangeProgress from "../ui/RangeProgress";
 import ReactionBar from "../ui/ReactionBar";
 import VideoPicker from "../ui/VideoPicker";
 import { useReplying } from "../reply";
@@ -713,6 +714,13 @@ const SongPage = () => {
 		</>
 	);
 
+	// 曲全体のバー：離れたところへ一気に飛ぶ。選んだあとは場所が決まっているので出さない
+	const songBar = current && !draft && !posted && (
+		<div className="sg-songbar">
+			<RangeProgress start={0} end={Math.floor(duration)} now={now} onSeek={seek} label="曲全体の再生位置" />
+		</div>
+	);
+
 	const video = current ? (
 		<div className="sg-video boom">
 			<div className="video tappable" onClick={togglePlay}>
@@ -762,6 +770,7 @@ const SongPage = () => {
 						)}
 					</SongHead>
 					{video}
+					{songBar}
 					{current && <section className="sg-clips-card boom">{clipList()}</section>}
 				</div>
 				<section className="sg-panel" aria-label="切り抜く">
@@ -797,6 +806,7 @@ const SongPage = () => {
 			</SongHead>
 			<div className={`sg-middle ${current ? "" : "picking"}`}>
 				{video}
+				{songBar}
 				{current && stage}
 			</div>
 			{current && (

@@ -7,12 +7,13 @@ type Props = {
 	now: number;
 	live?: boolean;
 	onSeek: (t: number) => void;
+	label?: string;
 	/** 左に置く札（フィードの「今週 N位」） */
 	children?: ReactNode;
 };
 
 // 切り抜きの区間の中での進み。左に始まり、右に終わり。押す・なぞると区間の中の位置へ動かす
-const RangeProgress = ({ start, end, now, live = true, onSeek, children }: Props) => {
+const RangeProgress = ({ start, end, now, live = true, onSeek, label = "区間の中の再生位置", children }: Props) => {
 	const bar = useRef<HTMLDivElement>(null);
 	const len = Math.max(1, end - start);
 	const t = Math.min(end, Math.max(start, now));
@@ -31,7 +32,7 @@ const RangeProgress = ({ start, end, now, live = true, onSeek, children }: Props
 				className="fd-bar"
 				role="slider"
 				tabIndex={live ? 0 : -1}
-				aria-label="区間の中の再生位置"
+				aria-label={label}
 				aria-valuemin={start}
 				aria-valuemax={end}
 				aria-valuenow={Math.floor(t)}

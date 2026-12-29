@@ -1,6 +1,6 @@
 import { ChevronRight, CircleQuestionMark, Crown, Ellipsis, Scissors, Send } from "lucide-react";
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { Link, useParams } from "react-router";
+import { type MouseEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Link, useNavigate, useParams } from "react-router";
 import { api, clock, cutPath, kindOf, momentPath, songLength, type FeedList, type FeedMoment, type Moment } from "../api";
 import { fetchCached, keep as keepCached, peek, rememberSongs, useCached } from "../cache";
 import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
@@ -231,6 +231,7 @@ const Upcoming = ({ items, onGo }: { items: { at: number; m: FeedMoment }[]; onG
 
 const FeedPage = () => {
 	const { id: arrivedId } = useParams();
+	const navigate = useNavigate();
 	const [arrivedState, setArrived] = useState<Arrived | null>(null);
 	const arrived = arrivedId && arrivedState?.id === arrivedId ? arrivedState : null;
 	// 戻ってきたときは、前に見ていたタブと1枚から（届いた切り抜きから来たときは先頭から）
@@ -606,6 +607,15 @@ const FeedPage = () => {
 		player.current?.playFrom(t);
 	};
 
+	// 聴いていたところの続きから切り抜けるように、今の位置を付けて開く
+	const cutFromHere = (e: MouseEvent, m: FeedMoment) => {
+		if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+		e.preventDefault();
+		// めくった直後は、前の1枚の位置が残っていることがある
+		const at = Math.min(m.endSeconds, Math.max(m.seconds, playhead.get()));
+		navigate(cutPath(m.song.id, videoOf(m), Math.floor(at)));
+	};
+
 	return (
 		<>
 			<header className="feed-head">
@@ -701,7 +711,7 @@ const FeedPage = () => {
 								友だちに送る
 							</button>
 							<VolumeControl videoMuted={videoMuted} onUnmuteVideo={() => player.current?.unmute()} />
-							<Link to={songLink} className="fd-round" aria-label="この曲で切り抜く">
+							<Link to={songLink} className="fd-round" aria-label="この曲で切り抜く" onClick={(e) => isActive && cutFromHere(e, m)}>
 								<Scissors size={19} aria-hidden="true" />
 							</Link>
 							<button type="button" className="fd-round" aria-label="その他" aria-expanded={menuAt === i} onClick={() => setMenuAt(menuAt === i ? null : i)}>
