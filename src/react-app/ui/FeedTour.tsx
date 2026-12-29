@@ -1,9 +1,10 @@
-import { ArrowUp, Pointer, Volume2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Pointer, Scissors, Volume2 } from "lucide-react";
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 
 // 初めての人への案内。本物のフィードの中で、動画の下（リアクションと操作の場所）に1つずつ出す。
-// 音を出す → 上になぞって次の曲 → 3曲目でリアクション。無視してなぞっても、ふつうに使える
-export type TourStep = "sound" | "swipe" | "react";
+// 音を出す → 上になぞって次の曲 → 2曲目でリアクション → 下の✂で好きな曲を切り抜く。無視してなぞっても、ふつうに使える
+export type TourStep = "sound" | "swipe" | "react" | "cut";
 
 export const SoundStep = ({ onSound }: { onSound: () => void }) => (
 	<div className="tour-step">
@@ -27,7 +28,7 @@ export const SwipeStep = ({ wide, onNext }: { wide: boolean; onNext: () => void 
 					<Pointer size={44} />
 				</span>
 			)}
-			{wide ? "↓ キーで次の曲" : "上になぞって次の曲"}
+			{wide ? "↓ キーかスクロールで次の曲" : "上になぞって次の曲"}
 		</button>
 	</div>
 );
@@ -41,5 +42,28 @@ export const ReactStep = ({ on, onReact, children }: { on: boolean; onReact: () 
 			</span>
 		)}
 		{children}
+	</div>
+);
+
+// メニューの✂へ誘う。PC は✂が動画のすぐ隣で指せないので、ここにもボタンを出す。
+// リアクションと操作は、場所と押した数を残すために隠すだけにして、その上に出す
+export const CutStep = ({ on, wide, children }: { on: boolean; wide: boolean; children: ReactNode }) => (
+	<div className="tour-under">
+		<div className={on ? "tour-hidden" : undefined}>{children}</div>
+		{on &&
+			(wide ? (
+				<div className="tour-cut" role="status">
+					好きな曲を切り抜いてみる
+					<Link to="/post" className="btn yellow block">
+						<Scissors size={20} aria-hidden="true" />
+						曲を選ぶ
+					</Link>
+				</div>
+			) : (
+				<Link to="/post" className="tour-cut">
+					好きな曲を切り抜いてみる
+					<ArrowDown className="tour-hand" size={34} aria-hidden="true" />
+				</Link>
+			))}
 	</div>
 );

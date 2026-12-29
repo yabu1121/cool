@@ -47,13 +47,13 @@ const endClip = (page: Page) =>
 const firstVisit = async (page: Page) =>
 	page.addInitScript(() => {
 		if (sessionStorage.getItem("cleared")) return;
-		localStorage.removeItem("cool:feed-guide-seen");
+		for (const key of ["feed", "cut", "pick"]) localStorage.removeItem(`cool:${key}-guide-seen`);
 		sessionStorage.setItem("cleared", "1");
 	});
 
 const openGuide = async (page: Page) => {
-	await page.goto("/");
-	await page.getByRole("button", { name: "使い方" }).click();
+	await page.goto("/settings/help");
+	await page.getByRole("button", { name: "使い方ガイドを見る" }).click();
 	return page.getByRole("dialog");
 };
 
@@ -61,9 +61,13 @@ const slide = (page: Page, i: number) => page.locator(`.slide[data-index="${i}"]
 const sound = (page: Page) => page.getByRole("button", { name: "音を出す" });
 const swipe = (page: Page) => page.getByRole("button", { name: /次の曲$/ });
 const react = (page: Page) => page.getByText("いいと思ったら押す");
+const cut = (page: Page) => page.getByText("好きな曲を切り抜いてみる");
+const pick = (page: Page) => page.getByText("好きな曲の名前を入れる");
+// 案内は、少しのあいだ見えていないと「見せた」と数えない
+const look = (page: Page) => page.waitForTimeout(1000);
 const down = (page: Page) => page.keyboard.press("ArrowDown");
 
-test("a first visit plays at once and teaches sound, next clip, then reactions", async ({ page }) => {
+test("a first visit plays at once and leads from sound to cutting a song", async ({ page }) => {
 	await firstVisit(page);
 	await page.goto("/");
 	// 説明を挟まず、音なしで流れ始める
@@ -78,21 +82,28 @@ test("a first visit plays at once and teaches sound, next clip, then reactions",
 	await swipe(page).click();
 	await expect(slide(page, 1)).toBeInViewport({ ratio: 0.9 });
 	await expect(slide(page, 1).getByRole("button", { name: "友だちに送る" })).toBeVisible();
-	await expect(react(page)).toHaveCount(0);
-
-	await down(page);
 	await expect(react(page)).toBeInViewport();
-	await slide(page, 2)
+	// 送っている途中で押すと、Playwright が押す場所を探して画面を動かしてしまう
+	await expect.poll(async () => (await slide(page, 1).boundingBox())?.y).toBe(0);
+	await slide(page, 1)
 		.getByRole("button", { name: /^カッケー！/ })
 		.click();
 	await expect(react(page)).toHaveCount(0);
-	await expect(slide(page, 2).getByRole("button", { name: "カッケー！ 1" })).toHaveAttribute("aria-pressed", "true");
-	// 押したものを戻す
-	await slide(page, 2)
-		.getByRole("button", { name: /^カッケー！/ })
-		.click();
+	// 数が増えたのを見せてから、✂へ誘う
+	await expect(slide(page, 1).getByRole("button", { name: "カッケー！ 1" })).toHaveAttribute("aria-pressed", "true");
+	await expect(cut(page)).toBeInViewport();
+	await expect(slide(page, 1).getByRole("button", { name: "友だちに送る" })).toBeHidden();
+	await expect(page.locator(".cut-btn:visible")).toHaveCSS("outline-style", "solid");
+	await page.locator(".cut-btn:visible").click();
 
-	await page.reload();
+	await expect(pick(page)).toBeInViewport();
+	await page.getByRole("searchbox").or(page.getByPlaceholder("曲名か YouTube のリンク")).first().fill("a");
+	await expect(pick(page)).toHaveCount(0);
+	await page.goto("/post");
+	await expect(page.getByRole("heading", { name: "どの曲を切り抜く？" })).toBeVisible();
+	await expect(pick(page)).toHaveCount(0);
+
+	await page.goto("/");
 	await expect(slide(page, 0).getByRole("button", { name: "友だちに送る" })).toBeVisible();
 	await expect(sound(page)).toHaveCount(0);
 });
@@ -124,11 +135,47 @@ test("ignoring the steps still works, and each one goes away", async ({ page }) 
 	await expect(slide(page, 1)).toBeInViewport({ ratio: 0.9 });
 	await expect(sound(page)).toHaveCount(0);
 	await expect(swipe(page)).toHaveCount(0);
-	await down(page);
 	await expect(react(page)).toBeVisible();
+	await look(page);
+	await down(page);
+	await expect(slide(page, 2)).toBeInViewport({ ratio: 0.9 });
+	await expect(react(page)).toHaveCount(0);
+	await expect(cut(page)).toBeVisible();
+	await look(page);
 	await down(page);
 	await expect(slide(page, 3)).toBeInViewport({ ratio: 0.9 });
+	await expect(cut(page)).toHaveCount(0);
+	await expect(slide(page, 3).getByRole("button", { name: "友だちに送る" })).toBeVisible();
+	await expect(page.locator(".cut-btn:visible")).toHaveCSS("outline-style", "none");
+});
+
+test("people who have cut before are not led to cutting", async ({ page }) => {
+	await firstVisit(page);
+	await page.addInitScript(() => localStorage.setItem("cool:tokens", JSON.stringify({ 1: "t" })));
+	await page.goto("/");
+	await expect(sound(page)).toBeVisible();
+	await down(page);
+	await expect(react(page)).toBeVisible();
+	await look(page);
+	await down(page);
+	await expect(slide(page, 2)).toBeInViewport({ ratio: 0.9 });
 	await expect(react(page)).toHaveCount(0);
+	await expect(cut(page)).toHaveCount(0);
+	await page.goto("/post");
+	await expect(page.getByRole("heading", { name: "どの曲を切り抜く？" })).toBeVisible();
+	await expect(pick(page)).toHaveCount(0);
+});
+
+test("scrolling with a wheel goes to the next clip on desktop", async ({ page, isMobile }) => {
+	test.skip(isMobile, "スマホにはホイールがない");
+	await firstVisit(page);
+	await page.goto("/");
+	await sound(page).click();
+	await expect(page.getByRole("button", { name: "↓ キーかスクロールで次の曲" })).toBeVisible();
+	await page.mouse.move(700, 600);
+	await page.mouse.wheel(0, 900);
+	await expect(slide(page, 1)).toBeInViewport({ ratio: 0.9 });
+	await expect(react(page)).toBeVisible();
 });
 
 test("a clip that ends by itself does not count as going next", async ({ page }) => {
@@ -189,14 +236,6 @@ test("the guide goes back and forth with buttons and arrow keys", async ({ page 
 	await expect(guide.getByRole("heading", { name: /次の曲/ })).toBeVisible();
 });
 
-test("the help button opens the guide any time", async ({ page }) => {
-	await page.goto("/");
-	await expect(page.locator('.slide[data-index="0"]')).toBeVisible();
-	await expect(page.getByRole("dialog")).toHaveCount(0);
-	await page.getByRole("button", { name: "使い方" }).click();
-	await expect(page.getByRole("dialog").getByRole("heading", { name: /次の曲/ })).toBeVisible();
-});
-
 test("the guide fits on short screens", async ({ page }, info) => {
 	const width = info.project.name === "phone" ? 320 : 1024;
 	await page.setViewportSize({ width, height: 568 });
@@ -212,4 +251,16 @@ test("the guide fits on short screens", async ({ page }, info) => {
 		expect(words.y + words.height).toBeLessThanOrEqual(dots.y + 1);
 		if (i < 3) await next.click();
 	}
+});
+
+test("a step passed in a flash is shown again on the next clip", async ({ page }) => {
+	await firstVisit(page);
+	await page.goto("/");
+	await expect(sound(page)).toBeVisible();
+	await down(page);
+	await expect(react(page)).toBeVisible();
+	await down(page);
+	await expect(slide(page, 2)).toBeInViewport({ ratio: 0.9 });
+	await expect(react(page)).toBeVisible();
+	await expect(cut(page)).toHaveCount(0);
 });
