@@ -430,11 +430,14 @@ struct FeedView: View {
     }
 
     private var header: some View {
-        HStack {
-            Logo(size: 20, waveColor: .white)
-            Spacer()
+        HStack(spacing: 0) {
+            // 狭い端末では、切り替えを折り返さずにロゴのほうを縮める
+            Logo()
+            Spacer(minLength: 8)
             CoolSeg(items: ["新着", "今週の人気"], on: Binding(get: { top ? 1 : 0 }, set: { pick($0 == 1) }))
-            Spacer()
+                .fixedSize()
+                .layoutPriority(1)
+            Spacer(minLength: 8)
             HStack(spacing: 0) {
                 Button { prefs.guiding = true } label: {
                     Image(systemName: "questionmark").font(.system(size: 16, weight: .heavy))
