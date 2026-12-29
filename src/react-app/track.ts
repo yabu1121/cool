@@ -1,7 +1,7 @@
 import { deviceId } from "./api";
 
 // 使われ方の記録。どこで帰っているかを見るためだけに使い、サーバーでは端末 ID のハッシュで数える
-export type EventName = "visit" | "feed_view" | "feed_complete" | "post_open" | "song_open" | "clip_mark" | "clip_post" | "share" | "share_open";
+export type EventName = "visit" | "feed_view" | "feed_complete" | "post_open" | "song_open" | "clip_mark" | "clip_post" | "share" | "share_open" | "guide";
 
 type Event = { name: EventName; momentId?: number; songId?: string; detail?: string };
 

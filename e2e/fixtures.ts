@@ -27,10 +27,10 @@ const FAKE_YT = `
 export const test = base.extend({
 	page: async ({ page }, provide) => {
 		await page.route("https://www.youtube.com/iframe_api", (r) => r.fulfill({ contentType: "text/javascript", body: FAKE_YT }));
-		// 初めて来たときの案内とフィードの見かたは、ほかのテストの操作をふさぐので見たことにしておく（settings.spec.ts と feed-guide.spec.ts で確かめる）
+		// 初めての人への案内は、ほかのテストの画面を変えるので見たことにしておく（feed-guide.spec.ts と cut-guide.spec.ts で確かめる）
 		await page.addInitScript(() => {
-			localStorage.setItem("cool:welcome-seen", "1");
 			localStorage.setItem("cool:feed-guide-seen", "1");
+			localStorage.setItem("cool:cut-guide-seen", "1");
 		});
 		await provide(page);
 		// 差し替えの中で本物の応答を待っているあいだにテストが終わると、次のテストの失敗として出る（CI のように遅いと起きる）
