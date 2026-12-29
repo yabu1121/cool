@@ -50,7 +50,9 @@ struct SwipeStep: View {
                     .symbolEffect(.bounce.up, options: .repeating, isActive: !still)
                 Text("上になぞって次の曲").font(AppFont.jp(18))
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // 画面の低い iPhone でも、下の「切り抜く」に文字が隠れないよう上に寄せる
+            .padding(.top, 4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
