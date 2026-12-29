@@ -10,7 +10,18 @@ const MomentMenu = ({ moment, song, mine = false, onDelete }: Props) => {
 	const [mode, setMode] = useState<"closed" | "menu" | "report" | "block" | "delete">("closed");
 	const [busy, setBusy] = useState(false);
 	const [sending, setSending] = useState(false);
+	const [error, setError] = useState<string | null>(null);
 	const reported = reportedMoments.use().includes(moment.id);
+
+	const failed = error && (
+		<span className="error small" role="alert">
+			{error}
+		</span>
+	);
+	const back = () => {
+		setError(null);
+		setMode("menu");
+	};
 
 	if (mode === "closed") {
 		return (
@@ -31,15 +42,21 @@ const MomentMenu = ({ moment, song, mine = false, onDelete }: Props) => {
 						key={r}
 						type="button"
 						onClick={async () => {
-							await api.report(moment.id, r).catch(() => undefined);
-							reportedMoments.add(moment.id);
-							setMode("closed");
+							setError(null);
+							try {
+								await api.report(moment.id, r);
+								reportedMoments.add(moment.id);
+								setMode("closed");
+							} catch (e) {
+								setError(e instanceof Error ? e.message : "報告できませんでした");
+							}
 						}}
 					>
 						{r}
 					</button>
 				))}
-				<button type="button" onClick={() => setMode("menu")}>
+				{failed}
+				<button type="button" onClick={back}>
 					やめる
 				</button>
 			</span>
@@ -56,14 +73,20 @@ const MomentMenu = ({ moment, song, mine = false, onDelete }: Props) => {
 					style={{ background: "#B3261E", color: "#FFFFFF" }}
 					onClick={async () => {
 						setBusy(true);
-						await onDelete?.().catch(() => undefined);
+						setError(null);
+						try {
+							await onDelete?.();
+							setMode("closed");
+						} catch (e) {
+							setError(e instanceof Error ? e.message : "削除できませんでした");
+						}
 						setBusy(false);
-						setMode("closed");
 					}}
 				>
 					削除する
 				</button>
-				<button type="button" onClick={() => setMode("menu")}>
+				{failed}
+				<button type="button" onClick={back}>
 					やめる
 				</button>
 			</span>

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { save } from "./save";
 
 export const createListStore = <T>(key: string) => {
 	const listeners = new Set<() => void>();
@@ -12,7 +13,7 @@ export const createListStore = <T>(key: string) => {
 	let snapshot = read();
 	const write = (next: T[]) => {
 		snapshot = next;
-		localStorage.setItem(key, JSON.stringify(next));
+		save(key, JSON.stringify(next));
 		for (const l of listeners) l();
 	};
 	const subscribe = (l: () => void) => {
@@ -35,55 +36,6 @@ export const createListStore = <T>(key: string) => {
 	};
 };
 
-const volumeListeners = new Set<() => void>();
-const readVolume = () => {
-	const v = Number(localStorage.getItem("cool:volume"));
-	return Number.isFinite(v) && localStorage.getItem("cool:volume") !== null ? Math.min(100, Math.max(0, v)) : 100;
-};
-let volumeSnapshot = readVolume();
-
-export const volume = {
-	get: () => volumeSnapshot,
-	set: (v: number) => {
-		volumeSnapshot = Math.round(Math.min(100, Math.max(0, v)));
-		localStorage.setItem("cool:volume", String(volumeSnapshot));
-		for (const l of volumeListeners) l();
-	},
-	use: () =>
-		useSyncExternalStore(
-			(l) => {
-				volumeListeners.add(l);
-				return () => {
-					volumeListeners.delete(l);
-				};
-			},
-			() => volumeSnapshot,
-		),
-};
-
-// 区間を流し終えたら次の切り抜きへ進むか（切ると、同じ区間をくり返す）。決めていなければ進む
-const autoNextListeners = new Set<() => void>();
-let autoNextSnapshot = localStorage.getItem("cool:autoNext") !== "off";
-
-export const autoNext = {
-	get: () => autoNextSnapshot,
-	set: (on: boolean) => {
-		autoNextSnapshot = on;
-		localStorage.setItem("cool:autoNext", on ? "on" : "off");
-		for (const l of autoNextListeners) l();
-	},
-	use: () =>
-		useSyncExternalStore(
-			(l) => {
-				autoNextListeners.add(l);
-				return () => {
-					autoNextListeners.delete(l);
-				};
-			},
-			() => autoNextSnapshot,
-		),
-};
-
 // localStorage に置く1つの値。変わったら使っている部品に知らせる
 const createValue = <T>(key: string, read: (raw: string | null) => T, write: (v: T) => string) => {
 	const listeners = new Set<() => void>();
@@ -99,11 +51,7 @@ const createValue = <T>(key: string, read: (raw: string | null) => T, write: (v:
 		get: () => snapshot,
 		set: (v: T) => {
 			snapshot = v;
-			try {
-				localStorage.setItem(key, write(v));
-			} catch {
-				// 保存できなくても、開いている間は効かせる
-			}
+			save(key, write(v));
 			for (const l of listeners) l();
 		},
 		use: () =>
@@ -118,6 +66,27 @@ const createValue = <T>(key: string, read: (raw: string | null) => T, write: (v:
 			),
 	};
 };
+
+const storedVolume = createValue(
+	"cool:volume",
+	(raw) => {
+		const v = Number(raw);
+		return raw !== null && Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 100;
+	},
+	String,
+);
+
+export const volume = {
+	...storedVolume,
+	set: (v: number) => storedVolume.set(Math.round(Math.min(100, Math.max(0, v)))),
+};
+
+// 区間を流し終えたら次の切り抜きへ進むか（切ると、同じ区間をくり返す）。決めていなければ進む
+export const autoNext = createValue(
+	"cool:autoNext",
+	(raw) => raw !== "off",
+	(on) => (on ? "on" : "off"),
+);
 
 // 区間を何回流してから次の切り抜きへ進むか（1〜3）
 export const repeatCount = createValue(

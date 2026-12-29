@@ -141,17 +141,32 @@ export type SongRanking = {
 
 const DEVICE_KEY = "cool:device";
 
+let unsavedId: string | null = null;
+
 export const deviceId = () => {
-	let id = localStorage.getItem(DEVICE_KEY);
-	if (!id) {
-		id = crypto.randomUUID();
-		localStorage.setItem(DEVICE_KEY, id);
+	try {
+		let id = localStorage.getItem(DEVICE_KEY);
+		if (!id) {
+			id = unsavedId ?? crypto.randomUUID();
+			localStorage.setItem(DEVICE_KEY, id);
+		}
+		return id;
+	} catch {
+		// 保存できないブラウザでは、開いている間だけ同じ番号を使う
+		unsavedId ??= crypto.randomUUID();
+		return unsavedId;
 	}
-	return id;
 };
 
+// 圏外などで届かなかったとき、ブラウザの英語の文（Failed to fetch）をそのまま出さない
+const send = (path: string, init?: RequestInit) =>
+	fetch(path, init).catch((e: unknown) => {
+		if (e instanceof DOMException && e.name === "AbortError") throw e;
+		throw new Error("通信できませんでした。電波のよいところで、もう一度試してください");
+	});
+
 const request = async <T>(path: string, init?: RequestInit): Promise<T> => {
-	const res = await fetch(path, init);
+	const res = await send(path, init);
 	const data = await res.json().catch(() => ({}));
 	if (!res.ok) {
 		throw new Error((data as { error?: string }).error ?? "通信に失敗しました");
@@ -190,7 +205,7 @@ export const api = {
 	// before に前の返事の next を渡すと、その続きを読む（最後まで読んだら next は null）
 	feed: (before?: string) => request<FeedList>(`/api/moments${before ? `?before=${before}` : ""}`),
 	song: async (id: string, known?: Song) => {
-		const res = await fetch(`/api/songs/${id}`);
+		const res = await send(`/api/songs/${id}`);
 		if (res.status === 502) {
 			const song = known?.id === id ? known : await lookupItunes(id).catch(() => null);
 			if (song) await request<{ ok: true }>("/api/songs", sendJson("POST", { song }));

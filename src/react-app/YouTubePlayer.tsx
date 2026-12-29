@@ -67,7 +67,7 @@ let apiReady: Promise<YTNamespace> | null = null;
 
 const loadApi = () => {
 	if (apiReady) return apiReady;
-	apiReady = new Promise((resolve) => {
+	apiReady = new Promise((resolve, reject) => {
 		if (window.YT?.Player) {
 			resolve(window.YT);
 			return;
@@ -79,6 +79,12 @@ const loadApi = () => {
 		};
 		const script = document.createElement("script");
 		script.src = "https://www.youtube.com/iframe_api";
+		script.onerror = () => {
+			// 失敗を持ち続けると、読み込み直すまでどの曲も流せない。次にプレーヤーを置いたときに読み直す
+			script.remove();
+			apiReady = null;
+			reject(new Error("youtube api"));
+		};
 		document.head.appendChild(script);
 	});
 	return apiReady;
@@ -103,6 +109,8 @@ type Props = {
 	onTick: (seconds: number, playing: boolean) => void;
 	onMuted: (muted: boolean) => void;
 	onUnplayable: () => void;
+	/** YouTube の部品そのものを読み込めなかったとき（通信断や、広告を止める設定など） */
+	onApiError?: () => void;
 	/** 区間の終わり（か動画の終わり）まで流れたとき。渡すと、くり返しの前に呼ぶ */
 	onLoopEnd?: () => void;
 	volume?: number;
@@ -110,237 +118,243 @@ type Props = {
 	startMuted?: boolean;
 };
 
-const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop, onTick, onMuted, onUnplayable, onLoopEnd, volume, startMuted }, ref) => {
-	const holder = useRef<HTMLDivElement>(null);
-	const player = useRef<YTPlayer | null>(null);
-	const ready = useRef(false);
-	const startRef = useRef(startAt);
-	const videoRef = useRef(videoId);
-	const loaded = useRef<string | null>(null);
-	const loadedAt = useRef(0);
-	// 人が止めたかどうか（止めたものを、表に戻ったときに勝手に流さないため）
-	const userPaused = useRef(false);
-	const loopRef = useRef(loop);
-	const tickRef = useRef(onTick);
-	const mutedRef = useRef(onMuted);
-	const errorRef = useRef(onUnplayable);
-	const loopEndRef = useRef(onLoopEnd);
-	const volumeRef = useRef(volume);
-	const startMutedRef = useRef(startMuted);
-	// 準備ができる前に「音を出す」が押されたか。準備ができたら音つきで流す
-	const soundWanted = useRef(false);
+const YouTubePlayer = forwardRef<PlayerHandle, Props>(
+	({ videoId, startAt, loop, onTick, onMuted, onUnplayable, onApiError, onLoopEnd, volume, startMuted }, ref) => {
+		const holder = useRef<HTMLDivElement>(null);
+		const player = useRef<YTPlayer | null>(null);
+		const ready = useRef(false);
+		const startRef = useRef(startAt);
+		const videoRef = useRef(videoId);
+		const loaded = useRef<string | null>(null);
+		const loadedAt = useRef(0);
+		// 人が止めたかどうか（止めたものを、表に戻ったときに勝手に流さないため）
+		const userPaused = useRef(false);
+		const loopRef = useRef(loop);
+		const tickRef = useRef(onTick);
+		const mutedRef = useRef(onMuted);
+		const errorRef = useRef(onUnplayable);
+		const apiErrorRef = useRef(onApiError);
+		const loopEndRef = useRef(onLoopEnd);
+		const volumeRef = useRef(volume);
+		const startMutedRef = useRef(startMuted);
+		// 準備ができる前に「音を出す」が押されたか。準備ができたら音つきで流す
+		const soundWanted = useRef(false);
 
-	useEffect(() => {
-		startRef.current = startAt;
-		videoRef.current = videoId;
-		loopRef.current = loop;
-		tickRef.current = onTick;
-		mutedRef.current = onMuted;
-		errorRef.current = onUnplayable;
-		loopEndRef.current = onLoopEnd;
-	});
-
-	// 自動再生が止められたら、音を消して流し直す（ブラウザは触っていない音つき再生を止めることがある）
-	const graceTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-	// 流し直すのは動画1本につき1回だけ（省電力モードなど、音なしでも止められるときにくり返さないように）
-	const retried = useRef(false);
-	const playMuted = (p: YTPlayer, why: string) => {
-		clearTimeout(graceTimer.current);
-		// 人が止めたものは、止められたと見なして流し直さない
-		if (userPaused.current || retried.current) return;
-		retried.current = true;
-		debug("autoplay blocked, muting", { why, state: p.getPlayerState() });
-		p.mute();
-		p.playVideo();
-		mutedRef.current(true);
-	};
-	const watchAutoplay = (p: YTPlayer) => {
-		clearTimeout(graceTimer.current);
-		retried.current = false;
-		graceTimer.current = setTimeout(() => {
-			const state = p.getPlayerState();
-			if (state === PLAYING || state === BUFFERING) return;
-			playMuted(p, "timeout");
-		}, BLOCKED_FALLBACK_MS);
-	};
-
-	// プレーヤーは1回だけ作る。動画が変わったら下の effect で読み込み直す
-	useEffect(() => {
-		let cancelled = false;
-		let ticker: ReturnType<typeof setInterval> | undefined;
-		const mount = document.createElement("div");
-		holder.current?.appendChild(mount);
-
-		// 区間の終わりを見る。タブが裏だとタイマーが間引かれるので、表に戻ったときにもすぐ見る
-		const check = (p: YTPlayer) => {
-			const t = p.getCurrentTime();
-			const state = p.getPlayerState();
-			const range = loopRef.current;
-			// 次の動画を頼んでも、読み込まれるまでは前の動画の位置が返る。そこに新しい区間を当てると、
-			// 前の動画を巻き戻したり（ループに聞こえる）、さらに次へ進んだりするので、切り替わるまで待つ
-			const actual = p.getVideoData?.()?.video_id;
-			if (actual && loaded.current && actual !== loaded.current) {
-				if (Date.now() - loadedAt.current > RELOAD_RETRY_MS) {
-					debug("video not switched, reloading", { actual, want: loaded.current });
-					loadedAt.current = Date.now();
-					p.loadVideoById({ videoId: loaded.current, startSeconds: startRef.current ?? 0 });
-				}
-				return;
-			}
-			if (range && (t >= range.end || state === ENDED)) {
-				debug("range end", { t, range, state });
-				p.seekTo(range.start, true);
-				if (state === ENDED) p.playVideo();
-				loopEndRef.current?.();
-			}
-			// シークの直後の読み込み中（BUFFERING）も流れている扱いにする（ボタンが一瞬 ▶ に戻らないように）
-			tickRef.current(t, state === PLAYING || state === BUFFERING);
-		};
-		const onVisible = () => {
-			debug("visibilitychange");
-			const p = player.current;
-			if (document.visibilityState !== "visible" || !p || !ready.current) return;
-			check(p);
-			// 裏にいる間に始められなかった再生を、戻ったときに流す（人が止めたものは流さない）
-			const state = p.getPlayerState();
-			if (!userPaused.current && (state === PAUSED || state === CUED || state === UNSTARTED)) {
-				debug("resume on visible", { state });
-				p.playVideo();
-			}
-		};
-		const onFocus = () => debug("window focus");
-		const onBlur = () => debug("window blur");
-		document.addEventListener("visibilitychange", onVisible);
-		window.addEventListener("focus", onFocus);
-		window.addEventListener("blur", onBlur);
-
-		loadApi().then((YT) => {
-			if (cancelled) return;
-			const first = videoRef.current;
-			const quiet = startMutedRef.current || startsMuted();
-			const p = new YT.Player(mount, {
-				videoId: first,
-				playerVars: {
-					start: Math.floor(startRef.current ?? 0),
-					autoplay: 1,
-					mute: quiet ? 1 : 0,
-					rel: 0,
-					playsinline: 1,
-					controls: 0,
-					iv_load_policy: 3,
-					disablekb: 1,
-					cc_load_policy: 0,
-					fs: 0,
-				},
-				events: {
-					onError: (e) => {
-						debug("error", e.data);
-						errorRef.current();
-					},
-					onAutoplayBlocked: () => {
-						// 準備ができる前の分は、onReady で流し始めたときにもう一度届く
-						if (ready.current) playMuted(p, "event");
-					},
-					onStateChange: (e) => debug("state", e.data, p.getVideoData?.()?.video_id, p.getCurrentTime().toFixed(1)),
-					onReady: () => {
-						debug("ready", first);
-						ready.current = true;
-						loaded.current = first;
-						loadedAt.current = Date.now();
-						if (volumeRef.current !== undefined) p.setVolume?.(volumeRef.current);
-						if (soundWanted.current) p.unMute();
-						else if (quiet) {
-							p.mute();
-							mutedRef.current(true);
-						}
-						// 合図が先に届いても見落とさないよう、流し始める前に見張る
-						watchAutoplay(p);
-						// 読み込み中に動画が変わっていたら、今の動画を読み込む
-						if (videoRef.current !== first) {
-							loaded.current = videoRef.current;
-							p.loadVideoById({ videoId: videoRef.current, startSeconds: startRef.current ?? 0 });
-						} else p.playVideo();
-						ticker = setInterval(() => check(p), TICK_MS);
-					},
-				},
-			});
-			player.current = p;
+		useEffect(() => {
+			startRef.current = startAt;
+			videoRef.current = videoId;
+			loopRef.current = loop;
+			tickRef.current = onTick;
+			mutedRef.current = onMuted;
+			errorRef.current = onUnplayable;
+			apiErrorRef.current = onApiError;
+			loopEndRef.current = onLoopEnd;
 		});
 
-		return () => {
-			cancelled = true;
+		// 自動再生が止められたら、音を消して流し直す（ブラウザは触っていない音つき再生を止めることがある）
+		const graceTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+		// 流し直すのは動画1本につき1回だけ（省電力モードなど、音なしでも止められるときにくり返さないように）
+		const retried = useRef(false);
+		const playMuted = (p: YTPlayer, why: string) => {
 			clearTimeout(graceTimer.current);
-			clearInterval(ticker);
-			document.removeEventListener("visibilitychange", onVisible);
-			window.removeEventListener("focus", onFocus);
-			window.removeEventListener("blur", onBlur);
-			ready.current = false;
-			const p = player.current;
-			// iframe は mount と置き換わっているので、本体を消さないと音が残ることがある
-			const iframe = p?.getIframe?.();
-			p?.destroy();
-			iframe?.remove();
-			player.current = null;
-			mount.remove();
+			// 人が止めたものは、止められたと見なして流し直さない
+			if (userPaused.current || retried.current) return;
+			retried.current = true;
+			debug("autoplay blocked, muting", { why, state: p.getPlayerState() });
+			p.mute();
+			p.playVideo();
+			mutedRef.current(true);
 		};
-		// oxlint-disable-next-line react/exhaustive-deps -- プレーヤーは1回だけ作る。watchAutoplay と playMuted は ref しか読まない
-	}, []);
-
-	useEffect(() => {
-		const p = player.current;
-		if (!p || !ready.current || loaded.current === videoId) return;
-		debug("load", videoId, startRef.current);
-		loaded.current = videoId;
-		loadedAt.current = Date.now();
-		userPaused.current = false;
-		watchAutoplay(p);
-		p.loadVideoById({ videoId, startSeconds: startRef.current ?? 0 });
-		// oxlint-disable-next-line react/exhaustive-deps -- 動画が変わったときだけ読み込み直す
-	}, [videoId]);
-
-	useEffect(() => {
-		volumeRef.current = volume;
-		if (volume !== undefined && player.current && ready.current) player.current.setVolume?.(volume);
-	}, [volume]);
-
-	useImperativeHandle(ref, () => ({
-		playFrom: (seconds) => {
-			if (!player.current || !ready.current) return;
-			userPaused.current = false;
-			player.current.seekTo(seconds, true);
-			player.current.playVideo();
-		},
-		pause: () => {
-			if (!player.current || !ready.current) return;
-			userPaused.current = true;
+		const watchAutoplay = (p: YTPlayer) => {
 			clearTimeout(graceTimer.current);
-			player.current.pauseVideo();
-		},
-		toggle: () => {
-			if (!player.current || !ready.current) return;
-			userPaused.current = player.current.getPlayerState() === PLAYING;
-			if (userPaused.current) {
+			retried.current = false;
+			graceTimer.current = setTimeout(() => {
+				const state = p.getPlayerState();
+				if (state === PLAYING || state === BUFFERING) return;
+				playMuted(p, "timeout");
+			}, BLOCKED_FALLBACK_MS);
+		};
+
+		// プレーヤーは1回だけ作る。動画が変わったら下の effect で読み込み直す
+		useEffect(() => {
+			let cancelled = false;
+			let ticker: ReturnType<typeof setInterval> | undefined;
+			const mount = document.createElement("div");
+			holder.current?.appendChild(mount);
+
+			// 区間の終わりを見る。タブが裏だとタイマーが間引かれるので、表に戻ったときにもすぐ見る
+			const check = (p: YTPlayer) => {
+				const t = p.getCurrentTime();
+				const state = p.getPlayerState();
+				const range = loopRef.current;
+				// 次の動画を頼んでも、読み込まれるまでは前の動画の位置が返る。そこに新しい区間を当てると、
+				// 前の動画を巻き戻したり（ループに聞こえる）、さらに次へ進んだりするので、切り替わるまで待つ
+				const actual = p.getVideoData?.()?.video_id;
+				if (actual && loaded.current && actual !== loaded.current) {
+					if (Date.now() - loadedAt.current > RELOAD_RETRY_MS) {
+						debug("video not switched, reloading", { actual, want: loaded.current });
+						loadedAt.current = Date.now();
+						p.loadVideoById({ videoId: loaded.current, startSeconds: startRef.current ?? 0 });
+					}
+					return;
+				}
+				if (range && (t >= range.end || state === ENDED)) {
+					debug("range end", { t, range, state });
+					p.seekTo(range.start, true);
+					if (state === ENDED) p.playVideo();
+					loopEndRef.current?.();
+				}
+				// シークの直後の読み込み中（BUFFERING）も流れている扱いにする（ボタンが一瞬 ▶ に戻らないように）
+				tickRef.current(t, state === PLAYING || state === BUFFERING);
+			};
+			const onVisible = () => {
+				debug("visibilitychange");
+				const p = player.current;
+				if (document.visibilityState !== "visible" || !p || !ready.current) return;
+				check(p);
+				// 裏にいる間に始められなかった再生を、戻ったときに流す（人が止めたものは流さない）
+				const state = p.getPlayerState();
+				if (!userPaused.current && (state === PAUSED || state === CUED || state === UNSTARTED)) {
+					debug("resume on visible", { state });
+					p.playVideo();
+				}
+			};
+			const onFocus = () => debug("window focus");
+			const onBlur = () => debug("window blur");
+			document.addEventListener("visibilitychange", onVisible);
+			window.addEventListener("focus", onFocus);
+			window.addEventListener("blur", onBlur);
+
+			loadApi()
+				.then((YT) => {
+					if (cancelled) return;
+					const first = videoRef.current;
+					const quiet = startMutedRef.current || startsMuted();
+					const p = new YT.Player(mount, {
+						videoId: first,
+						playerVars: {
+							start: Math.floor(startRef.current ?? 0),
+							autoplay: 1,
+							mute: quiet ? 1 : 0,
+							rel: 0,
+							playsinline: 1,
+							controls: 0,
+							iv_load_policy: 3,
+							disablekb: 1,
+							cc_load_policy: 0,
+							fs: 0,
+						},
+						events: {
+							onError: (e) => {
+								debug("error", e.data);
+								errorRef.current();
+							},
+							onAutoplayBlocked: () => {
+								// 準備ができる前の分は、onReady で流し始めたときにもう一度届く
+								if (ready.current) playMuted(p, "event");
+							},
+							onStateChange: (e) => debug("state", e.data, p.getVideoData?.()?.video_id, p.getCurrentTime().toFixed(1)),
+							onReady: () => {
+								debug("ready", first);
+								ready.current = true;
+								loaded.current = first;
+								loadedAt.current = Date.now();
+								if (volumeRef.current !== undefined) p.setVolume?.(volumeRef.current);
+								if (soundWanted.current) p.unMute();
+								else if (quiet) {
+									p.mute();
+									mutedRef.current(true);
+								}
+								// 合図が先に届いても見落とさないよう、流し始める前に見張る
+								watchAutoplay(p);
+								// 読み込み中に動画が変わっていたら、今の動画を読み込む
+								if (videoRef.current !== first) {
+									loaded.current = videoRef.current;
+									p.loadVideoById({ videoId: videoRef.current, startSeconds: startRef.current ?? 0 });
+								} else p.playVideo();
+								ticker = setInterval(() => check(p), TICK_MS);
+							},
+						},
+					});
+					player.current = p;
+				})
+				.catch(() => !cancelled && apiErrorRef.current?.());
+
+			return () => {
+				cancelled = true;
+				clearTimeout(graceTimer.current);
+				clearInterval(ticker);
+				document.removeEventListener("visibilitychange", onVisible);
+				window.removeEventListener("focus", onFocus);
+				window.removeEventListener("blur", onBlur);
+				ready.current = false;
+				const p = player.current;
+				// iframe は mount と置き換わっているので、本体を消さないと音が残ることがある
+				const iframe = p?.getIframe?.();
+				p?.destroy();
+				iframe?.remove();
+				player.current = null;
+				mount.remove();
+			};
+			// oxlint-disable-next-line react/exhaustive-deps -- プレーヤーは1回だけ作る。watchAutoplay と playMuted は ref しか読まない
+		}, []);
+
+		useEffect(() => {
+			const p = player.current;
+			if (!p || !ready.current || loaded.current === videoId) return;
+			debug("load", videoId, startRef.current);
+			loaded.current = videoId;
+			loadedAt.current = Date.now();
+			userPaused.current = false;
+			watchAutoplay(p);
+			p.loadVideoById({ videoId, startSeconds: startRef.current ?? 0 });
+			// oxlint-disable-next-line react/exhaustive-deps -- 動画が変わったときだけ読み込み直す
+		}, [videoId]);
+
+		useEffect(() => {
+			volumeRef.current = volume;
+			if (volume !== undefined && player.current && ready.current) player.current.setVolume?.(volume);
+		}, [volume]);
+
+		useImperativeHandle(ref, () => ({
+			playFrom: (seconds) => {
+				if (!player.current || !ready.current) return;
+				userPaused.current = false;
+				player.current.seekTo(seconds, true);
+				player.current.playVideo();
+			},
+			pause: () => {
+				if (!player.current || !ready.current) return;
+				userPaused.current = true;
 				clearTimeout(graceTimer.current);
 				player.current.pauseVideo();
-			} else player.current.playVideo();
-		},
-		load: (id, start) => {
-			if (!player.current || !ready.current) return;
-			loaded.current = id;
-			loadedAt.current = Date.now();
-			player.current.loadVideoById({ videoId: id, startSeconds: start });
-		},
-		currentTime: () => (player.current && ready.current ? player.current.getCurrentTime() : 0),
-		unmute: () => {
-			if (player.current && ready.current) {
-				player.current.unMute();
-				player.current.playVideo();
-			} else soundWanted.current = true;
-			mutedRef.current(false);
-		},
-	}));
+			},
+			toggle: () => {
+				if (!player.current || !ready.current) return;
+				userPaused.current = player.current.getPlayerState() === PLAYING;
+				if (userPaused.current) {
+					clearTimeout(graceTimer.current);
+					player.current.pauseVideo();
+				} else player.current.playVideo();
+			},
+			load: (id, start) => {
+				if (!player.current || !ready.current) return;
+				loaded.current = id;
+				loadedAt.current = Date.now();
+				player.current.loadVideoById({ videoId: id, startSeconds: start });
+			},
+			currentTime: () => (player.current && ready.current ? player.current.getCurrentTime() : 0),
+			unmute: () => {
+				if (player.current && ready.current) {
+					player.current.unMute();
+					player.current.playVideo();
+				} else soundWanted.current = true;
+				mutedRef.current(false);
+			},
+		}));
 
-	return <div className="player" ref={holder} />;
-});
+		return <div className="player" ref={holder} />;
+	},
+);
 
 export default YouTubePlayer;

@@ -15,12 +15,19 @@ const AccountPane = () => {
 	const provider = useProvider(user?.id);
 	const me = useCached<Me>("me", loadMe);
 	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<string | null>(null);
 	const deletion = user ? me.data?.deletion : null;
 
 	const cancelDelete = async () => {
 		setBusy(true);
-		await api.cancelDelete().catch(() => undefined);
-		if (me.data) me.update({ ...me.data, deletion: null });
+		setError(null);
+		try {
+			await api.cancelDelete();
+			if (me.data) me.update({ ...me.data, deletion: null });
+		} catch (e) {
+			// 取り消せていないのに消すと、気づかないまま3日後に削除される
+			setError(e instanceof Error ? e.message : "取り消せませんでした");
+		}
 		setBusy(false);
 	};
 
@@ -63,6 +70,11 @@ const AccountPane = () => {
 					<button type="button" className="btn dark small" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={cancelDelete}>
 						削除を取り消す
 					</button>
+					{error && (
+						<p className="error" role="alert" style={{ margin: 0 }}>
+							{error}
+						</p>
+					)}
 				</section>
 			)}
 

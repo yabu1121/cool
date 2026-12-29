@@ -1,5 +1,11 @@
-import { Link } from "react-router";
 import { agreements, keysOf, useAgreed, type Scope } from "./agreements";
+
+// 書きかけの切り抜きや問い合わせを失わないよう、別のタブで開く
+const Doc = ({ to, children }: { to: string; children: string }) => (
+	<a href={to} target="_blank" rel="noopener">
+		{children}
+	</a>
+);
 
 const Consent = ({ scope = "all", left = false }: { scope?: Scope; left?: boolean }) => {
 	const agreed = useAgreed(scope);
@@ -15,10 +21,10 @@ const Consent = ({ scope = "all", left = false }: { scope?: Scope; left?: boolea
 			<span>
 				{scope === "all" && (
 					<>
-						<Link to="/terms">利用規約</Link>と
+						<Doc to="/terms">利用規約</Doc>と
 					</>
 				)}
-				<Link to="/privacy">プライバシーポリシー</Link>に同意する
+				<Doc to="/privacy">プライバシーポリシー</Doc>に同意する
 			</span>
 		</label>
 	);

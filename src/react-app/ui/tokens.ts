@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { save } from "./save";
 
 const KEY = "cool:tokens";
 const listeners = new Set<() => void>();
@@ -15,7 +16,7 @@ let snapshot = read();
 
 const write = (next: Record<string, string>) => {
 	snapshot = next;
-	localStorage.setItem(KEY, JSON.stringify(next));
+	save(KEY, JSON.stringify(next));
 	for (const l of listeners) l();
 };
 

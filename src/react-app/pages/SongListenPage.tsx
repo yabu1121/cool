@@ -5,6 +5,7 @@ import { api, clock, cutPath, kindOf, songLength, type Moment, type Song, type S
 import { fetchCached, peek, seenSong } from "../cache";
 import { track } from "../track";
 import Dial from "../ui/Dial";
+import LoadFailed from "../ui/LoadFailed";
 import MusicApps from "../ui/MusicApps";
 import RangeProgress from "../ui/RangeProgress";
 import ReactionBar from "../ui/ReactionBar";
@@ -69,6 +70,7 @@ const Listen = ({ id }: { id: string }) => {
 
 	const [detail, setDetail] = useState(() => cachedDetail(id));
 	const [error, setError] = useState<string | null>(null);
+	const [tries, setTries] = useState(0);
 	const [linked, setLinked] = useState(() => linkedClip(params));
 	const [playingId, setPlayingId] = useState<number | null>(null);
 	const [now, setNow] = useState(0);
@@ -88,13 +90,16 @@ const Listen = ({ id }: { id: string }) => {
 			.then((d) => {
 				if (!on) return;
 				if ("redirect" in d) navigate(`/songs/${d.redirect}${search}`, { replace: true });
-				else setDetail(d);
+				else {
+					setDetail(d);
+					setError(null);
+				}
 			})
 			.catch((e: Error) => on && setError(e.message));
 		return () => {
 			on = false;
 		};
-	}, [id, known, navigate, search]);
+	}, [id, known, navigate, search, tries]);
 
 	const fromLink = params.has("t");
 	useEffect(() => {
@@ -111,7 +116,7 @@ const Listen = ({ id }: { id: string }) => {
 	if (!linked && playingId === null && moments.length > 0) setPlayingId(moments[0].id);
 
 	const song = detail?.song ?? (known?.id === id ? known : null);
-	if (!song) return <p className={error ? "error wrap" : "muted wrap"}>{error ?? "読み込み中…"}</p>;
+	if (!song) return error ? <LoadFailed message={error} onRetry={() => setTries((n) => n + 1)} /> : <p className="muted wrap">読み込み中…</p>;
 
 	const videoOf = (m: Moment) => m.youtubeId ?? song.youtubeId ?? null;
 	const picked = moments.find((m) => m.id === playingId) ?? null;
