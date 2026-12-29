@@ -235,7 +235,8 @@ export const api = {
 		request<SongRanking>(`/api/ranking?type=songs&period=${period}&kind=${kind}${offset ? `&offset=${offset}` : ""}`),
 	artist: (id: string) =>
 		request<{ artist: { id: string; name: string } | null; songs: SongSummary[]; others: Song[] }>(`/api/artists/${encodeURIComponent(id)}`),
-	songs: (sort: "new" | "popular", kind?: Kind) => request<{ songs: SongSummary[] }>(`/api/songs?sort=${sort}${kind ? `&kind=${kind}` : ""}`),
+	songs: (sort: "new" | "popular", kind?: Kind, offset = 0) =>
+		request<{ songs: SongSummary[]; total: number }>(`/api/songs?sort=${sort}${kind ? `&kind=${kind}` : ""}${offset > 0 ? `&offset=${offset}` : ""}`),
 	popularSongs: () => request<{ ids: string[] }>("/api/popular-songs"),
 	report: (momentId: number, reason: string) => request<{ ok: true }>(`/api/moments/${momentId}/report`, sendJson("POST", { reason })),
 	contact: (body: string, replyTo: string) => request<{ ok: true }>("/api/contact", sendJson("POST", { body, replyTo })),
