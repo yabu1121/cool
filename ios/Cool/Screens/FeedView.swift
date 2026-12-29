@@ -6,6 +6,12 @@ struct ArrivedClip: Identifiable {
     let m: FeedMoment
 }
 
+/// フィードの「この曲で切り抜く」。聴いていたところの続きから切り抜けるように、位置も渡す
+private struct CutRoute: Hashable {
+    let m: FeedMoment
+    let at: Double
+}
+
 /// 届いた切り抜きを、聴いている・聴き終わってお返しをすすめている・反応を付けに戻った
 enum ArrivedStep {
     case listening
@@ -147,7 +153,7 @@ struct FeedView: View {
                                         arrived: step(of: item),
                                         whole: guest?.whole == true && item.id == guest?.itemId,
                                         onSong: { path.append(clip(item.m)) },
-                                        onCut: { path.append(item.m.song) },
+                                        onCut: { path.append(CutRoute(m: item.m, at: on ? player.clock.at(Date()) : item.m.seconds)) },
                                         onSend: { sending = item.m },
                                         onNote: { reading = item.m },
                                         onMore: { more = item.m },
@@ -201,6 +207,9 @@ struct FeedView: View {
                 pullMark
             }
             .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
+            .navigationDestination(for: CutRoute.self) { r in
+                SongView(songId: r.m.song.id, known: r.m.song, video: r.m.youtubeId ?? r.m.song.youtubeId, startAt: r.at)
+            }
             .navigationDestination(for: RankRoute.self) { r in
                 SongDetailView(songId: r.songId, clip: r.start.flatMap { s in r.end.map { (s, $0) } }, video: r.youtubeId)
             }
@@ -741,8 +750,9 @@ struct FeedProgress: View {
     let end: Double
     var rank: Int?
     var muted = false
+    var label = "切り抜きの再生位置"
     var onSeek: (Double) -> Void
-    var onUnmute: () -> Void
+    var onUnmute: () -> Void = {}
 
     var body: some View {
         if let ticker { Row(ticker: ticker, owner: self) } else { content(start) }
@@ -810,7 +820,7 @@ struct FeedProgress: View {
                 )
             }
             .accessibilityElement()
-            .accessibilityLabel("切り抜きの再生位置")
+            .accessibilityLabel(label)
             .accessibilityValue("\(clock(at))（\(clock(start)) から \(clock(end))）")
             .accessibilityAdjustableAction { dir in
                 switch dir {

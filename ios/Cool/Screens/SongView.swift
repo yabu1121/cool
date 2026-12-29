@@ -89,6 +89,11 @@ struct SongView: View {
                 Spacer(minLength: 0)
                 VStack(spacing: compact ? 8 : 14) {
                     videoArea
+                    // 曲のどこへでも飛べるバー。選んだあとは場所が決まっているので出さない
+                    if detail != nil, draft == nil, posted == nil {
+                        FeedProgress(ticker: player.clock, start: 0, end: length.rounded(.down), label: "曲全体の再生位置", onSeek: { seek($0) })
+                            .padding(.horizontal, 14)
+                    }
                     if posted == nil || !compact { stage }
                 }
                 Spacer(minLength: 0)
@@ -143,6 +148,11 @@ struct SongView: View {
         .task {
             if picked == nil { picked = video }
             if loop == nil, !repicked { loop = clip }
+            // 流れ出すまでも、渡された位置を見せておく
+            if let startAt, !started, !repicked {
+                player.time = startAt
+                player.clock.jump(startAt)
+            }
             // 共有された区間（リンクやランキング）から開いたかも残す
             Track.send(.song_open, songId: songId, detail: clip != nil || startAt != nil ? "link" : "")
             await load()
