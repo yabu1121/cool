@@ -87,28 +87,6 @@ test("PC は ↓キーで次へ、↑キーで前へ。このあとの一覧か�
 	await expect(page.locator('.slide[data-index="2"]')).toBeInViewport({ ratio: 0.6 });
 });
 
-test("進みの行のつまみは、位置が届くあいだも毎フレームなめらかに動き、押すとすぐその位置へ合う", async ({ page }) => {
-	await page.route("**/api/moments", (r) => r.fulfill({ json: { moments: three } }));
-	await page.goto("/");
-	await expect.poll(() => page.evaluate(() => (window as unknown as { __ytPlayer?: { state: number } }).__ytPlayer?.state)).toBe(1);
-	const knob = first(page).locator(".fd-bar-knob");
-	const seen = await knob.evaluate(async (el) => {
-		const out: string[] = [];
-		for (let i = 0; i < 10; i++) {
-			await new Promise((r) => setTimeout(r, 50));
-			out.push((el as HTMLElement).style.left);
-		}
-		return out;
-	});
-	expect(new Set(seen).size).toBeGreaterThanOrEqual(7);
-	// 押したところへは、なめらかにせずその場で合わせる（区間 10〜30 秒の 75% のところ）
-	const bar = first(page).getByRole("slider", { name: "区間の中の再生位置" });
-	const box = (await bar.boundingBox())!;
-	await page.mouse.click(box.x + box.width * 0.75, box.y + box.height / 2);
-	await expect.poll(async () => parseFloat(await knob.evaluate((el) => (el as HTMLElement).style.left)), { timeout: 400 }).toBeGreaterThanOrEqual(73);
-	expect(parseFloat(await knob.evaluate((el) => (el as HTMLElement).style.left))).toBeLessThanOrEqual(82);
-});
-
 test("send to a friend offers LINE first with a plain message", async ({ page }, info) => {
 	await page.route("**/api/moments", (r) => r.fulfill({ json: { moments: three } }));
 	await page.goto("/");

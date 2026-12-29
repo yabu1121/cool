@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures";
 
-test("アーティストの曲の API は、cool で切り抜かれた曲を本数つきで返す", async ({ request }) => {
+test("アーティストの曲の API は、cool で切り抜かれた曲を本数つきで返す", { tag: "@once" }, async ({ request }) => {
 	const res = await request.get("/api/artists/1250709916");
 	expect(res.ok()).toBe(true);
 	const body = (await res.json()) as { artist: { name: string }; songs: { song: { id: string }; total: number }[] };

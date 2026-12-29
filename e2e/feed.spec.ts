@@ -42,7 +42,7 @@ const record = () => {
 
 const seen = (page: import("@playwright/test").Page) => page.evaluate(() => (window as unknown as { __seen: number[] }).__seen);
 
-test("フィードは区間を流し終えると次へ進み、最後のあとは最初の切り抜きが続き、件数は出さない", async ({ page }) => {
+test("フィードは区間を流し終えると次へ進み、最後のあとは最初の切り抜きが続き、件数は出さない", { tag: "@once" }, async ({ page }) => {
 	await page.addInitScript(record);
 	await page.route("**/api/moments", (r) => r.fulfill({ json: { moments } }));
 	await page.goto("/");
@@ -53,9 +53,14 @@ test("フィードは区間を流し終えると次へ進み、最後のあと�
 	expect((await seen(page)).slice(0, 4)).toEqual([0, 1, 2, 3]);
 	// 3件目のあとは、最初へ巻き戻さずに1件目がもう一度下に来る
 	await expect(page.locator('.slide[data-index="3"] .title')).toHaveText("テスト曲1");
+	// プレーヤーは作り直さず、同じ1つで次の動画を読み込む（見ていない切り抜きの音が残らない）
+	const { created, loads } = await yt(page);
+	expect(loads).toEqual(expect.arrayContaining(["vid1", "vid2", "vid3"]));
+	expect(created).toBe(1);
+	await expect(page.locator(".fake-yt")).toHaveCount(1);
 });
 
-test("自動送りを切ると、同じ切り抜きをくり返す", async ({ page }) => {
+test("自動送りを切ると、同じ切り抜きをくり返す", { tag: "@once" }, async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem("cool:autoNext", "off"));
 	await page.addInitScript(record);
 	await page.route("**/api/moments", (r) => r.fulfill({ json: { moments } }));
@@ -74,17 +79,7 @@ const yt = (page: import("@playwright/test").Page) =>
 		return { created: w.__ytCreated ?? 0, loads: w.__ytLoads ?? [] };
 	});
 
-test("切り抜きが変わってもプレーヤーは作り直さず、同じプレーヤーで次の動画を読み込む", async ({ page }) => {
-	await page.route("**/api/moments", (r) => r.fulfill({ json: { moments } }));
-	await page.goto("/");
-	await expect(page.getByText("切り抜き1", { exact: true })).toBeVisible();
-	await expect.poll(async () => (await yt(page)).loads, { timeout: 15_000 }).toEqual(expect.arrayContaining(["vid1", "vid2", "vid3"]));
-	expect((await yt(page)).created).toBe(1);
-	// プレーヤーは1つだけ（見ていない切り抜きの音が残らない）
-	await expect(page.locator(".fake-yt")).toHaveCount(1);
-});
-
-test("スクロールが動かなくても（裏のタブなど）、区間を流し終えたら次の動画へ進む", async ({ page }) => {
+test("スクロールが動かなくても（裏のタブなど）、区間を流し終えたら次の動画へ進む", { tag: "@once" }, async ({ page }) => {
 	await page.addInitScript(() => {
 		Element.prototype.scrollIntoView = () => undefined;
 	});
@@ -94,7 +89,7 @@ test("スクロールが動かなくても（裏のタブなど）、区間を�
 	await expect.poll(async () => (await yt(page)).loads, { timeout: 15_000 }).toEqual(expect.arrayContaining(["vid1", "vid2", "vid3"]));
 });
 
-test("裏から戻ったとき、区間を過ぎていたらすぐ頭に戻す", async ({ page }) => {
+test("裏から戻ったとき、区間を過ぎていたらすぐ頭に戻す", { tag: "@once" }, async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem("cool:autoNext", "off"));
 	await page.route("**/api/moments", (r) => r.fulfill({ json: { moments } }));
 	await page.clock.install();
@@ -110,7 +105,7 @@ test("裏から戻ったとき、区間を過ぎていたらすぐ頭に戻す",
 	expect(await page.evaluate(() => (window as unknown as YtWindow).__ytPlayer.t)).toBe(10);
 });
 
-test("次の動画の読み込みが遅くても、前の動画に新しい区間を当てて巻き戻したり飛ばしたりしない", async ({ page }) => {
+test("次の動画の読み込みが遅くても、前の動画に新しい区間を当てて巻き戻したり飛ばしたりしない", { tag: "@once" }, async ({ page }) => {
 	// 裏のタブでは YouTube の読み込みが遅くなる。切り替わるまで 1.5 秒かかることにする
 	await page.addInitScript(() => {
 		(window as unknown as { __ytLoadDelay: number }).__ytLoadDelay = 1500;

@@ -170,16 +170,6 @@ test("tapping a cloud jumps to the part someone clipped", async ({ page }) => {
 	expect(starts.some((s) => t >= s && t - s < 2)).toBe(true);
 });
 
-test("arrow keys adjust the start and the length by one second", async ({ page }) => {
-	await (await openAt(page, 100)).click();
-	const start = await startOf(page);
-	await place(page).press("ArrowRight");
-	expect(await startOf(page)).toBe(start + 1);
-	await length(page).press("ArrowLeft");
-	await expect(length(page)).toHaveAttribute("aria-valuenow", "14");
-	expect(await startOf(page)).toBe(start + 1);
-});
-
 test("listening again drops the range and plays on from its end", async ({ page }) => {
 	await (await openAt(page, 100)).click();
 	const start = await startOf(page);

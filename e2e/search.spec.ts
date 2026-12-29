@@ -18,7 +18,7 @@ const recordSearches = async (page: Page, delayMs = 0) => {
 	return terms;
 };
 
-test("ゆっくり打っても、打ち終わってから1回だけ送る", async ({ page }) => {
+test("ゆっくり打っても、打ち終わってから1回だけ送る", { tag: "@once" }, async ({ page }) => {
 	const terms = await recordSearches(page);
 	await page.goto("/songs");
 	await page.getByRole("searchbox").pressSequentially("yoasobi", { delay: 400 });
@@ -26,7 +26,7 @@ test("ゆっくり打っても、打ち終わってから1回だけ送る", asyn
 	expect(terms).toEqual(["yoasobi"]);
 });
 
-test("変換を確定しないまま待っても結果が出て、変換途中の語は送らない", async ({ page }) => {
+test("変換を確定しないまま待っても結果が出て、変換途中の語は送らない", { tag: "@once" }, async ({ page }) => {
 	const terms = await recordSearches(page);
 	await page.goto("/songs");
 	await page.getByRole("searchbox").click();
@@ -49,7 +49,7 @@ test("変換を確定しないまま待っても結果が出て、変換途中�
 	expect(terms).toEqual(["よあそび"]);
 });
 
-test("変換候補を選んでいる間に送った語は、返事を待つ間に確定しても送り直さない", async ({ page }) => {
+test("変換候補を選んでいる間に送った語は、返事を待つ間に確定しても送り直さない", { tag: "@once" }, async ({ page }) => {
 	const terms = await recordSearches(page, 800);
 	await page.goto("/songs");
 	await page.getByRole("searchbox").click();

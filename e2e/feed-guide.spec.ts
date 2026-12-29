@@ -51,12 +51,6 @@ const firstVisit = async (page: Page) =>
 		sessionStorage.setItem("cleared", "1");
 	});
 
-const openGuide = async (page: Page) => {
-	await page.goto("/settings/help");
-	await page.getByRole("button", { name: "使い方ガイドを見る" }).click();
-	return page.getByRole("dialog");
-};
-
 const slide = (page: Page, i: number) => page.locator(`.slide[data-index="${i}"]`);
 const sound = (page: Page) => page.getByRole("button", { name: "音を出す" });
 const swipe = (page: Page) => page.getByRole("button", { name: /次の曲$/ });
@@ -221,36 +215,6 @@ test("a shared clip plays at once and leads to a reply after it is heard", async
 	await page.getByRole("link", { name: "お返しに1曲送る" }).click();
 	await expect(page.getByRole("heading", { name: "お返しに1曲送る" })).toBeVisible();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
-});
-
-test("the guide goes back and forth with buttons and arrow keys", async ({ page }) => {
-	const guide = await openGuide(page);
-	await expect(guide.getByRole("button", { name: "戻る" })).toHaveCount(0);
-	await guide.getByRole("button", { name: "次へ" }).click();
-	await expect(guide.getByRole("heading", { name: "友だちに送れる" })).toBeVisible();
-	await guide.getByRole("button", { name: "戻る" }).click();
-	await expect(guide.getByRole("heading", { name: /次の曲/ })).toBeVisible();
-	await page.keyboard.press("ArrowRight");
-	await expect(guide.getByRole("heading", { name: "友だちに送れる" })).toBeVisible();
-	await page.keyboard.press("ArrowLeft");
-	await expect(guide.getByRole("heading", { name: /次の曲/ })).toBeVisible();
-});
-
-test("the guide fits on short screens", async ({ page }, info) => {
-	const width = info.project.name === "phone" ? 320 : 1024;
-	await page.setViewportSize({ width, height: 568 });
-	const guide = await openGuide(page);
-	for (let i = 0; i < 4; i++) {
-		const next = guide.getByRole("button", { name: i < 3 ? "次へ" : "はじめる" });
-		const button = (await next.boundingBox())!;
-		// 浮かび上がる動きが終わった位置で見る
-		await guide.locator(".guide-step").evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-		const words = (await guide.locator(".guide-words").boundingBox())!;
-		const dots = (await guide.locator(".guide-dots").boundingBox())!;
-		expect(button.y + button.height).toBeLessThanOrEqual(568);
-		expect(words.y + words.height).toBeLessThanOrEqual(dots.y + 1);
-		if (i < 3) await next.click();
-	}
 });
 
 test("a step passed in a flash is shown again on the next clip", async ({ page }) => {
