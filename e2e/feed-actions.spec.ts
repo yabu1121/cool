@@ -223,3 +223,21 @@ for (const [width, height] of [
 		expect(note.y + note.height).toBeLessThanOrEqual(card.y + card.height);
 	});
 }
+
+test("cutting from the feed opens the song where the listener was", async ({ page }) => {
+	await page.route("**/api/songs/song-1", (r) => r.fulfill({ json: { song: three[0].song, videos: [], moments: [], ownIds: [] } }));
+	await page.route(/\/api\/moments(\?|$)/, (r) => r.fulfill({ json: { moments: three, next: null } }));
+	await page.goto("/");
+	await expect.poll(() => page.evaluate(() => (window as unknown as { __ytPlayer?: { state: number } }).__ytPlayer?.state)).toBe(1);
+	await page.evaluate(() => {
+		(window as unknown as { __ytPlayer: { t: number } }).__ytPlayer.t = 22;
+	});
+	const bar = first(page).getByRole("slider", { name: "区間の中の再生位置" });
+	await expect.poll(async () => Number(await bar.getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(22);
+	await first(page).getByRole("link", { name: "この曲で切り抜く" }).click();
+	await expect(page).toHaveURL(/\/songs\/song-1\/cut\?t=2[2-5]&v=vid1/);
+	await expect(page.getByRole("button", { name: "今のとこ！" })).toBeVisible();
+	expect(await playerTime(page)).toBeGreaterThanOrEqual(22);
+	// 区間はくり返さず、そのまま続きが流れる
+	await expect(page.getByText("をくり返し中")).toHaveCount(0);
+});
