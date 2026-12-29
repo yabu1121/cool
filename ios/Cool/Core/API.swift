@@ -44,14 +44,27 @@ enum API {
     }
 
     struct FeedResponse: Decodable { let moments: [FeedMoment] }
-    struct SongsResponse: Decodable { let songs: [SongSummary] }
+    struct SongsResponse: Decodable {
+        let songs: [SongSummary]
+        /// 絞った中の、全部の曲の数
+        var total: Int?
+    }
     struct ReactResponse: Decodable { let reactions: ReactionCounts }
     struct MarkResponse: Decodable { let moment: Moment; let editToken: String }
     struct OK: Decodable { let ok: Bool }
 
-    static func feed() async throws -> [FeedMoment] {
-        let r: FeedResponse = try await send("/api/moments")
-        return r.moments
+    struct FeedPage: Decodable {
+        let moments: [FeedMoment]
+        /// 続きを読む位置。もうなければ nil
+        let next: String?
+    }
+
+    /// 新着。before を渡すと、それより古い切り抜きを返す
+    static func feed(before: String? = nil) async throws -> FeedPage {
+        var c = URLComponents()
+        c.path = "/api/moments"
+        if let before { c.queryItems = [URLQueryItem(name: "before", value: before)] }
+        return try await send(c.string!)
     }
 
     static func weeklyTop() async throws -> [FeedMoment] {
@@ -263,13 +276,39 @@ enum API {
         return (r.songs, r.hasMore ?? false)
     }
 
-    static func clippedSongs(popular: Bool = false, kind: Kind? = nil) async throws -> [SongSummary] {
+    /// 切り抜かれた曲の一覧。read はサーバーから読んだ数で、重なって届いた曲は外すので songs の数とは違うことがある
+    struct SongList {
+        var songs: [SongSummary] = []
+        var total = 0
+        var read = 0
+        var hasMore: Bool { read < total }
+    }
+
+    /// list の続きを1ページ読んで足す
+    static func moreSongs(_ list: SongList, popular: Bool, kind: Kind?) async throws -> SongList {
         var c = URLComponents()
         c.path = "/api/songs"
         c.queryItems = [URLQueryItem(name: "sort", value: popular ? "popular" : "new")]
         if let kind { c.queryItems?.append(URLQueryItem(name: "kind", value: kind.rawValue)) }
+        if list.read > 0 { c.queryItems?.append(URLQueryItem(name: "offset", value: String(list.read))) }
         let r: SongsResponse = try await send(c.string!)
-        return r.songs
+        // 読んでいる間に順番が変わると、同じ曲がまた届く
+        let have = Set(list.songs.map(\.id))
+        let songs = list.songs + r.songs.filter { !have.contains($0.id) }
+        let read = list.read + r.songs.count
+        return SongList(songs: songs, total: r.songs.isEmpty ? read : r.total ?? read, read: read)
+    }
+
+    /// 少なくとも count 曲ぶんを、頭から読む
+    static func songs(first count: Int, popular: Bool, kind: Kind?) async throws -> SongList {
+        var list = try await moreSongs(SongList(), popular: popular, kind: kind)
+        while list.hasMore, list.read < count { list = try await moreSongs(list, popular: popular, kind: kind) }
+        return list
+    }
+
+    /// 切り抜かれた全部の曲（切り抜きの多い順）
+    static func clippedSongs() async throws -> [SongSummary] {
+        try await songs(first: .max, popular: true, kind: nil).songs
     }
 
     private struct FoundSongs: Decodable { let songs: [Song] }
@@ -374,6 +413,10 @@ enum API {
         var req = URLRequest(url: base.appending(path: "api/events"))
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // 作った本人の分をサーバーで外すために付ける。記録にはアカウントを残さない
+        if let token = Keychain.read() {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["deviceId": deviceId, "events": events])
         _ = try? await URLSession.shared.data(for: req)
     }

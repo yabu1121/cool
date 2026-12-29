@@ -116,7 +116,7 @@ struct SongSearch: View {
             }
         }
         .task {
-            if let list = try? await API.clippedSongs(popular: true) { clipped = Dictionary(list.map { ($0.song.id, $0) }) { a, _ in a } }
+            if let list = try? await API.clippedSongs() { clipped = Dictionary(list.map { ($0.song.id, $0) }) { a, _ in a } }
         }
     }
 }
@@ -413,7 +413,7 @@ struct ArtistView: View {
     /// cool にある曲は web と同じ並びでサーバーに聞く。/api/artists がまだないサーバーでは、切り抜かれた曲の一覧から拾う
     private func coolSongs() async -> API.ArtistSongs? {
         if let r = try? await API.artist(artist.id) { return r }
-        guard let list = try? await API.clippedSongs(popular: true) else { return nil }
+        guard let list = try? await API.clippedSongs() else { return nil }
         let mine = list.filter { $0.song.artistId == artist.id }.sorted { $0.total > $1.total || ($0.total == $1.total && $0.score > $1.score) }
         return API.ArtistSongs(artist: nil, songs: mine, others: [])
     }
@@ -446,7 +446,10 @@ struct ExploreView: View {
     @State private var popular = false
     @State private var kind: Kind?
     /// 読んだ一覧を、並び順と種類ごとに持っておく。切り替えたら先に出して、裏で読み直す
-    @State private var results: [String: [SongSummary]] = [:]
+    @State private var results: [String: API.SongList] = [:]
+    /// 続きを読んでいる一覧と、続きを読めなかった一覧
+    @State private var loadingMore: String?
+    @State private var moreFailed: String?
     @State private var failure: (key: String, error: String)?
     @Environment(\.tabActive) private var tabActive
     /// 種類ごとの数（丸の大きさ）。絞らずに全部の曲から数える
@@ -500,16 +503,16 @@ struct ExploreView: View {
     }
 
     private func loadAll() async {
-        if let songs = try? await API.clippedSongs(popular: true) { all = songs }
+        if let songs = try? await API.clippedSongs() { all = songs }
     }
 
     private func refresh() async {
-        let before = Set((results[key] ?? []).map(\.id))
+        let before = Set((results[key]?.songs ?? []).map(\.id))
         async let a: Void = loadAll()
         await load()
         await a
         if let now = results[key], !before.isEmpty {
-            let added = Set(now.map(\.id)).subtracting(before)
+            let added = Set(now.songs.map(\.id)).subtracting(before)
             withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { fresh = added }
         }
         refreshed += 1
@@ -524,11 +527,27 @@ struct ExploreView: View {
     private func load() async {
         let (k, popular, kind) = (key, popular, kind)
         do {
-            results[k] = try await API.clippedSongs(popular: popular, kind: kind)
+            // 前に見ていたところまで読む（ほかのタブから戻ったとき、一覧が短くならないように）
+            results[k] = try await API.songs(first: results[k]?.read ?? 0, popular: popular, kind: kind)
             if failure?.key == k { failure = nil }
         } catch {
             if !Task.isCancelled { failure = (k, error.localizedDescription) }
         }
+    }
+
+    private func loadMore() async {
+        let (k, popular, kind) = (key, popular, kind)
+        guard loadingMore != k, let list = results[k], list.hasMore else { return }
+        loadingMore = k
+        moreFailed = nil
+        do {
+            let next = try await API.moreSongs(list, popular: popular, kind: kind)
+            // 待っている間に読み直していたら、そちらを残す
+            if results[k]?.read == list.read { results[k] = next }
+        } catch {
+            moreFailed = k
+        }
+        if loadingMore == k { loadingMore = nil }
     }
 
     /// 種類は横に流れる札。数は全曲の切り抜きで、多い順。0 は薄く。押すと絞り、もう一度で戻す
@@ -567,23 +586,34 @@ struct ExploreView: View {
 
     /// すべての曲：見出し・曲の数・新しい順／多い順を1行に
     private var list: some View {
-        VStack(spacing: 0) {
+        // 下まで来たときだけ続きを読むよう、行は見えるところまで作る
+        LazyVStack(spacing: 0) {
             HStack {
                 Text(kind.map { "\($0.label)の曲" } ?? "すべての曲").font(AppFont.jp(15)).lineLimit(1)
-                if let n = results[key]?.count { Text("\(n)").font(AppFont.num(13)).foregroundStyle(Color.sub) }
+                if let n = results[key]?.total { Text("\(n)").font(AppFont.num(13)).foregroundStyle(Color.sub) }
                 Spacer(minLength: 8)
                 CoolSeg(items: ["新しい順", "多い順"], on: Binding(get: { popular ? 1 : 0 }, set: { popular = $0 == 1 })).fixedSize()
             }
             .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
-            if let songs = results[key] {
-                if songs.isEmpty {
+            if let found = results[key] {
+                if found.songs.isEmpty {
                     Text("まだ切り抜かれた曲がありません").font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(14)
                 } else {
-                    ForEach(Array(ordered(songs).enumerated()), id: \.element.id) { i, s in
+                    ForEach(Array(ordered(found.songs).enumerated()), id: \.element.id) { i, s in
                         if i > 0 { Divider().padding(.leading, 72) }
                         NavigationLink(value: RankRoute(songId: s.song.id, start: nil, end: nil)) { ClippedSongRow(summary: s, on: kind) }
                             .buttonStyle(.plain)
+                    }
+                    if found.hasMore, moreFailed == key {
+                        Button("続きを読み込む") { Task { await loadMore() } }
+                            .font(AppFont.jp(13)).foregroundStyle(Color.skyInk)
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                    } else if found.hasMore {
+                        ProgressView().frame(maxWidth: .infinity).frame(height: 52)
+                            // 続きを足すと印は作り直され、まだ見えていればもう一度読む
+                            .id(found.read)
+                            .onAppear { Task { await loadMore() } }
                     }
                 }
             } else if let f = failure, f.key == key {
@@ -720,7 +750,7 @@ struct PostView: View {
     private func loadSuggested() async {
         var next: (title: String, songs: [Song]) = ("いま人気の曲", (try? await ITunes.mostPlayed()) ?? [])
         if next.songs.isEmpty {
-            next = ("よく切り抜かれている曲", ((try? await API.clippedSongs(popular: true)) ?? []).map(\.song))
+            next = ("よく切り抜かれている曲", ((try? await API.clippedSongs()) ?? []).map(\.song))
         }
         // 画面を離れて取り消されたときは、空のまま決めてしまわず、次に開いたときに読み直す
         guard !Task.isCancelled else { return }

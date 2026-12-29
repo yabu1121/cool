@@ -4,7 +4,7 @@ import Foundation
 @MainActor
 enum Track {
     enum Name: String {
-        case visit, feed_view, feed_complete, post_open, song_open, clip_mark, clip_post, share, share_open
+        case visit, feed_view, feed_complete, post_open, song_open, clip_mark, clip_post, share, share_open, guide
     }
 
     private static let flushAfter: Duration = .seconds(10)
@@ -13,6 +13,10 @@ enum Track {
     private static var timer: Task<Void, Never>?
 
     static func send(_ name: Name, momentId: Int? = nil, songId: String? = nil, detail: String? = nil) {
+        // シミュレーターは開発の確認なので数えない
+        #if targetEnvironment(simulator)
+        return
+        #else
         var e: [String: Any] = ["name": name.rawValue]
         if let momentId { e["momentId"] = momentId }
         if let songId { e["songId"] = songId }
@@ -27,6 +31,7 @@ enum Track {
                 flush()
             }
         }
+        #endif
     }
 
     /// たまった分を送る。アプリが裏に回るときにも呼ぶ

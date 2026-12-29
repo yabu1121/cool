@@ -62,6 +62,7 @@ export type Moment = {
 };
 
 export type FeedMoment = Moment & { song: Song };
+export type FeedList = { moments: FeedMoment[]; next?: string | null };
 
 export type VideoKind = "official" | "live" | "cover" | "other";
 
@@ -186,7 +187,8 @@ export const api = {
 			return request<{ songs: Song[] }>(`/api/search?q=${encodeURIComponent(q)}`, { signal });
 		}
 	},
-	feed: () => request<{ moments: FeedMoment[] }>("/api/moments"),
+	// before に前の返事の next を渡すと、その続きを読む（最後まで読んだら next は null）
+	feed: (before?: string) => request<FeedList>(`/api/moments${before ? `?before=${before}` : ""}`),
 	song: async (id: string, known?: Song) => {
 		const res = await fetch(`/api/songs/${id}`);
 		if (res.status === 502) {
@@ -233,7 +235,8 @@ export const api = {
 		request<SongRanking>(`/api/ranking?type=songs&period=${period}&kind=${kind}${offset ? `&offset=${offset}` : ""}`),
 	artist: (id: string) =>
 		request<{ artist: { id: string; name: string } | null; songs: SongSummary[]; others: Song[] }>(`/api/artists/${encodeURIComponent(id)}`),
-	songs: (sort: "new" | "popular", kind?: Kind) => request<{ songs: SongSummary[] }>(`/api/songs?sort=${sort}${kind ? `&kind=${kind}` : ""}`),
+	songs: (sort: "new" | "popular", kind?: Kind, offset = 0) =>
+		request<{ songs: SongSummary[]; total: number }>(`/api/songs?sort=${sort}${kind ? `&kind=${kind}` : ""}${offset > 0 ? `&offset=${offset}` : ""}`),
 	popularSongs: () => request<{ ids: string[] }>("/api/popular-songs"),
 	report: (momentId: number, reason: string) => request<{ ok: true }>(`/api/moments/${momentId}/report`, sendJson("POST", { reason })),
 	contact: (body: string, replyTo: string) => request<{ ok: true }>("/api/contact", sendJson("POST", { body, replyTo })),

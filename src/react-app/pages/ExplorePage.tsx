@@ -1,10 +1,11 @@
 import { ChevronRight, Link2, MicVocal, Scissors, Search, CircleX } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { cutPath, api, clock, isYoutubeLink, KINDS, kindOf, songLength, type Kind, type Song, type SongSummary } from "../api";
-import { rememberSongs, useCached } from "../cache";
+import { useCached } from "../cache";
 import { artistSongsItunes } from "../itunes";
 import { oneEach, useSongSearch } from "../searchSongs";
+import { useAllSongs, useSongList } from "../songList";
 import { LinkResolver } from "../SongSearch";
 import Dial from "../ui/Dial";
 import { Back } from "../ui/Icons";
@@ -14,8 +15,6 @@ import { useWide } from "../ui/useWide";
 
 const isKind = (v: string | null): v is Kind => KINDS.some((k) => k.id === v);
 const norm = (s: string) => s.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
-// PC の「すべての曲」は2列で12曲
-const PC_SONGS = 12;
 
 // 切り抜かれた曲の行：円盤（いちばん反応の多い区間）・曲名・アーティストと本数・多い種類の札を2つまで
 const SongRow = ({ s, kind }: { s: SongSummary; kind?: Kind }) => {
@@ -272,15 +271,9 @@ const ExplorePage = () => {
 	const term = q.trim();
 	const { isLink, current, searching } = useSongSearch(term, composing);
 
-	const loadSongs = (k?: Kind) => () =>
-		api.songs(sort, k).then((r) => {
-			rememberSongs(r.songs.map((x) => x.song));
-			return r;
-		});
-	const listed = useCached(`songs:${sort}:${kind ?? ""}`, loadSongs(kind));
-	// 種類ごとの数は全部の曲から数える（「多い順」で種類なしのときと同じものなので、置き場も同じ）
-	const allSongs = useCached("songs:popular:", () => api.songs("popular"));
-	const list = listed.data?.songs ?? null;
+	const listed = useSongList(sort, kind);
+	const allSongs = useAllSongs();
+	const list = listed.list?.songs ?? null;
 	const all = useMemo(() => allSongs.data?.songs ?? [], [allSongs.data]);
 	const kinds = useMemo(() => {
 		const totals = new Map<Kind, number>();
@@ -288,6 +281,21 @@ const ExplorePage = () => {
 		return KINDS.map((k) => ({ ...k, n: totals.get(k.id) ?? 0 })).sort((a, b) => b.n - a.n);
 	}, [all]);
 	const known = useMemo(() => new Map(all.map((s) => [s.song.id, s])), [all]);
+
+	// 一覧の下の印が近づいたら、続きを読む
+	const sentinel = useRef<HTMLDivElement>(null);
+	const loadMore = useRef(listed.loadMore);
+	useEffect(() => {
+		loadMore.current = listed.loadMore;
+	});
+	const autoLoad = listed.hasMore && !listed.failed;
+	useEffect(() => {
+		const el = sentinel.current;
+		if (!el) return;
+		const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && loadMore.current(), { rootMargin: "400px" });
+		io.observe(el);
+		return () => io.disconnect();
+	}, [autoLoad, list?.length]);
 
 	const setParam = (name: string, value: string | null) => {
 		const next = new URLSearchParams(params);
@@ -362,7 +370,7 @@ const ExplorePage = () => {
 		<section className="ex-all">
 			<div className="ex-all-head">
 				<h2 className="ex-all-title">
-					{kind ? `${kindOf(kind).label}の曲` : "すべての曲"} <span className="num">{list?.length ?? ""}</span>
+					{kind ? `${kindOf(kind).label}の曲` : "すべての曲"} <span className="num">{listed.list?.total ?? ""}</span>
 				</h2>
 				<div className="seg ex-sort">
 					<button type="button" aria-pressed={sort === "new"} onClick={() => setParam("sort", null)}>
@@ -377,10 +385,22 @@ const ExplorePage = () => {
 			{!list && !listed.error && <p className="muted">読み込み中…</p>}
 			{list && list.length === 0 && <p className="muted">まだ切り抜かれた曲がありません。</p>}
 			<ul className="ex-list">
-				{(wide ? list?.slice(0, PC_SONGS) : list)?.map((s) => (
+				{list?.map((s) => (
 					<SongRow key={s.song.id} s={s} kind={kind} />
 				))}
 			</ul>
+			{autoLoad && (
+				<div ref={sentinel} className="ex-more muted" role="status">
+					読み込み中…
+				</div>
+			)}
+			{listed.failed && (
+				<div className="ex-more">
+					<button type="button" className="btn pale small" onClick={listed.loadMore}>
+						続きを読み込む
+					</button>
+				</div>
+			)}
 		</section>
 	);
 
