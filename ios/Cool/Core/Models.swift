@@ -114,6 +114,12 @@ struct FeedMoment: Codable, Identifiable, Hashable {
     }
 }
 
+extension FeedMoment {
+    init(_ m: Moment, song: Song) {
+        self.init(id: m.id, songId: m.songId, seconds: m.seconds, endSeconds: m.endSeconds, youtubeId: m.youtubeId, kind: m.kind, body: m.body, likes: m.likes, authorKey: m.authorKey, createdAt: m.createdAt, reactions: m.reactions, song: song)
+    }
+}
+
 struct Video: Codable, Identifiable, Hashable {
     let youtubeId: String
     let title: String

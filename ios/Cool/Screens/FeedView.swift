@@ -1,8 +1,25 @@
 import SwiftUI
 
+/// 友だちなどから届いた切り抜き。同じリンクをもう一度開いても届いたとわかるよう、開くたびに別のものにする
+struct ArrivedClip: Identifiable {
+    let id = UUID()
+    let m: FeedMoment
+}
+
+/// 届いた切り抜きを、聴いている・聴き終わってお返しをすすめている・反応を付けに戻った
+enum ArrivedStep {
+    case listening
+    case heard
+    case reacting
+}
+
 struct FeedView: View {
     /// フィードのタブが見えているか。見えていないときはプレーヤーを止める
     var onScreen = true
+    /// 届いた切り抜き。新着の、いま見ている1枚のすぐ前に入れて見せる
+    var arrived: ArrivedClip? = nil
+    /// 届いた切り抜きを読んでいる間。先にほかの切り抜きを流さない
+    var arriving = false
     @State private var top = false
     /// 新着と今週の人気を、読んだ分だけ持っておく（切り替えたときに先に出して、裏で読み直す）
     @State private var lists: [Bool: [FeedMoment]] = [:]
@@ -34,13 +51,43 @@ struct FeedView: View {
     /// 今の1枚の位置（周も含めた番号）と、そのときの並びの数。出さないにした人の切り抜きが消えたとき、同じ位置へ戻すのに使う
     @State private var lastAt: (index: Int, count: Int)?
 
-    private var list: [FeedMoment]? { lists[top].map { visible($0) { blockKey($0.authorKey, $0.id) } } }
+    /// 新着に入れた、届いた切り抜き
+    @State private var guest: Guest?
+
+    /// 届いた切り抜きと、入れた場所。before の1枚の前に置き、見ていた続きへ戻れるようにする（nil なら先頭）
+    private struct Guest {
+        let m: FeedMoment
+        let before: Int?
+        /// 札と縁を付ける1枚（Item.id）。周をまたいで同じ切り抜きが出ても、付けるのは1枚だけ
+        let itemId: String
+        var step = ArrivedStep.listening
+        /// 「最初から聴く」を押した。区間ではなく曲の全部を流す
+        var whole = false
+    }
+
+    private var list: [FeedMoment]? {
+        var all = lists[top]
+        if !top, let guest {
+            // 新着を読み終わる前でも、届いた1枚だけ先に出す
+            var rest = (all ?? []).filter { $0.id != guest.m.id }
+            let at = rest.firstIndex { $0.id == guest.before } ?? 0
+            rest.insert(guest.m, at: at)
+            all = rest
+        }
+        return all.map { visible($0) { blockKey($0.authorKey, $0.id) } }
+    }
 
     /// 1枚ぶん。同じ切り抜きが周ごとに出るので、周の番号と組にして区別する
     private struct Item: Identifiable {
         let round: Int
         let m: FeedMoment
         var id: String { "\(round)-\(m.id)" }
+    }
+
+    /// 動画のない切り抜きを待ち直すきっかけ。同じ切り抜きがもう一度届いたときも、数え直す
+    private struct Waiting: Equatable {
+        let active: String?
+        let arrived: UUID?
     }
 
     /// 切り抜きのシートを出している間は、次へ進めない
@@ -95,11 +142,17 @@ struct FeedView: View {
                                         // 設定で音を切って始めたときだけ、進みの行に音を出すボタンを出す（開発中は音を出さない）
                                         muted: on && player.muted && !PlayerController.silent,
                                         rank: top ? (list.firstIndex { $0.id == item.m.id }).map { $0 + 1 } : nil,
+                                        arrived: step(of: item),
+                                        whole: guest?.whole == true && item.id == guest?.itemId,
                                         onSong: { path.append(clip(item.m)) },
                                         onCut: { path.append(item.m.song) },
                                         onSend: { sending = item.m },
                                         onNote: { reading = item.m },
-                                        onMore: { more = item.m }
+                                        onMore: { more = item.m },
+                                        onReply: { navigate(.reply) },
+                                        onWhole: { guest?.whole = true },
+                                        onReact: { withAnimation(.easeOut(duration: 0.25)) { guest?.step = .reacting } },
+                                        onNext: looped ? { go(i + 1, items) } : nil
                                     )
                                     // 読み上げでは、上になぞる代わりに操作で前後へ
                                     .accessibilityAction(named: "次の切り抜き") { go(i + 1, items) }
@@ -128,6 +181,11 @@ struct FeedView: View {
                         }
                         .scrollIndicators(.hidden)
                         .ignoresSafeArea(edges: .bottom)
+                        // 作り直すと見ていた位置を失うので、隠すだけにする
+                        .opacity(arriving ? 0 : 1)
+                        .overlay {
+                            if arriving { ProgressView() }
+                        }
                     }
                 } else if let error {
                     Text(error).font(AppFont.jp(14)).foregroundStyle(.red).frame(maxHeight: .infinity)
@@ -167,9 +225,9 @@ struct FeedView: View {
             }
         }
         .task(id: top) { await load() }
-        .onAppear { player.setHidden(!onScreen || !path.isEmpty) }
-        .onChange(of: onScreen) { _, v in player.setHidden(!v || !path.isEmpty) }
-        .onChange(of: path.isEmpty) { _, atRoot in player.setHidden(!onScreen || !atRoot) }
+        .onChange(of: arrived?.id, initial: true) { receive() }
+        .onAppear { player.setHidden(!playable) }
+        .onChange(of: playable) { _, on in player.setHidden(!on) }
         // シートを出している間も流しておく（送る前に聴き直せるように）
         // 区間を流し終えたら次の切り抜きへ。設定で切っているときと、1件しかないときはその区間をくり返す
         .onChange(of: player.loopEnds) {
@@ -177,13 +235,18 @@ struct FeedView: View {
             guard let m = current else { return }
             Track.send(.feed_complete, momentId: m.id, detail: top ? "top" : "new")
             plays += 1
+            // 届いた切り抜きは、聴き終わっても次へ送らずにお返しをすすめる
+            if isGuest {
+                finishGuest()
+                return
+            }
             // シートを出している間は次へ進まない（シートの切り抜きと、後ろで流れる動画がずれないように）
             if prefs.autoNext, looped, !sheetOpen, plays >= prefs.repeatCount { advance() }
         }
         // 流せない動画は飛ばす
         .onChange(of: player.failed) { _, failed in
             // 1周ぶん続けて流せなかったら、飛ばすのをやめる（全部流せないときに回り続けないように）
-            guard failed, looped, skips < (list?.count ?? 0) else { return }
+            guard failed, !isGuest, looped, skips < (list?.count ?? 0) else { return }
             skips += 1
             advance()
         }
@@ -195,11 +258,15 @@ struct FeedView: View {
             HeardSongs.shared.add(m)
         }
         // 動画のない切り抜きは流れ終わりの知らせが来ないので、区間の長さだけ待って次へ
-        .task(id: active) {
-            guard let m = current, m.youtubeId ?? m.song.youtubeId == nil, looped else { return }
+        .task(id: Waiting(active: active, arrived: arrived?.id)) {
+            guard let m = current, m.youtubeId ?? m.song.youtubeId == nil, looped || isGuest else { return }
             try? await Task.sleep(for: .seconds(max(3, m.endSeconds - m.seconds)))
-            guard !Task.isCancelled, onScreen, path.isEmpty, !sheetOpen, prefs.autoNext, current?.id == m.id else { return }
-            advance()
+            guard !Task.isCancelled, onScreen, path.isEmpty, !sheetOpen, current?.id == m.id else { return }
+            if isGuest {
+                finishGuest()
+            } else if prefs.autoNext {
+                advance()
+            }
         }
         // 出さないにした人の切り抜きが今の1枚だったら、並びから消えて行き場がなくなる。同じ位置の1枚へ移す
         .onChange(of: blocked.people) {
@@ -222,6 +289,50 @@ struct FeedView: View {
     private var current: FeedMoment? {
         guard let active, let i = index(of: active), let list, !list.isEmpty else { return nil }
         return list[i % list.count]
+    }
+
+    /// フィードがいちばん上に見えていて、流してよいか
+    private var playable: Bool { onScreen && !arriving && path.isEmpty }
+
+    /// 今の1枚が、届いた切り抜きか
+    private var isGuest: Bool { !top && guest != nil && active == guest?.itemId }
+
+    private func step(of item: Item) -> ArrivedStep? {
+        guard !top, let guest, item.id == guest.itemId else { return nil }
+        return guest.step
+    }
+
+    /// 届いた切り抜きを新着に入れて、その1枚へ移る
+    private func receive() {
+        guard let arrived else { return }
+        path = NavigationPath()
+        more = nil
+        sending = nil
+        reading = nil
+        // 見ていた1枚の前に入れる。届いたのが見ていた1枚と同じなら、その次の1枚の前
+        var before: Int?
+        var round = 0
+        if !top, let active, let i = index(of: active), let list, let now = current {
+            round = i / list.count
+            if isGuest {
+                // 前に届いた切り抜きと入れ替わるので、その場所を引き継ぐ
+                before = guest?.before
+            } else {
+                before = now.id == arrived.m.id ? list[(i + 1) % list.count].id : now.id
+            }
+        }
+        let id = Item(round: round, m: arrived.m).id
+        guest = Guest(m: arrived.m, before: before, itemId: id)
+        top = false
+        plays = 0
+        // 見ていた1枚がもう一度届いたら、区間の頭から流し直す
+        if active == id { player.playFrom(arrived.m.seconds) }
+        active = id
+    }
+
+    private func finishGuest() {
+        guard guest?.step == .listening else { return }
+        withAnimation(.easeOut(duration: 0.25)) { guest?.step = .heard }
     }
 
     private func advance() {
@@ -285,6 +396,8 @@ struct FeedView: View {
     /// 読み直して、新しい並びの先頭の1枚から見せる
     private func refresh() async {
         await load()
+        // 引っぱって読み直したら、届いた切り抜きは外して新着の先頭から見せる
+        if !top { guest = nil }
         if let first = list?.first { active = Item(round: 0, m: first).id }
         refreshed += 1
     }
@@ -316,6 +429,10 @@ struct FeedSlide: View {
     var muted = false
     /// 今週の人気の順位
     var rank: Int? = nil
+    /// 届いた切り抜きのときだけ。黄色い縁と札を付け、聴き終わったらお返しをすすめる
+    var arrived: ArrivedStep? = nil
+    /// 区間ではなく、曲の全部を流す
+    var whole = false
     /// 曲名を押したとき（この切り抜きの動画と区間で曲のページを開く）
     var onSong: () -> Void = {}
     /// 「この曲で切り抜く」
@@ -325,31 +442,131 @@ struct FeedSlide: View {
     /// 一言の「続き」
     var onNote: () -> Void = {}
     var onMore: () -> Void = {}
+    /// 「お返しに1曲送る」
+    var onReply: () -> Void = {}
+    /// 「最初から聴く」
+    var onWhole: () -> Void = {}
+    /// 「反応する」。リアクションの出る形に戻す
+    var onReact: () -> Void = {}
+    /// 「次の切り抜きへ」。次がなければ nil
+    var onNext: (() -> Void)?
+    @Environment(\.openURL) private var openURL
     @State private var shownHeight: CGFloat = 0
     @State private var fullHeight: CGFloat = 0
 
     /// 上の段と下のメニューの分
     private let top: CGFloat = 60
     private let bottom: CGFloat = 96
+    /// 縁のぶん狭いので、届いた切り抜きの円盤は小さくする
+    private let arrivedDial: CGFloat = 116
+    /// これより低い1枚は、画面の低い iPhone（SE など）として詰める
+    private let lowScreen: CGFloat = 700
+
+    /// 流す範囲
+    private var range: (start: Double, end: Double) {
+        whole ? (0, m.song.length) : (m.seconds, m.endSeconds)
+    }
 
     var body: some View {
         GeometryReader { g in
             // 円盤のほかの高さ（動画 204・進み 26・一言2行・リアクション 88・ボタン 44・あいだ）を引いた残りで、円盤を 156〜180 にする
             let dial = min(180, max(132, g.size.height - top - bottom - 496))
-            VStack(spacing: 14) {
+            VStack(spacing: arrived == nil ? 14 : 9) {
                 Spacer(minLength: top)
                 video
-                FeedProgress(ticker: player?.clock, start: m.seconds, end: m.endSeconds, rank: rank, muted: muted,
+                FeedProgress(ticker: player?.clock, start: range.start, end: range.end, rank: rank, muted: muted,
                              onSeek: { player?.seek($0) }, onUnmute: { player?.unmute() })
-                stage(dial)
-                note
-                ReactionBar(momentId: m.id, counts: m.reactions, tiles: true)
-                actions
-                Spacer(minLength: bottom)
+                if let arrived {
+                    arrivedCard(arrived, low: g.size.height < lowScreen)
+                    if arrived == .heard, let onNext { nextButton(onNext) }
+                } else {
+                    stage(dial)
+                    under
+                }
+                // 縁が、下のメニューの真ん中の丸に触れないように空ける
+                Spacer(minLength: arrived == nil ? bottom : bottom + 16)
             }
             .padding(.horizontal, 14)
             .frame(width: g.size.width, height: g.size.height)
         }
+    }
+
+    /// 円盤の下：一言 → リアクション → 友だちに送る
+    @ViewBuilder private var under: some View {
+        note
+        ReactionBar(momentId: m.id, counts: m.reactions, tiles: true)
+        actions
+    }
+
+    private func arrivedCard(_ step: ArrivedStep, low: Bool) -> some View {
+        VStack(spacing: 9) {
+            stage(arrivedDial)
+            if step == .heard { reply(low: low) } else { under }
+        }
+        .padding(10)
+        .background(.white.opacity(0.35), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(Color.sun, lineWidth: 3))
+    }
+
+    /// 聴き終わったあと：お返し → 最初から聴く・反応する → いつもの音楽アプリ。
+    /// 画面の低い iPhone では、「次の切り抜きへ」が下のメニューに隠れないように音楽アプリを出さない（曲のページにある）
+    private func reply(low: Bool) -> some View {
+        VStack(spacing: 8) {
+            Button(action: onReply) {
+                Label("お返しに1曲送る", systemImage: "paperplane.fill").font(AppFont.jp(18))
+                    .frame(maxWidth: .infinity).frame(height: 54)
+                    .background(Color.sun, in: Capsule())
+            }
+            HStack(spacing: 8) {
+                replyOption("最初から聴く", "play.fill", onWhole)
+                replyOption("反応する", "bolt.fill", onReact)
+            }
+            if !low { apps }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.ink)
+    }
+
+    private var apps: some View {
+        HStack(spacing: 0) {
+            Text("いつものアプリで開く").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+            Spacer()
+            ForEach(musicApps(m.song), id: \.name) { app in
+                Button { openURL(app.url) } label: {
+                    Image(app.icon).resizable().scaledToFit().frame(width: 22, height: 22)
+                        .foregroundStyle(app.color)
+                        .frame(width: 36, height: 36)
+                        .background(.white, in: Circle())
+                        .frame(width: 46, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(app.name)
+            }
+        }
+        .padding(.leading, 8)
+    }
+
+    private func replyOption(_ label: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(label, systemImage: icon).font(AppFont.jp(14))
+                .frame(maxWidth: .infinity).frame(height: 44)
+                .background(.white, in: Capsule())
+        }
+    }
+
+    /// なぞって進めると知らない人のための、次の1枚への入口
+    private func nextButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text("次の切り抜きへ").font(AppFont.jp(13))
+                Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold))
+            }
+            .foregroundStyle(Color.sub)
+            // 見た目の高さは変えずに、押せる範囲だけ広げる
+            .padding(.horizontal, 24)
+            .contentShape(Rectangle().inset(by: -10))
+        }
+        .buttonStyle(.plain)
     }
 
     // 埋め込みの上には何も重ねない（YouTube の見え方と操作をそのままにする）
@@ -359,7 +576,7 @@ struct FeedSlide: View {
                 Text("この曲の動画はまだありません").font(AppFont.jp(13)).foregroundStyle(Color.skyPale)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let player, let vid = m.youtubeId ?? m.song.youtubeId {
-                SharedPlayer(controller: player, videoId: vid, start: m.seconds, end: m.endSeconds)
+                SharedPlayer(controller: player, videoId: vid, start: range.start, end: range.end)
             } else {
                 AsyncImage(url: m.song.artwork(600)) { $0.resizable().scaledToFill() } placeholder: { Color.ink }
                     .overlay(Color.black.opacity(0.35))
@@ -376,6 +593,12 @@ struct FeedSlide: View {
         HStack(spacing: 18) {
             Dial(size: size, length: m.song.length, start: m.seconds, end: m.endSeconds, art: m.song.artwork(600), playing: playing)
             VStack(alignment: .leading, spacing: 0) {
+                if arrived != nil {
+                    Text("届いた切り抜き").font(AppFont.jp(12))
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(Color.sun, in: Capsule())
+                        .padding(.bottom, 6)
+                }
                 Text("\(clock(m.seconds)) – \(clock(m.endSeconds))").font(AppFont.num(24)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                 HStack(spacing: 6) {
                     Text(m.kind.label).font(AppFont.jp(12))

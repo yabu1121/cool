@@ -12,6 +12,11 @@ struct RootView: View {
     @State private var replying = false
     @State private var opened: OpenedClip?
     @State private var openedSong: OpenedSong?
+    /// 友だちなどから届いた切り抜き。フィードの中で見せる
+    @State private var arrived: ArrivedClip?
+    /// 届いた切り抜きを読んでいる間
+    @State private var arriving = false
+    @State private var receiving: Task<Void, Never>?
     /// 増やすとフィードを読み直す（投稿したあと「フィードで見る」で、いま投稿した切り抜きを先頭に出す）
     @State private var feedVersion = 0
     @State private var postPath = NavigationPath()
@@ -27,7 +32,8 @@ struct RootView: View {
             ZStack {
                 page(.feed) {
                     // 上に別の画面を出している間は、フィードの音を止める
-                    FeedView(onScreen: tab == .feed && !posting && opened == nil && openedSong == nil && !guideOpen).id(feedVersion)
+                    FeedView(onScreen: tab == .feed && !posting && opened == nil && openedSong == nil && !guideOpen,
+                             arrived: arrived, arriving: arriving).id(feedVersion)
                 }
                 page(.explore) { NavigationStack { ExploreView().settingsDestinations() } }
                 page(.ranking) { NavigationStack { RankingView().settingsDestinations() } }
@@ -61,14 +67,8 @@ struct RootView: View {
         }
         .sheet(item: $opened) { o in
             NavigationStack {
-                Group {
-                    if o.arrived {
-                        SongDetailView(songId: o.songId, clip: (o.start, o.end), video: o.youtubeId, arrived: true)
-                    } else {
-                        SongView(songId: o.songId, clip: (o.start, o.end), video: o.youtubeId)
-                    }
-                }
-                .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
+                SongView(songId: o.songId, clip: (o.start, o.end), video: o.youtubeId)
+                    .navigationDestination(for: Song.self) { SongView(songId: $0.id, known: $0) }
             }
             .environment(\.navigate, go)
         }
@@ -83,7 +83,7 @@ struct RootView: View {
         }
         .onOpenURL { url in
             switch SharedLink(url) {
-            case .clip(let id): openClip(id, arrived: true); return
+            case .clip(let id): receiveClip(id); return
             case .song(let id): openedSong = OpenedSong(id: id, arrived: true); return
             case nil: break
             }
@@ -93,7 +93,7 @@ struct RootView: View {
             if url.host() == "ranking" { tab = .ranking; return }
             if url.host() == "songs", url.lastPathComponent.allSatisfy(\.isNumber) { openedSong = OpenedSong(id: url.lastPathComponent); return }
             guard url.host() == "c", let id = Int(url.lastPathComponent) else { return }
-            openClip(id, arrived: false)
+            openClip(id)
         }
         .environment(\.navigate, go)
         // ログインの状態と、付けたリアクションの印をサーバーにそろえる
@@ -122,12 +122,32 @@ struct RootView: View {
         }
     }
 
-    /// 切り抜きを、上に重ねて開く。arrived は友だちなどから届いたリンクのとき
-    private func openClip(_ id: Int, arrived: Bool) {
+    /// 切り抜きを、上に重ねて開く（ウィジェットから）
+    private func openClip(_ id: Int) {
         Task {
             guard let r = try? await API.moment(id) else { return }
             Track.send(.share_open, momentId: r.moment.id, songId: r.song.id)
-            opened = OpenedClip(id: id, songId: r.song.id, start: r.moment.seconds, end: r.moment.endSeconds, youtubeId: r.moment.youtubeId, arrived: arrived)
+            opened = OpenedClip(id: id, songId: r.song.id, start: r.moment.seconds, end: r.moment.endSeconds, youtubeId: r.moment.youtubeId)
+        }
+    }
+
+    /// 友だちなどから届いた切り抜きを、フィードの中で開く。消された切り抜きなら、いつものフィードを出す
+    private func receiveClip(_ id: Int) {
+        opened = nil
+        openedSong = nil
+        posting = false
+        tab = .feed
+        arriving = true
+        receiving?.cancel()
+        receiving = Task {
+            let r = try? await API.moment(id)
+            // 読んでいる間に別のリンクが届いたら、あとの1つに任せる
+            guard !Task.isCancelled else { return }
+            if let r {
+                Track.send(.share_open, momentId: r.moment.id, songId: r.song.id)
+                arrived = ArrivedClip(m: FeedMoment(r.moment, song: r.song))
+            }
+            arriving = false
         }
     }
 
@@ -153,7 +173,12 @@ struct RootView: View {
         opened = nil
         openedSong = nil
         switch route {
-        case .feed: posting = false; tab = .feed; feedVersion += 1
+        case .feed:
+            posting = false
+            tab = .feed
+            // 投稿したばかりの切り抜きが先頭に来るように、届いた切り抜きは外す
+            arrived = nil
+            feedVersion += 1
         case .account:
             posting = false
             tab = .collection
@@ -226,8 +251,6 @@ struct OpenedClip: Identifiable {
     let start: Double
     let end: Double
     let youtubeId: String?
-    /// 共有されたリンクから開いた
-    var arrived = false
 }
 
 /// 下のメニュー（独自）。高さ56、真ん中の「切り抜く」は62の丸。アイコンは SF Symbols
