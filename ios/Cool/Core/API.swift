@@ -44,7 +44,11 @@ enum API {
     }
 
     struct FeedResponse: Decodable { let moments: [FeedMoment] }
-    struct SongsResponse: Decodable { let songs: [SongSummary] }
+    struct SongsResponse: Decodable {
+        let songs: [SongSummary]
+        /// 絞った中の、全部の曲の数
+        var total: Int?
+    }
     struct ReactResponse: Decodable { let reactions: ReactionCounts }
     struct MarkResponse: Decodable { let moment: Moment; let editToken: String }
     struct OK: Decodable { let ok: Bool }
@@ -263,13 +267,39 @@ enum API {
         return (r.songs, r.hasMore ?? false)
     }
 
-    static func clippedSongs(popular: Bool = false, kind: Kind? = nil) async throws -> [SongSummary] {
+    /// 切り抜かれた曲の一覧。read はサーバーから読んだ数で、重なって届いた曲は外すので songs の数とは違うことがある
+    struct SongList {
+        var songs: [SongSummary] = []
+        var total = 0
+        var read = 0
+        var hasMore: Bool { read < total }
+    }
+
+    /// list の続きを1ページ読んで足す
+    static func moreSongs(_ list: SongList, popular: Bool, kind: Kind?) async throws -> SongList {
         var c = URLComponents()
         c.path = "/api/songs"
         c.queryItems = [URLQueryItem(name: "sort", value: popular ? "popular" : "new")]
         if let kind { c.queryItems?.append(URLQueryItem(name: "kind", value: kind.rawValue)) }
+        if list.read > 0 { c.queryItems?.append(URLQueryItem(name: "offset", value: String(list.read))) }
         let r: SongsResponse = try await send(c.string!)
-        return r.songs
+        // 読んでいる間に順番が変わると、同じ曲がまた届く
+        let have = Set(list.songs.map(\.id))
+        let songs = list.songs + r.songs.filter { !have.contains($0.id) }
+        let read = list.read + r.songs.count
+        return SongList(songs: songs, total: r.songs.isEmpty ? read : r.total ?? read, read: read)
+    }
+
+    /// 少なくとも count 曲ぶんを、頭から読む
+    static func songs(first count: Int, popular: Bool, kind: Kind?) async throws -> SongList {
+        var list = try await moreSongs(SongList(), popular: popular, kind: kind)
+        while list.hasMore, list.read < count { list = try await moreSongs(list, popular: popular, kind: kind) }
+        return list
+    }
+
+    /// 切り抜かれた全部の曲（切り抜きの多い順）
+    static func clippedSongs() async throws -> [SongSummary] {
+        try await songs(first: .max, popular: true, kind: nil).songs
     }
 
     private struct FoundSongs: Decodable { let songs: [Song] }
