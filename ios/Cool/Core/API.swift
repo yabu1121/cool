@@ -53,9 +53,18 @@ enum API {
     struct MarkResponse: Decodable { let moment: Moment; let editToken: String }
     struct OK: Decodable { let ok: Bool }
 
-    static func feed() async throws -> [FeedMoment] {
-        let r: FeedResponse = try await send("/api/moments")
-        return r.moments
+    struct FeedPage: Decodable {
+        let moments: [FeedMoment]
+        /// 続きを読む位置。もうなければ nil
+        let next: String?
+    }
+
+    /// 新着。before を渡すと、それより古い切り抜きを返す
+    static func feed(before: String? = nil) async throws -> FeedPage {
+        var c = URLComponents()
+        c.path = "/api/moments"
+        if let before { c.queryItems = [URLQueryItem(name: "before", value: before)] }
+        return try await send(c.string!)
     }
 
     static func weeklyTop() async throws -> [FeedMoment] {

@@ -23,6 +23,14 @@ struct FeedView: View {
     @State private var top = false
     /// 新着と今週の人気を、読んだ分だけ持っておく（切り替えたときに先に出して、裏で読み直す）
     @State private var lists: [Bool: [FeedMoment]] = [:]
+    /// 新着の続きを読む位置。全部読んだら nil
+    @State private var older: String?
+    /// 続きを読めなかった回数
+    @State private var olderFails = 0
+    /// 最後の1枚で次へ進もうとした。続きが届いたら進む
+    @State private var wantsNext = false
+    private let olderAhead = 10
+    private let olderTries = 3
     /// フィードのプレーヤーは1つだけ。切り抜きが変わっても作り直さず、次の動画を読み込む
     @StateObject private var player = PlayerController(publishesTime: false, startsMuted: !Prefs.shared.soundOnStart)
     /// 今の1枚の区間を流し終えた回数。設定の回数に届いたら次へ
@@ -97,10 +105,21 @@ struct FeedView: View {
 
     private var looped: Bool { (list?.count ?? 0) > 1 }
 
-    /// 最後に近づいたら、同じ並びをもう一周ぶん後ろに足す（最初へ巻き戻さず、下へ流れ続ける）
+    /// 新着に、まだ読んでいない続きがあるか。読めないことが続いたら、ないものとして先頭へ戻る
+    private var hasOlder: Bool { !top && older != nil && olderFails < olderTries }
+
+    /// 続きを読むきっかけ。残りが少なくなったら入り、読み終えるか読めないたびに変わる
+    private var olderKey: String? {
+        guard hasOlder, let older, let list else { return nil }
+        let at = active.flatMap { index(of: $0) } ?? 0
+        return list.count - at <= olderAhead ? "\(older)-\(olderFails)" : nil
+    }
+
+    /// 最後に近づいたら、同じ並びをもう一周ぶん後ろに足す（最初へ巻き戻さず、下へ流れ続ける）。
+    /// 続きが残っている間は足さない（あとから続きが入ると、2周目の位置がずれるため）
     private var shown: [Item] {
         guard let list else { return [] }
-        guard looped else { return list.map { Item(round: 0, m: $0) } }
+        guard looped, !hasOlder else { return list.map { Item(round: 0, m: $0) } }
         let at = active.flatMap { a in index(of: a) } ?? 0
         let rounds = (at + 2) / list.count + 1
         return (0..<rounds).flatMap { r in list.map { Item(round: r, m: $0) } }
@@ -123,7 +142,9 @@ struct FeedView: View {
             ZStack(alignment: .top) {
                 SkyBackground()
                 if let list {
-                    if list.isEmpty {
+                    if list.isEmpty, hasOlder {
+                        ProgressView().frame(maxHeight: .infinity)
+                    } else if list.isEmpty {
                         VStack(spacing: 14) {
                             LogoDisc(size: 100, arc: false, spin: true)
                             Text("まだ切り抜きがありません").font(AppFont.jp(15)).foregroundStyle(Color.sub)
@@ -230,6 +251,7 @@ struct FeedView: View {
             }
         }
         .task(id: top) { await load() }
+        .task(id: olderKey) { await loadOlder() }
         .onChange(of: arrived?.id, initial: true) { receive() }
         .onAppear { player.setHidden(!playable) }
         .onChange(of: playable) { _, on in player.setHidden(!on) }
@@ -284,6 +306,7 @@ struct FeedView: View {
         .coolHaptic(.impact(weight: .light), trigger: refreshed)
         .onChange(of: active) { old, id in
             plays = 0
+            wantsNext = false
             showTour(from: old, to: id)
             if let id, let i = index(of: id), let n = list?.count { lastAt = (i, n) }
             if let id, let i = index(of: id), let list, !list.isEmpty {
@@ -370,6 +393,10 @@ struct FeedView: View {
 
     @discardableResult private func go(_ i: Int, _ items: [Item]) -> String? {
         guard i >= 0 else { return nil }
+        if i >= items.count, hasOlder {
+            wantsNext = true
+            return nil
+        }
         // 足した周の分は shown を作り直したときに出るので、まだなければ次の周の先頭の id を作って送る
         let id = i < items.count ? items[i].id : list.map { l in Item(round: i / l.count, m: l[i % l.count]).id }
         guard let id else { return nil }
@@ -425,6 +452,7 @@ struct FeedView: View {
     /// 読み直して、新しい並びの先頭の1枚から見せる
     private func refresh() async {
         Task { await AuthStore.shared.refreshOnReturn() }
+        olderFails = 0
         await load()
         // 引っぱって読み直したら、届いた切り抜きは外して新着の先頭から見せる
         if !top { guest = nil }
@@ -436,15 +464,55 @@ struct FeedView: View {
         let t = top
         error = nil
         do {
-            let l = t ? try await API.weeklyTop() : try await API.feed()
-            guard t == top else { return }
-            lists[t] = l
+            if t {
+                let l = try await API.weeklyTop()
+                guard t == top else { return }
+                lists[t] = l
+            } else {
+                let r = try await API.feed()
+                guard t == top else { return }
+                merge(r)
+            }
             // 読み直して並びが変わっても、見ている切り抜きが残っていればそのまま
             if active.flatMap({ index(of: $0) }) == nil { active = list?.first.map { Item(round: 0, m: $0).id } }
         } catch {
             // 切り替えて読み込みが取り消されたときは出さない
             if !Task.isCancelled, t == top, lists[t] == nil { self.error = error.localizedDescription }
         }
+    }
+
+    /// 読み直した新着の頭を入れる。前に読んだ続きは、そのまま後ろに付け直す
+    private func merge(_ r: API.FeedPage) {
+        let old = lists[false] ?? []
+        let have = Set(r.moments.map(\.id))
+        // 頭の最後の1枚が前の並びになければ、あいだが抜けているかもしれないので、続きは読み直す
+        guard r.next != nil, let last = r.moments.last, let at = old.firstIndex(where: { $0.id == last.id }), at + 1 < old.count else {
+            lists[false] = r.moments
+            older = r.next
+            // 1周だけの並びに戻るので、2周目以降にいたら1周目の同じ1枚へ
+            if hasOlder, let m = current, let active, !active.hasPrefix("0-") { self.active = Item(round: 0, m: m).id }
+            return
+        }
+        lists[false] = r.moments + old[(at + 1)...].filter { !have.contains($0.id) }
+    }
+
+    /// 新着の続きを読んで、後ろに足す
+    private func loadOlder() async {
+        guard olderKey != nil, let from = older else { return }
+        if olderFails > 0 { try? await Task.sleep(for: .seconds(2 * olderFails)) }
+        guard !Task.isCancelled else { return }
+        do {
+            let r = try await API.feed(before: from)
+            guard !Task.isCancelled, from == older else { return }
+            let have = Set((lists[false] ?? []).map(\.id))
+            lists[false, default: []] += r.moments.filter { !have.contains($0.id) }
+            older = r.next
+            olderFails = 0
+        } catch {
+            guard !Task.isCancelled else { return }
+            olderFails += 1
+        }
+        if wantsNext, !top { advance() }
     }
 }
 
