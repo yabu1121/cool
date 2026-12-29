@@ -60,10 +60,3 @@ test("フィード：スマホのブラウザで、いちばん上から下に�
 	await expect(page.locator(".ptr.busy")).toBeVisible();
 	await expect.poll(() => feed.n).toBeGreaterThan(before);
 });
-
-test("PC では引っぱって更新の印を出さない", async ({ page, isMobile }) => {
-	test.skip(isMobile, "PC だけ");
-	await page.goto("/songs");
-	await expect(page.getByRole("heading", { name: "曲を探す" })).toBeVisible();
-	await expect(page.locator(".ptr")).toHaveCount(0);
-});

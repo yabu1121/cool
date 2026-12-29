@@ -49,7 +49,7 @@ test.beforeEach(async ({ page }) => {
 	await page.route("**/api/moments", (r) => r.fulfill({ json: { moments } }));
 });
 
-test("keeps the sound on when the next video is only slow to start", async ({ page }) => {
+test("keeps the sound on when the next video is only slow to start", { tag: "@once" }, async ({ page }) => {
 	await page.goto("/");
 	await expect.poll(() => player(page)).toEqual({ muted: false, state: 1, vid: "vid1" });
 	await page.evaluate(() => {
@@ -60,7 +60,7 @@ test("keeps the sound on when the next video is only slow to start", async ({ pa
 	await expect.poll(() => player(page), { timeout: 10_000 }).toEqual({ muted: false, state: 1, vid: "vid2" });
 });
 
-test("falls back to muted playback as soon as the browser blocks autoplay", async ({ page }) => {
+test("falls back to muted playback as soon as the browser blocks autoplay", { tag: "@once" }, async ({ page }) => {
 	await page.addInitScript(() => {
 		(window as unknown as YtWindow).__blockAutoplay = true;
 	});
@@ -75,7 +75,7 @@ test("falls back to muted playback as soon as the browser blocks autoplay", asyn
 	expect(wait).toBeLessThan(1_000);
 });
 
-test("retries only once when even muted playback is blocked", async ({ page }) => {
+test("retries only once when even muted playback is blocked", { tag: "@once" }, async ({ page }) => {
 	await page.addInitScript(() => {
 		(window as unknown as YtWindow).__blockAutoplay = "always";
 	});
@@ -85,7 +85,7 @@ test("retries only once when even muted playback is blocked", async ({ page }) =
 	expect(await page.evaluate(() => (window as unknown as YtWindow).__ytPlays)).toBe(2);
 });
 
-test("does not restart a video the user has paused", async ({ page }) => {
+test("does not restart a video the user has paused", { tag: "@once" }, async ({ page }) => {
 	await page.clock.install();
 	await page.goto("/");
 	await expect.poll(async () => (await player(page))?.state).toBe(1);

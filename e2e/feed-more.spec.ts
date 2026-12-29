@@ -44,7 +44,7 @@ const serve = async (page: Page, opts: { fail?: boolean } = {}) => {
 const title = (page: Page, i: number) => page.locator(`.slide[data-index="${i}"] .title`).first();
 const jump = (page: Page, i: number) => page.locator(`.slide[data-index="${i}"]`).evaluate((el) => el.scrollIntoView({ block: "start", behavior: "instant" }));
 
-test("feed loads older clips near the end, then wraps to the first clip", async ({ page }) => {
+test("feed loads older clips near the end, then wraps to the first clip", { tag: "@once" }, async ({ page }) => {
 	const calls = await serve(page);
 	await page.goto("/");
 	await expect(title(page, 0)).toHaveText("Song 0");
@@ -61,7 +61,7 @@ test("feed loads older clips near the end, then wraps to the first clip", async 
 	expect(calls.more).toBe(1);
 });
 
-test("feed returns to a clip from an older page", async ({ page }) => {
+test("feed returns to a clip from an older page", { tag: "@once" }, async ({ page }) => {
 	await serve(page);
 	await page.goto("/");
 	await expect(title(page, 0)).toHaveText("Song 0");
@@ -78,7 +78,7 @@ test("feed returns to a clip from an older page", async ({ page }) => {
 	await expect(title(page, 49)).toHaveText("Song 49");
 });
 
-test("feed wraps with what it has when older clips cannot be loaded", async ({ page }) => {
+test("feed wraps with what it has when older clips cannot be loaded", { tag: "@once" }, async ({ page }) => {
 	const calls = await serve(page, { fail: true });
 	await page.goto("/");
 	await expect(title(page, 0)).toHaveText("Song 0");
@@ -87,7 +87,7 @@ test("feed wraps with what it has when older clips cannot be loaded", async ({ p
 	expect(calls.more).toBe(3);
 });
 
-test("feed keeps up with a swipe made while older clips are being added", async ({ page }) => {
+test("feed keeps up with a swipe made while older clips are being added", { tag: "@once" }, async ({ page }) => {
 	await serve(page);
 	await page.goto("/");
 	await expect(title(page, 0)).toHaveText("Song 0");

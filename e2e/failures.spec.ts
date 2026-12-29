@@ -32,7 +32,7 @@ const detail = {
 	ownIds: [],
 };
 
-test("shows a retry and a way out when a song cannot be loaded", async ({ page }) => {
+test("shows a retry and a way out when a song cannot be loaded", { tag: "@once" }, async ({ page }) => {
 	let down = true;
 	await page.route("**/api/songs/9301", (r) => (down ? r.abort() : r.fulfill({ json: detail })));
 	for (const path of ["/songs/9301", "/songs/9301/cut"]) {
@@ -46,7 +46,7 @@ test("shows a retry and a way out when a song cannot be loaded", async ({ page }
 	}
 });
 
-test("keeps the cut page when reloading in the background fails", async ({ page }) => {
+test("keeps the cut page when reloading in the background fails", { tag: "@once" }, async ({ page }) => {
 	let calls = 0;
 	await page.route("**/api/songs/9301", (r) => {
 		calls += 1;
@@ -65,7 +65,7 @@ test("keeps the cut page when reloading in the background fails", async ({ page 
 	await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("still opens when the browser blocks storage", async ({ page }) => {
+test("still opens when the browser blocks storage", { tag: "@once" }, async ({ page }) => {
 	await page.route("**/api/moments", (r) => r.fulfill({ json: feed }));
 	await page.addInitScript(() => {
 		Object.defineProperty(window, "localStorage", {
@@ -101,7 +101,7 @@ test("the menu button closes the open menu on desktop", async ({ page, isMobile 
 	await expect(page.getByRole("dialog", { name: "切り抜きのその他" })).toHaveCount(0);
 });
 
-test("reactions keep focus and stay right when replies arrive out of order", async ({ page }) => {
+test("reactions keep focus and stay right when replies arrive out of order", { tag: "@once" }, async ({ page }) => {
 	await page.route("**/api/moments", (r) => r.fulfill({ json: feed }));
 	let first: (() => Promise<void>) | undefined;
 	await page.route("**/api/moments/9301/reactions", (r) => {
@@ -137,7 +137,7 @@ test("closing a sheet returns focus to the button that opened it", async ({ page
 	await expect(send).toBeFocused();
 });
 
-test("stops skipping after one round when no video can be played", async ({ page }) => {
+test("stops skipping after one round when no video can be played", { tag: "@once" }, async ({ page }) => {
 	await page.route("**/api/moments", (r) => r.fulfill({ json: feed }));
 	await page.goto("/");
 	await expect(page.getByText("失敗の曲1").first()).toBeVisible();
@@ -155,7 +155,7 @@ test("stops skipping after one round when no video can be played", async ({ page
 	await expect(page.getByText("この動画は、いまここでは流せません。")).toBeVisible();
 });
 
-test("an arrived clip that cannot be played stays on screen", async ({ page }) => {
+test("an arrived clip that cannot be played stays on screen", { tag: "@once" }, async ({ page }) => {
 	await page.route("**/api/moments", (r) => r.fulfill({ json: feed }));
 	await page.route("**/api/moments/9302", (r) => r.fulfill({ json: { moment: moment(2), song: song(2) } }));
 	await page.goto("/c/9302");
@@ -169,7 +169,7 @@ test("an arrived clip that cannot be played stays on screen", async ({ page }) =
 	await expect(page.locator('.slide[data-index="0"]')).toBeInViewport({ ratio: 0.6 });
 });
 
-test("says so when the YouTube script cannot be loaded", async ({ page }) => {
+test("says so when the YouTube script cannot be loaded", { tag: "@once" }, async ({ page }) => {
 	await page.route("**/api/moments", (r) => r.fulfill({ json: feed }));
 	await page.route("https://www.youtube.com/iframe_api", (r) => r.abort());
 	await page.goto("/");

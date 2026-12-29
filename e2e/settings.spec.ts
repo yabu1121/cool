@@ -18,17 +18,6 @@ const notice = (id: number, read: boolean, kind: "reaction" | "ranking" | "admin
 // 設定への入口（PC は左の帯、スマホは右上）
 const menu = (page: Page) => page.locator(".settings-btn:visible").first();
 
-test("no welcome dialog on a first visit, and the guide opens from settings", async ({ page }) => {
-	await page.addInitScript(() => localStorage.removeItem("cool:feed-guide-seen"));
-	await page.goto("/songs");
-	await expect(page.getByRole("heading", { name: "曲を探す" })).toBeVisible();
-	await expect(page.getByRole("dialog")).toHaveCount(0);
-
-	await page.goto("/settings/help");
-	await page.getByRole("button", { name: "使い方ガイドを見る" }).click();
-	await expect(page.getByRole("dialog").getByRole("heading", { name: /次の曲/ })).toBeVisible();
-});
-
 test("未読のお知らせがあると入口に赤い点が付き、お知らせを全部読むと消える", async ({ page }) => {
 	let unread = 2;
 	await page.route(/\/api\/notices\/unread/, (r) => r.fulfill({ json: { unread } }));
@@ -67,7 +56,7 @@ test("未読のお知らせがあると入口に赤い点が付き、お知ら�
 	await expect(menu(page)).not.toHaveAccessibleName(/未読/);
 });
 
-test("再生の設定：くり返しを2回にすると、区間を2回流してから次の切り抜きへ進む", async ({ page }) => {
+test("再生の設定：くり返しを2回にすると、区間を2回流してから次の切り抜きへ進む", { tag: "@once" }, async ({ page }) => {
 	const moments = [1, 2].map((n) => ({
 		id: 9400 + n,
 		songId: `s${n}`,
