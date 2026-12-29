@@ -45,13 +45,22 @@ enum CoolAPI {
         #if DEBUG
         return URL(string: "http://localhost:5179")!
         #else
-        return URL(string: "https://cool.y4bu.net")!
+        return URL(string: "https://morceau.y4bu.net")!
+        #endif
+    }
+
+    /// アプリがログインをしまう名前（Keychain.service と同じ）
+    private static var sessionService: String {
+        #if DEBUG
+        return "net.y4bu.cool.session.\(base.host() ?? "cool")"
+        #else
+        return "net.y4bu.cool.session.cool.y4bu.net"
         #endif
     }
 
     static var sessionToken: String? {
         let q: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "net.y4bu.cool.session.\(base.host() ?? "cool")",
+            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: sessionService,
             kSecAttrAccessGroup as String: "group.net.y4bu.cool", kSecReturnData as String: true,
         ]
         var out: AnyObject?
