@@ -29,6 +29,7 @@ import { lookupSong, mostPlayedIds, searchSongs } from "./itunes";
 import { makeRankingNotices, mountNotices, noteReaction } from "./notices";
 import { mountPush, sendPushes } from "./push";
 import { mountShare } from "./share";
+import { refreshVideos } from "./refresh-videos";
 import { notifySlack, retrySlack, slackText } from "./slack";
 import {
 	checkPastedVideo,
@@ -380,7 +381,10 @@ const saveVideos = async (env: Env, songId: string, list: VideoCandidate[]) => {
 		db(env)
 			.insert(songVideos)
 			.values(part.map((v) => ({ songId, ...v })))
-			.onConflictDoUpdate({ target: [songVideos.songId, songVideos.youtubeId], set: { views: sql`excluded.views`, seconds: sql`excluded.seconds` } }),
+			.onConflictDoUpdate({
+				target: [songVideos.songId, songVideos.youtubeId],
+				set: { views: sql`excluded.views`, seconds: sql`excluded.seconds`, refreshedAt: new Date() },
+			}),
 	);
 	if (head) await db(env).batch([head, ...rest]);
 };
@@ -1710,6 +1714,8 @@ export default {
 				.then(() => sendPushes(env))
 				.catch((e) => console.error("push", e)),
 		);
+		const { YOUTUBE_API_KEY: key } = env;
+		if (key) ctx.waitUntil(refreshVideos(env, (ids) => fetchVideoDetails(key, ids)).catch((e) => console.error("refresh videos", String(e))));
 		ctx.waitUntil(retrySlack(env).catch((e) => console.error("slack retry", String(e))));
 		const due = await env.DB.prepare("SELECT user_id FROM pending_deletions WHERE purge_at <= ?1")
 			.bind(Math.floor(Date.now() / 1000))

@@ -1,0 +1,1 @@
+ALTER TABLE `song_videos` ADD `refreshed_at` integer;

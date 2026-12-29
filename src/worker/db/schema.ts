@@ -38,6 +38,8 @@ export const songVideos = sqliteTable(
 		seconds: integer("seconds"),
 		views: integer("views"),
 		kind: text("kind", { enum: VIDEO_KINDS }).notNull(),
+		// YouTube から最後に取り直した時刻。null なら入れたとき（createdAt）のまま
+		refreshedAt: integer("refreshed_at", { mode: "timestamp" }),
 		createdAt: integer("created_at", { mode: "timestamp" })
 			.notNull()
 			.default(sql`(unixepoch())`),
