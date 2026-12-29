@@ -103,6 +103,8 @@ struct ReactionChips: View {
                     .background(on ? Color.sun : .white.opacity(0.75), in: Capsule())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("\(r.name) \(clip.reactions[r.id] ?? 0)")
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
     }
