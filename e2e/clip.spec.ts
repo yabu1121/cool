@@ -233,3 +233,18 @@ test("picking and posting fit on small phones without scrolling", async ({ page 
 	await page.getByRole("button", { name: "取り消して直す" }).click();
 	await expect(cut).toBeVisible();
 });
+
+test("the song bar jumps anywhere in the song, and hides once a range is picked", async ({ page }) => {
+	const tap = await openAt(page, 10);
+	const bar = page.getByRole("slider", { name: "曲全体の再生位置" });
+	const max = Number(await bar.getAttribute("aria-valuemax"));
+	const box = (await bar.boundingBox())!;
+	await page.mouse.click(box.x + box.width * 0.8, box.y + box.height / 2);
+	const t = (await player(page)).t;
+	expect(t).toBeGreaterThanOrEqual(max * 0.8 - 2);
+	expect(t).toBeLessThan(max * 0.8 + 3);
+	await tap.click();
+	await expect(bar).toHaveCount(0);
+	await page.getByRole("button", { name: "聴き直す" }).click();
+	await expect(bar).toBeVisible();
+});

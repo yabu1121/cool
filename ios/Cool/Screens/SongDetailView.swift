@@ -7,8 +7,6 @@ struct SongDetailView: View {
     /// 切り抜きから来たときの区間と動画
     var clip: (Double, Double)? = nil
     var video: String? = nil
-    /// 友だちなどから届いたリンクで開いた。聴き終わったら「お返しに1曲送る」を出す
-    var arrived = false
 
     @State private var detail: SongDetail?
     @State private var error: String?
@@ -19,12 +17,9 @@ struct SongDetailView: View {
     @State private var cutting = false
     /// 「友だちに送る」のシートを出している切り抜き
     @State private var sending: Moment?
-    /// 届いた切り抜きを聴き終わった
-    @State private var heard = false
     @StateObject private var player = PlayerController()
     @ObservedObject private var blocked = Stores.blocked
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.navigate) private var navigate
     @Environment(\.tabActive) private var tabActive
     @Environment(\.accessibilityReduceMotion) private var still
     /// 下のメニューを隠す（下に「友だちに送る」「この曲で切り抜く」を固定するため）
@@ -56,7 +51,6 @@ struct SongDetailView: View {
                                 .padding(.horizontal, 14)
                         }
                         stage(detail)
-                        if heard { afterHeard(detail) }
                         list
                         MusicApps(song: detail.song)
                     }
@@ -88,10 +82,6 @@ struct SongDetailView: View {
             if let song { SendSheet(m: m, song: song) }
         }
         .task { await load() }
-        .onChange(of: player.loopEnds) {
-            guard arrived, !heard else { return }
-            withAnimation(still ? nil : .easeOut(duration: 0.25)) { heard = true }
-        }
         .onAppear {
             NavChrome.shared.hide(chromeKey, tabActive)
             player.release()
@@ -187,31 +177,6 @@ struct SongDetailView: View {
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: 聴き終わったあと
-
-    private func afterHeard(_ detail: SongDetail) -> some View {
-        Button { playWhole(detail) } label: {
-            Label("この曲を最初から聴く", systemImage: "play.fill").font(AppFont.jp(15))
-                .frame(maxWidth: .infinity).frame(height: 48)
-                .background(.white, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 20)
-        .transition(.opacity)
-    }
-
-    private func playWhole(_ detail: SongDetail) {
-        let before = currentVideo
-        playing = nil
-        let end = detail.videos?.first { $0.youtubeId == currentVideo }?.seconds ?? detail.song.length
-        start = (0, end)
-        // 違う動画に替わるときは、作り直したプレーヤーが頭から流す（.id）
-        if before == currentVideo {
-            player.setLoop(0, end)
-            player.release()
-        }
-    }
-
     // MARK: この曲の切り抜き
 
     private var list: some View {
@@ -276,19 +241,14 @@ struct SongDetailView: View {
 
     // MARK: 下
 
-    /// 「友だちに送る」（いま流している切り抜き）と「この曲で切り抜く」。
-    /// 届いた切り抜きを聴き終わったら「お返しに1曲送る」だけにする。まだ切り抜きがない曲では、送るものがない
+    /// 「友だちに送る」（いま流している切り抜き）と「この曲で切り抜く」。まだ切り抜きがない曲では、送るものがない
     private var bottomButtons: some View {
         let current = moments.first(where: isPlaying)
         return VStack(spacing: 8) {
-            if heard {
-                bottomButton("お返しに1曲送る", "paperplane.fill") { navigate(.reply) }
-            } else {
-                if let current {
-                    bottomButton("友だちに送る", "paperplane.fill") { sending = current }
-                }
-                bottomButton("この曲で切り抜く", "scissors", main: current == nil) { cutting = true }
+            if let current {
+                bottomButton("友だちに送る", "paperplane.fill") { sending = current }
             }
+            bottomButton("この曲で切り抜く", "scissors", main: current == nil) { cutting = true }
         }
         .padding(.horizontal, 20)
         .padding(.top, 24)

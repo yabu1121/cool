@@ -106,9 +106,11 @@ type Props = {
 	/** 区間の終わり（か動画の終わり）まで流れたとき。渡すと、くり返しの前に呼ぶ */
 	onLoopEnd?: () => void;
 	volume?: number;
+	/** 音を消して流し始める。作るときだけ見る（初めての人には、すぐ流れるように音なしで始める） */
+	startMuted?: boolean;
 };
 
-const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop, onTick, onMuted, onUnplayable, onLoopEnd, volume }, ref) => {
+const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop, onTick, onMuted, onUnplayable, onLoopEnd, volume, startMuted }, ref) => {
 	const holder = useRef<HTMLDivElement>(null);
 	const player = useRef<YTPlayer | null>(null);
 	const ready = useRef(false);
@@ -124,6 +126,9 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 	const errorRef = useRef(onUnplayable);
 	const loopEndRef = useRef(onLoopEnd);
 	const volumeRef = useRef(volume);
+	const startMutedRef = useRef(startMuted);
+	// 準備ができる前に「音を出す」が押されたか。準備ができたら音つきで流す
+	const soundWanted = useRef(false);
 
 	useEffect(() => {
 		startRef.current = startAt;
@@ -212,7 +217,7 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 		loadApi().then((YT) => {
 			if (cancelled) return;
 			const first = videoRef.current;
-			const quiet = startsMuted();
+			const quiet = startMutedRef.current || startsMuted();
 			const p = new YT.Player(mount, {
 				videoId: first,
 				playerVars: {
@@ -243,7 +248,8 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 						loaded.current = first;
 						loadedAt.current = Date.now();
 						if (volumeRef.current !== undefined) p.setVolume?.(volumeRef.current);
-						if (quiet) {
+						if (soundWanted.current) p.unMute();
+						else if (quiet) {
 							p.mute();
 							mutedRef.current(true);
 						}
@@ -326,9 +332,10 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(({ videoId, startAt, loop,
 		},
 		currentTime: () => (player.current && ready.current ? player.current.getCurrentTime() : 0),
 		unmute: () => {
-			if (!player.current || !ready.current) return;
-			player.current.unMute();
-			player.current.playVideo();
+			if (player.current && ready.current) {
+				player.current.unMute();
+				player.current.playVideo();
+			} else soundWanted.current = true;
 			mutedRef.current(false);
 		},
 	}));
