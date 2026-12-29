@@ -28,6 +28,7 @@ import { lookupSong, mostPlayedIds, searchSongs } from "./itunes";
 import { makeRankingNotices, mountNotices, noteReaction } from "./notices";
 import { mountPush, sendPushes } from "./push";
 import { mountShare } from "./share";
+import { notifySlack, retrySlack, slackText } from "./slack";
 import {
 	checkPastedVideo,
 	classifyVideo,
@@ -917,21 +918,6 @@ const purgeUser = (env: Env, userId: string) => {
 	]);
 };
 
-// Slack の書式に使う記号を、ただの文字として送る
-const slackText = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-const notifySlack = (c: { env: Bindings; executionCtx: { waitUntil: (p: Promise<unknown>) => void } }, text: string) => {
-	const hook = (c.env as Bindings & { SLACK_WEBHOOK_URL?: string }).SLACK_WEBHOOK_URL;
-	if (!hook) return;
-	c.executionCtx.waitUntil(
-		fetch(hook, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ text, unfurl_links: false }),
-		}).catch(() => undefined),
-	);
-};
-
 app.post("/api/me/delete", async (c) => {
 	const u = await currentUser(c.env, c.req.raw.headers);
 	if (!u) return c.json({ error: "ログインしてください" }, 401);
@@ -948,10 +934,9 @@ app.post("/api/me/delete", async (c) => {
 		c.env.DB.prepare("DELETE FROM session WHERE user_id = ?1").bind(u.id),
 		c.env.DB.prepare("INSERT INTO account_deletions (reasons, note) VALUES (?1, ?2)").bind(reasons.join(","), note),
 	]);
-	const safe = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-	notifySlack(
+	await notifySlack(
 		c,
-		`*cool のアカウントの削除の申し込み*（3日後に削除）${reasons.length ? `\n理由: ${reasons.map((r) => DELETE_REASON_LABEL[r]).join("、")}` : ""}${note ? `\nその他: ${safe(note)}` : ""}`,
+		`*cool のアカウントの削除の申し込み*（3日後に削除）${reasons.length ? `\n理由: ${reasons.map((r) => DELETE_REASON_LABEL[r]).join("、")}` : ""}${note ? `\nその他: ${slackText(note)}` : ""}`,
 	);
 	return c.json({ ok: true, purgeAt });
 });
@@ -963,7 +948,7 @@ app.post("/api/me/delete/cancel", async (c) => {
 		c.env.DB.prepare("DELETE FROM pending_deletions WHERE user_id = ?1").bind(u.id),
 		c.env.DB.prepare("UPDATE moments SET deleting = 0 WHERE user_id = ?1").bind(u.id),
 	]);
-	notifySlack(c, "*cool のアカウントの削除が取り消されました*");
+	await notifySlack(c, "*cool のアカウントの削除が取り消されました*");
 	return c.json({ ok: true });
 });
 
@@ -1401,7 +1386,7 @@ app.post("/api/moments/:id/report", async (c) => {
 	if (hide) await db(c.env).update(moments).set({ hidden: true }).where(eq(moments.id, target.id));
 	// 24時間以内に見て対応するため、すぐ知らせる。同じ人が同じ切り抜きを報告し直したときは知らせない
 	if (added.length > 0) {
-		notifySlack(
+		await notifySlack(
 			c,
 			`*cool の切り抜きが報告されました*（${n}人目${hide ? "・自動で非表示にしました" : ""}）\n理由: ${reason}\n曲: ${slackText(`${target.title} / ${target.artist}`)}${target.body ? `\n一言: ${slackText(target.body)}` : ""}\n${new URL(`/c/${target.id}`, c.req.url).href}`,
 		);
@@ -1420,18 +1405,7 @@ app.post("/api/contact", async (c) => {
 	}
 	if (replyTo.length > REPLY_MAX) return c.json({ error: `連絡先は${REPLY_MAX}文字までです` }, 400);
 	await db(c.env).insert(contacts).values({ body, replyTo });
-	const hook = (c.env as Bindings & { SLACK_WEBHOOK_URL?: string }).SLACK_WEBHOOK_URL;
-	if (hook) {
-		const safe = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-		const text = `*cool に問い合わせ*\n${safe(body)}${replyTo ? `\n\n連絡先: ${safe(replyTo)}` : ""}`;
-		c.executionCtx.waitUntil(
-			fetch(hook, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ text, unfurl_links: false, unfurl_media: false }),
-			}).catch(() => undefined),
-		);
-	}
+	await notifySlack(c, `*cool に問い合わせ*\n${slackText(body)}${replyTo ? `\n\n連絡先: ${slackText(replyTo)}` : ""}`);
 	return c.json({ ok: true }, 201);
 });
 
@@ -1731,6 +1705,7 @@ export default {
 				.then(() => sendPushes(env))
 				.catch((e) => console.error("push", e)),
 		);
+		ctx.waitUntil(retrySlack(env).catch((e) => console.error("slack retry", String(e))));
 		const due = await env.DB.prepare("SELECT user_id FROM pending_deletions WHERE purge_at <= ?1")
 			.bind(Math.floor(Date.now() / 1000))
 			.all<{ user_id: string }>();
