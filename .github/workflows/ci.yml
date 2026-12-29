@@ -63,3 +63,4 @@ jobs:
       - run: npx wrangler deploy -c dist/cool_cards/wrangler.json
       - run: npx wrangler deploy
       - run: curl -fsS -o /dev/null https://cool.y4bu.net/api/moments
+      - run: curl -fsS --retry 12 --retry-delay 15 --retry-all-errors -o /dev/null https://morceau.y4bu.net/api/moments

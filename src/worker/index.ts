@@ -24,7 +24,7 @@ import {
 	type MomentKind,
 	type Reaction,
 } from "./db/schema";
-import { appleClientSecret, appleWebEnabled, createAuth, currentUser, googleEnabled } from "./auth";
+import { appleClientSecret, appleWebEnabled, createAuth, currentUser, googleEnabled, loginOrigin } from "./auth";
 import type { CardJob } from "./card-worker";
 import { lineOf } from "./client-key";
 import { lookupSong, mostPlayedIds, searchSongs } from "./itunes";
@@ -71,7 +71,9 @@ app.use("/api/*", async (c, next) => {
 	c.header("Cache-Control", c.res.headers.get("Cache-Control") ?? "no-store");
 });
 
-app.on(["GET", "POST"], "/api/auth/*", async (c) => createAuth(c.env, { appleSecret: await appleClientSecret(c.env) }).handler(c.req.raw));
+app.on(["GET", "POST"], "/api/auth/*", async (c) =>
+	createAuth(c.env, { appleSecret: await appleClientSecret(c.env), origin: loginOrigin(c.env, c.req.url) }).handler(c.req.raw),
+);
 
 // 審査用のログイン。App Store の審査の人は Google・Apple のアカウントで入れないので、決まったメールとパスワードで1つのアカウントにだけ入れる。
 // 秘密（REVIEW_EMAIL・REVIEW_PASSWORD）を置いたときだけ開く。パスワードは推しにくい長さを求める
@@ -106,7 +108,7 @@ app.get("/app/login", async (c) => {
 	const state = c.req.query("state") ?? "";
 	const challenge = c.req.query("challenge") ?? "";
 	if (!APP_STATE.test(state) || !APP_CHALLENGE.test(challenge) || !googleEnabled(c.env)) return c.text("ログインを始められませんでした", 400);
-	const res = await createAuth(c.env).api.signInSocial({
+	const res = await createAuth(c.env, { origin: loginOrigin(c.env, c.req.url) }).api.signInSocial({
 		body: { provider: "google", callbackURL: `/app/done?state=${state}`, errorCallbackURL: `/app/done?state=${state}&error=1` },
 		headers: c.req.raw.headers,
 		asResponse: true,

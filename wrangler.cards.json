@@ -12,6 +12,10 @@
 		{
 			"pattern": "cool.y4bu.net/og/*",
 			"zone_name": "y4bu.net"
+		},
+		{
+			"pattern": "morceau.y4bu.net/og/*",
+			"zone_name": "y4bu.net"
 		}
 	],
 	"workers_dev": false,
