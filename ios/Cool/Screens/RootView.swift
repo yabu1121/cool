@@ -44,7 +44,7 @@ struct RootView: View {
 
             // 文字を打つ間はキーボードの上に持ち上げず、隠す
             if !chrome.hidden && !keyboard {
-                BottomNav(tab: $tab) { go(.post) }
+                BottomNav(tab: $tab, ringed: prefs.invitesCut && tab == .feed) { go(.post) }
                     .padding(.horizontal, 12)
                     .padding(.bottom, 4)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -171,6 +171,13 @@ struct RootView: View {
         release = r
     }
 
+    /// フィードで✂へ誘われて開いたら、フィードの案内はそこで終わり
+    private func endInvite() {
+        guard prefs.invitesCut else { return }
+        prefs.tour.end()
+        prefs.onboarded = true
+    }
+
     /// 画面の奥からほかのタブや切り抜く画面へ移る
     private func go(_ route: AppRoute) {
         opened = nil
@@ -188,6 +195,7 @@ struct RootView: View {
             collectionPath = NavigationPath([AppScreen.settings])
         case .post, .reply:
             replying = route == .reply
+            endInvite()
             // 切り抜く画面の奥にいるときは、曲を選ぶところまで戻す
             postPath = NavigationPath()
             posting = true
@@ -259,6 +267,8 @@ struct OpenedClip: Identifiable {
 /// 下のメニュー（独自）。高さ56、真ん中の「切り抜く」は62の丸。アイコンは SF Symbols
 struct BottomNav: View {
     @Binding var tab: Tab
+    /// ✂を囲んで、押すところを示す
+    var ringed = false
     var onCut: () -> Void
 
     var body: some View {
@@ -274,6 +284,7 @@ struct BottomNav: View {
                 .frame(width: 62, height: 62)
                 .background(Color.sun, in: Circle())
                 .shadow(color: .black.opacity(0.1), radius: 6, y: 3)
+                .tourRing(ringed)
             }
             .buttonStyle(.plain)
             .offset(y: -14)

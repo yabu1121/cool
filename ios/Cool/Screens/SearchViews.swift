@@ -42,6 +42,8 @@ struct SongSearch: View {
     var placeholder = "曲名・アーティスト名、または YouTube のリンクを貼る"
     /// 曲を探すの形：すべて・曲・アーティストの切り替え、アーティスト、cool にある曲を先に、まだの曲には「切り抜く」
     var rich = false
+    /// 初めての人に、検索欄を囲んで出す一言
+    var guide: String?
     @State private var found: (term: String, songs: [Song], artists: [Artist], error: String?)?
     @State private var scope = 0
     /// cool で切り抜かれた曲（id ごと）。打った結果を、切り抜かれた曲とまだの曲に分ける
@@ -66,6 +68,12 @@ struct SongSearch: View {
             }
             .padding(.horizontal, 16).frame(height: 48)
             .background(.white, in: Capsule())
+            .tourRing(guide != nil)
+            .overlay(alignment: .bottomTrailing) {
+                if let guide { TourLabel(text: guide).offset(x: -16, y: 20).allowsHitTesting(false) }
+            }
+            // 札が下の見出しに隠れないように
+            .zIndex(1)
 
             if isLink {
                 LinkResolver(url: term, clipped: clipped)
@@ -674,6 +682,9 @@ struct PostView: View {
     @State private var mine: [API.MeMoment] = []
     /// 「友だちに送る」のシートを出している、自分の切り抜き
     @State private var sending: API.MeMoment?
+    /// 初めての人への案内を出しているか
+    @State private var guided = !Prefs.shared.pickGuided && !Prefs.shared.knowsCut
+    @State private var closing = false
     private let mineCount = 12
     /// 文字を打つ前から選べる曲。はじめての人は「最近反応した曲」がないので、これがないと検索欄の下が空になる
     @State private var suggested: (title: String, songs: [Song])?
@@ -687,13 +698,17 @@ struct PostView: View {
                     HStack {
                         Text(replying ? "お返しに1曲送る" : "どの曲を切り抜く？").font(AppFont.jp(26)).lineLimit(1).minimumScaleFactor(0.8)
                         Spacer()
-                        Button { dismiss() } label: {
+                        Button {
+                            closing = true
+                            dismiss()
+                        } label: {
                             Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundStyle(Color.ink)
                                 .frame(width: 40, height: 40).background(.white, in: Circle())
                         }
                         .accessibilityLabel("閉じる")
                     }
-                    SongSearch(query: $query, placeholder: "曲名か YouTube のリンク")
+                    SongSearch(query: $query, placeholder: "曲名か YouTube のリンク", guide: guided && !replying ? "好きな曲の名前を入れる" : nil)
+                        .zIndex(1)
                     if query.isEmpty {
                         if replying {
                             discs("自分の切り抜きから送る", mine) { m in
@@ -733,6 +748,9 @@ struct PostView: View {
         // 聴いていた動画のまま開くので、動画を選び直さない
         .navigationDestination(for: HeardSong.self) { SongView(songId: $0.id, known: $0.song, video: $0.youtubeId) }
         .sheet(item: $sending) { m in SendSheet(m: m.moment, song: m.song) }
+        .onChange(of: query) { endGuide() }
+        // 曲を選ぶと、切り抜く画面に隠れてここに来る。選ばずに閉じたときは、次も出す
+        .onDisappear { if !closing { endGuide() } }
         .task {
             Track.send(.post_open)
             guard let me = try? await API.me() else { return }
@@ -744,6 +762,12 @@ struct PostView: View {
             guard suggested == nil else { return }
             await loadSuggested()
         }
+    }
+
+    private func endGuide() {
+        guard guided, !replying else { return }
+        guided = false
+        Prefs.shared.pickGuided = true
     }
 
     /// Apple のランキングが読めないときは、cool でよく切り抜かれている曲を出す

@@ -33,13 +33,25 @@ final class Prefs: ObservableObject {
     /// フィードの案内の途中。フィードを作り直しても続きから出せるよう、ここに置く（アプリを閉じるまで）
     @Published var tour = FeedTour()
 
+    /// フィードで下の✂へ誘っている間。メニューの✂を囲む
+    @Published var invitesCut = false
+
+    /// 前に切り抜いたことがあるか、切り抜く画面の案内が終わったか。どちらでもなければ✂へ誘う
+    var knowsCut: Bool { cutGuided || !Stores.tokens.items.isEmpty }
+
+    /// 曲を選ぶ画面の案内が終わったか。文字を入れるか曲を選ぶと、もう出さない
+    var pickGuided: Bool {
+        get { Shared.defaults.bool(forKey: "cool:pickGuided") }
+        set { Shared.defaults.set(newValue, forKey: "cool:pickGuided") }
+    }
+
     /// 切り抜く画面の案内が終わったか
     var cutGuided: Bool {
         get { Shared.defaults.bool(forKey: "cool:cutGuided") }
         set { Shared.defaults.set(newValue, forKey: "cool:cutGuided") }
     }
 
-    /// 使い方ガイドを開いているか（フィードの「？」と設定の「使い方」）
+    /// 使い方ガイドを開いているか（設定の「使い方」）
     @Published var guiding = false
 
     /// 「新しくなりました」のシートを出した版
