@@ -149,7 +149,7 @@ export const contacts = sqliteTable("contacts", {
 });
 
 // 使われ方の記録（どこで帰っているかを見るため）。actor は端末 ID のハッシュで、元の ID には戻せない。90日で消す
-export const EVENT_NAMES = ["visit", "feed_view", "feed_complete", "post_open", "song_open", "clip_mark", "clip_post", "share", "share_open"] as const;
+export const EVENT_NAMES = ["visit", "feed_view", "feed_complete", "post_open", "song_open", "clip_mark", "clip_post", "share", "share_open", "guide"] as const;
 export type EventName = (typeof EVENT_NAMES)[number];
 
 export const events = sqliteTable(

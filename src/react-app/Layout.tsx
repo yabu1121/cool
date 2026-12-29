@@ -8,7 +8,6 @@ import { followReply } from "./reply";
 import { myReactions } from "./ui/store";
 import { BottomNav, SideRail } from "./ui/Nav";
 import Sky from "./ui/Sky";
-import Welcome from "./ui/Welcome";
 
 const Layout = () => {
 	const { pathname, search } = useLocation();
@@ -61,8 +60,6 @@ const Layout = () => {
 				<Outlet />
 			</main>
 			{pathname !== "/post" && !song && <BottomNav />}
-			{/* フィードでは、案内の代わりに「フィードの見かた」を出す（FeedPage） */}
-			{!full && <Welcome />}
 		</div>
 	);
 };

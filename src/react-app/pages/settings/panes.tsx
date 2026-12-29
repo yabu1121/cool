@@ -7,7 +7,7 @@ import { useAgreed } from "../../ui/agreements";
 import { autoNext, blockedAuthors, repeatCount, soundOnStart } from "../../ui/store";
 import FeedGuide from "../../ui/FeedGuide";
 import { useWide } from "../../ui/useWide";
-import { WelcomeSteps } from "../../ui/Welcome";
+import WelcomeSteps from "../../ui/WelcomeSteps";
 import { Group, PaneTitle, RowStatic } from "./parts";
 
 const APP_STORE_URL = "https://apps.apple.com/jp/app/id6846746829";
