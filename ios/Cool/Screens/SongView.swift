@@ -285,13 +285,48 @@ struct SongView: View {
     /// 区間（決めた・投稿した・くり返している）
     private var shownClip: (Double, Double)? { draft ?? posted.map { ($0.seconds, $0.endSeconds) } ?? loop }
 
+    /// 初めて切り抜く人が区間を選んだあと。同意の欄が増えるので、「切り抜く」まで1画面に収まるように上を詰める
+    private var tight: Bool { askConsent && draft != nil }
+
+    private var dialSize: CGFloat {
+        if compact { return 96 }
+        return tight ? 108 : 148
+    }
+
     /// 円盤を左、右に時刻・秒数・再生を縦に積む
-    private var stage: some View {
+    @ViewBuilder private var stage: some View {
+        if compact, tight {
+            // 画面の低い iPhone では円盤まで入らない。区間は下の帯で直せるので、時刻と再生だけにする
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 0) { timeText(shownClip) }
+                Spacer(minLength: 0)
+                playButtons
+            }
+            .padding(.horizontal, 24)
+        } else {
+            dialStage
+        }
+    }
+
+    private var playButtons: some View {
+        HStack(spacing: 10) {
+            if posted == nil { skipButton("gobackward.5", draft == nil ? "5秒戻る" : "5秒前にずらす", -5) }
+            Button { player.toggle() } label: {
+                Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 48, height: 48).background(Color.ink, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(player.playing ? "一時停止" : "再生")
+            if posted == nil { skipButton("goforward.5", draft == nil ? "5秒進む" : "5秒後ろにずらす", 5) }
+        }
+    }
+
+    private var dialStage: some View {
         HStack(spacing: 22) {
             // 位置の印は毎フレーム補間して進める
             SmoothTime(clock: player.clock) { now in
                 Dial(
-                    size: compact ? 96 : 148, length: length, start: shownClip?.0 ?? -1, end: shownClip?.1 ?? -1, art: song?.artwork(600),
+                    size: dialSize, length: length, start: shownClip?.0 ?? -1, end: shownClip?.1 ?? -1, art: song?.artwork(600),
                     playing: player.playing, now: now, others: others,
                     editable: draft != nil,
                     onSeek: posted == nil ? { t in
@@ -304,17 +339,7 @@ struct SongView: View {
             }
             VStack(alignment: .leading, spacing: 0) {
                 timeText(shownClip)
-                HStack(spacing: 10) {
-                    if posted == nil { skipButton("gobackward.5", draft == nil ? "5秒戻る" : "5秒前にずらす", -5) }
-                    Button { player.toggle() } label: {
-                        Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
-                            .frame(width: 48, height: 48).background(Color.ink, in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(player.playing ? "一時停止" : "再生")
-                    if posted == nil { skipButton("goforward.5", draft == nil ? "5秒進む" : "5秒後ろにずらす", 5) }
-                }
-                .padding(.top, compact ? 4 : 12)
+                playButtons.padding(.top, compact || tight ? 4 : 12)
             }
             .frame(width: 152, alignment: .leading)
         }
@@ -420,11 +445,14 @@ struct SongView: View {
         }
     }
 
-    private var bigHeight: CGFloat { compact ? 54 : 62 }
+    private var bigHeight: CGFloat {
+        if compact { return tight ? 48 : 54 }
+        return 62
+    }
 
     private func pickedPanel(_ d: (Double, Double)) -> some View {
         let agreed = termsAgreed
-        return VStack(spacing: compact ? 7 : 10) {
+        return VStack(spacing: compact ? (tight ? 5 : 7) : 10) {
             strip
             lengthRow(d).tourRing(tour == .length)
             HStack(spacing: 10) {
@@ -454,8 +482,8 @@ struct SongView: View {
                 }
                 Button("聴き直す") { listenOn() }.font(AppFont.jp(14)).foregroundStyle(Color.sub).frame(minHeight: 40)
             }
-            // 規約に同意するまでは切り抜けない。画面の低い iPhone では、同意したら消して「切り抜く」を見えるところに出す
-            if askConsent, !(compact && agreed) { ConsentToggle() }
+            // 規約に同意するまでは切り抜けない。同意したあとも、ボタンの位置が動かないように出しておく
+            if askConsent { ConsentToggle() }
             Button { if let s = detail?.song, let v = detail.flatMap(current) { post(s, kind, video: v) } } label: {
                 Label(tour == .post ? "切り抜いてフィードに出す" : "切り抜く", systemImage: "scissors").font(AppFont.jp(20)).frame(maxWidth: .infinity, minHeight: bigHeight)
             }

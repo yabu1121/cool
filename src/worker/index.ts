@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { and, count, desc, eq, inArray, max, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { user, verification } from "./db/auth-schema";
+import { chunksForD1 } from "./db/chunks";
 import {
 	DELETE_REASONS,
 	EVENT_NAMES,
@@ -374,11 +375,14 @@ const listVideos = async (env: Env, song: { id: string; title: string; artistNam
 		.map((v) => ({ ...v, kind: classifyVideo(v.title, v.channel, song) }));
 
 const saveVideos = async (env: Env, songId: string, list: VideoCandidate[]) => {
-	if (list.length === 0) return;
-	await db(env)
-		.insert(songVideos)
-		.values(list.map((v) => ({ songId, ...v })))
-		.onConflictDoUpdate({ target: [songVideos.songId, songVideos.youtubeId], set: { views: sql`excluded.views`, seconds: sql`excluded.seconds` } });
+	// 有名な曲は20本近く見つかる。1本に値を7個使う
+	const [head, ...rest] = chunksForD1(list, 7).map((part) =>
+		db(env)
+			.insert(songVideos)
+			.values(part.map((v) => ({ songId, ...v })))
+			.onConflictDoUpdate({ target: [songVideos.songId, songVideos.youtubeId], set: { views: sql`excluded.views`, seconds: sql`excluded.seconds` } }),
+	);
+	if (head) await db(env).batch([head, ...rest]);
 };
 
 const ensureVideos = async (env: Bindings, song: typeof songs.$inferSelect, listed?: Awaited<ReturnType<typeof listVideos>>) => {
@@ -752,13 +756,16 @@ const emptyCounts = (): Counts => ({ cool: 0, shimiru: 0, agaru: 0, toriha: 0 })
 
 const countsFor = async (env: Env, ids: number[]) => {
 	const map = new Map<number, Counts>();
-	if (ids.length === 0) return map;
-	const rows = await db(env)
-		.select({ momentId: likes.momentId, kind: likes.kind, n: count() })
-		.from(likes)
-		.where(inArray(likes.momentId, ids))
-		.groupBy(likes.momentId, likes.kind);
-	for (const r of rows) {
+	const parts = await Promise.all(
+		chunksForD1(ids, 1).map((part) =>
+			db(env)
+				.select({ momentId: likes.momentId, kind: likes.kind, n: count() })
+				.from(likes)
+				.where(inArray(likes.momentId, part))
+				.groupBy(likes.momentId, likes.kind),
+		),
+	);
+	for (const r of parts.flat()) {
 		const c = map.get(r.momentId) ?? emptyCounts();
 		c[r.kind] = r.n;
 		map.set(r.momentId, c);
@@ -1410,7 +1417,6 @@ app.post("/api/contact", async (c) => {
 });
 
 const EVENT_BATCH = 40;
-const EVENT_CHUNK = 16;
 const EVENT_KEEP_MS = 90 * 86400000;
 const EVENT_DETAIL = /^[a-z0-9_-]{0,20}$/;
 const isEventName = (v: unknown): v is EventName => typeof v === "string" && (EVENT_NAMES as readonly string[]).includes(v);
@@ -1444,10 +1450,9 @@ app.post("/api/events", async (c) => {
 			songId: typeof e.songId === "string" && SONG_ID.test(e.songId) ? e.songId : null,
 			detail: typeof e.detail === "string" && EVENT_DETAIL.test(e.detail) ? e.detail : "",
 		}));
-	// D1 は1回の問い合わせに値を100個までしか渡せない（1件に5個使うので、16件ずつに分ける）
-	const chunks = Array.from({ length: Math.ceil(rows.length / EVENT_CHUNK) }, (_, i) => rows.slice(i * EVENT_CHUNK, (i + 1) * EVENT_CHUNK));
 	const d = db(c.env);
-	const [head, ...rest] = chunks.map((chunk) => d.insert(events).values(chunk));
+	// 1件に値を5個使う
+	const [head, ...rest] = chunksForD1(rows, 5).map((part) => d.insert(events).values(part));
 	if (head) await d.batch([head, ...rest]);
 	return c.body(null, 204);
 });
