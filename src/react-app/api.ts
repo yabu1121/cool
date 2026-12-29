@@ -62,6 +62,7 @@ export type Moment = {
 };
 
 export type FeedMoment = Moment & { song: Song };
+export type FeedList = { moments: FeedMoment[]; next?: string | null };
 
 export type VideoKind = "official" | "live" | "cover" | "other";
 
@@ -186,7 +187,8 @@ export const api = {
 			return request<{ songs: Song[] }>(`/api/search?q=${encodeURIComponent(q)}`, { signal });
 		}
 	},
-	feed: () => request<{ moments: FeedMoment[] }>("/api/moments"),
+	// before に前の返事の next を渡すと、その続きを読む（最後まで読んだら next は null）
+	feed: (before?: string) => request<FeedList>(`/api/moments${before ? `?before=${before}` : ""}`),
 	song: async (id: string, known?: Song) => {
 		const res = await fetch(`/api/songs/${id}`);
 		if (res.status === 502) {
