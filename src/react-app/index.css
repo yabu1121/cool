@@ -2614,6 +2614,11 @@ button.srow:hover,
 	overflow-y: auto;
 }
 
+.fd-dead {
+	margin: 0;
+	line-height: 1.6;
+}
+
 .sheet-grip {
 	width: 36px;
 	height: 5px;

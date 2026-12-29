@@ -51,8 +51,12 @@ const RankingPage = () => {
 		});
 	const fetched = useCached<MomentRanking | SongRanking>(rankKey, () => load(0));
 	// 下までスクロールしたら、続き（100位まで）を読み足す。最初の分は置き場に持ち、続きはこの画面の中だけで持つ
-	const [more, setMore] = useState<{ key: string; pages: (MomentRanking | SongRanking)[]; loading: boolean }>({ key: rankKey, pages: [], loading: false });
-	const extra = more.key === rankKey ? more : { key: rankKey, pages: [], loading: false };
+	const [more, setMore] = useState<{ key: string; pages: (MomentRanking | SongRanking)[]; loading: boolean; failed?: boolean }>({
+		key: rankKey,
+		pages: [],
+		loading: false,
+	});
+	const extra = more.key === rankKey ? more : { key: rankKey, pages: [], loading: false, failed: false };
 	const last = extra.pages.length > 0 ? extra.pages[extra.pages.length - 1] : fetched.data;
 	const hasMore = !!last?.hasMore;
 	const all = useMemo((): MomentRanking | SongRanking | undefined => {
@@ -64,11 +68,11 @@ const RankingPage = () => {
 	const count = all ? ("moments" in all ? all.moments.length : all.songs.length) : 0;
 	const loadMore = () => {
 		if (!hasMore || extra.loading) return;
-		setMore({ ...extra, loading: true });
+		setMore({ ...extra, loading: true, failed: false });
 		load(count)
 			// 読んでいるあいだに期間や種類を変えたら、届いた分は捨てる
 			.then((r) => setMore((m) => (m.key === rankKey ? { key: rankKey, pages: [...m.pages, r], loading: false } : m)))
-			.catch(() => setMore((m) => (m.key === rankKey ? { ...m, loading: false } : m)));
+			.catch(() => setMore((m) => (m.key === rankKey ? { ...m, loading: false, failed: true } : m)));
 	};
 	const refresh = () => {
 		setMore({ key: rankKey, pages: [], loading: false });
@@ -125,7 +129,7 @@ const RankingPage = () => {
 		});
 		io.observe(el);
 		return () => io.disconnect();
-	}, [wide, hasMore, rest.length]);
+	}, [wide, hasMore, rest.length, extra.failed]);
 	const empty = rows !== null && rows.length === 0;
 	const kindLabel = kind === "all" ? null : kindOf(kind).label;
 
@@ -268,7 +272,14 @@ const RankingPage = () => {
 											</Link>
 										</li>
 									))}
-									{hasMore && (
+									{hasMore && extra.failed && (
+										<li className="rk-more">
+											<button type="button" className="btn pale small" onClick={loadMore}>
+												続きを読み込む
+											</button>
+										</li>
+									)}
+									{hasMore && !extra.failed && (
 										<li ref={sentinel} className="rk-more">
 											<span className="sub small">{extra.loading ? "読み込み中…" : ""}</span>
 										</li>

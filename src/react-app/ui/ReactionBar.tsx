@@ -16,13 +16,13 @@ type Props = { momentId: number; counts?: ReactionCounts; variant?: "tiles" | "p
 const ReactionBar = ({ momentId, counts, variant = "tiles" }: Props) => {
 	const mine = myReactions.use();
 	const [local, setLocal] = useState<{ id: number; counts: ReactionCounts } | null>(null);
-	const [bump, setBump] = useState<Record<string, number>>({});
 	const shown = local?.id === momentId ? local.counts : (counts ?? ZERO);
 
 	// ここで押していないのに印が変わったら（別の端末やほかの画面で押した分）、数も読み直す
 	const marked = marksOf(mine, momentId);
 	const settled = useRef({ id: momentId, marked });
 	const taps = useRef(0);
+	const lastTap = useRef<Partial<Record<Reaction, number>>>({});
 	useEffect(() => {
 		const before = settled.current;
 		settled.current = { id: momentId, marked };
@@ -47,15 +47,22 @@ const ReactionBar = ({ momentId, counts, variant = "tiles" }: Props) => {
 		const key = `${momentId}:${kind}`;
 		const on = !mine.includes(key);
 		taps.current += 1;
+		const tap = taps.current;
+		lastTap.current[kind] = tap;
+		// 続けて別の種類を押すと、返事の届く順が入れ替わることがある。その種類の数だけを直し、ほかの種類は触らない
+		const setCount = (next: (n: number) => number) =>
+			setLocal((l) => {
+				const now = l?.id === momentId ? l.counts : shown;
+				return { id: momentId, counts: { ...now, [kind]: Math.max(0, next(now[kind])) } };
+			});
 		mark(key, on);
-		setBump((b) => ({ ...b, [kind]: (b[kind] ?? 0) + 1 }));
-		setLocal({ id: momentId, counts: { ...shown, [kind]: Math.max(0, shown[kind] + (on ? 1 : -1)) } });
+		setCount((n) => n + (on ? 1 : -1));
 		try {
 			const r = await sendReaction(momentId, kind, on);
-			setLocal({ id: momentId, counts: r.reactions });
+			if (lastTap.current[kind] === tap && settled.current.id === momentId) setCount(() => r.reactions[kind]);
 		} catch {
 			mark(key, !on);
-			setLocal({ id: momentId, counts: shown });
+			if (settled.current.id === momentId) setCount((n) => n + (on ? -1 : 1));
 		}
 	};
 
@@ -67,7 +74,7 @@ const ReactionBar = ({ momentId, counts, variant = "tiles" }: Props) => {
 				const icon = <I className="rx-icon" size={20} strokeWidth={1.9} fill={on && fill ? r.fg : "none"} color={on ? r.fg : "#2A323D"} aria-hidden="true" />;
 				return (
 					<button
-						key={`${r.id}-${on ? (bump[r.id] ?? 0) : "off"}`}
+						key={r.id}
 						type="button"
 						aria-pressed={on}
 						aria-label={`${r.label} ${shown[r.id]}`}

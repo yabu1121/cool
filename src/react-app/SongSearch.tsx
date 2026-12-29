@@ -15,6 +15,7 @@ export const LinkResolver = ({ url, known }: { url: string; known?: Map<string, 
 		error: null,
 	});
 	const [busy, setBusy] = useState(false);
+	const [failed, setFailed] = useState<string | null>(null);
 	const [picked, setPicked] = useState<string | null>(null);
 
 	useEffect(() => {
@@ -35,12 +36,14 @@ export const LinkResolver = ({ url, known }: { url: string; known?: Map<string, 
 
 	const choose = async (song: Song) => {
 		setBusy(true);
+		setFailed(null);
 		try {
 			await api.saveSong(song).catch(() => undefined);
 			const { youtubeId } = await api.setYoutube(song.id, url);
 			const sameVideo = youtubeId === data.youtubeId;
 			navigate(cutPath(song.id, youtubeId, sameVideo ? data.start : null));
-		} catch {
+		} catch (e) {
+			setFailed(e instanceof Error ? e.message : "切り抜く画面を開けませんでした");
 			setBusy(false);
 		}
 	};
@@ -79,6 +82,11 @@ export const LinkResolver = ({ url, known }: { url: string; known?: Map<string, 
 						);
 					})}
 				</div>
+			)}
+			{failed && (
+				<p className="error" role="alert">
+					{failed}
+				</p>
 			)}
 			{chosen && (
 				<button type="button" className="btn yellow block lr-go" disabled={busy} onClick={() => choose(chosen)}>

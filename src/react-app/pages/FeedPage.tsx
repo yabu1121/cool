@@ -24,6 +24,7 @@ import { rememberHeard } from "../heard";
 import { track } from "../track";
 import { useSmoothTime } from "../ui/useSmoothTime";
 import { useWide } from "../ui/useWide";
+import { useReduced } from "./collection/motion";
 
 type Tab = "new" | "top";
 
@@ -168,12 +169,13 @@ type StageProps = {
 	startMuted: boolean;
 	onMuted: (muted: boolean) => void;
 	onEnd: () => void;
-	onSkip?: () => void;
+	onUnplayable: () => void;
+	onApiError: () => void;
 };
 
 // フィードのプレーヤーは1つだけ。切り抜きが変わっても作り直さず、次の動画を読み込む。
 // 作り直すと iPhone では切り抜きごとにタップが要り、裏のタブでは古いプレーヤーの音が残ることがあるため
-const Stage = ({ m, stage, player, muted, startMuted, onMuted, onEnd, onSkip }: StageProps) => {
+const Stage = ({ m, stage, player, muted, startMuted, onMuted, onEnd, onUnplayable, onApiError }: StageProps) => {
 	const range = useMemo(() => ({ start: m.seconds, end: m.endSeconds }), [m.seconds, m.endSeconds]);
 	const level = volume.use();
 	// 埋め込みの上には何も重ねない。音なしのときは、操作の行の音量ボタンを黒くして知らせる
@@ -186,7 +188,8 @@ const Stage = ({ m, stage, player, muted, startMuted, onMuted, onEnd, onSkip }: 
 				loop={range}
 				onTick={(t, p) => playhead.set(t, p)}
 				onMuted={onMuted}
-				onUnplayable={() => onSkip?.()}
+				onUnplayable={onUnplayable}
+				onApiError={onApiError}
 				onLoopEnd={onEnd}
 				volume={level}
 				startMuted={startMuted}
@@ -260,6 +263,7 @@ const FeedPage = () => {
 	const stage = useRef<HTMLDivElement>(null);
 	const [videoMuted, setVideoMuted] = useState(() => !guideSeen() && !feedTour.heard);
 	const wide = useWide();
+	const reduced = useReduced();
 	// 「その他」を開いている切り抜き（スライドの番号）
 	const [menuAt, setMenuAt] = useState<number | null>(null);
 	// 初めての人への案内の途中か
@@ -273,6 +277,9 @@ const FeedPage = () => {
 	// 聴き終わって「お返しに1曲送る」を出している、届いた切り抜き
 	const [replyTo, setReplyTo] = useState<number | null>(null);
 	const [reacting, setReacting] = useState<number | null>(null);
+	// 流せなかった切り抜きと、YouTube の部品を読み込めなかったか
+	const [dead, setDead] = useState<number | null>(null);
+	const [noPlayer, setNoPlayer] = useState(false);
 
 	// 出す一覧。見ている途中に読み直した一覧が届いても並びは変えない（今の1枚が別の切り抜きに入れ替わらないように）。先頭にいるときはそのまま差し替える
 	// next は、並べた最後の1枚より古い切り抜きを読む位置（もうなければ null）
@@ -421,7 +428,7 @@ const FeedPage = () => {
 			// 出せなくても進む
 		}
 		setActive(i);
-		slides.current[i]?.scrollIntoView({ behavior: document.visibilityState === "visible" ? "smooth" : "auto", block: "start" });
+		slides.current[i]?.scrollIntoView({ behavior: document.visibilityState === "visible" && !reduced ? "smooth" : "auto", block: "start" });
 	};
 	useLayoutEffect(() => {
 		const wait = pendingGo.current;
@@ -589,7 +596,8 @@ const FeedPage = () => {
 		return () => ro.disconnect();
 		// お返しに替わると、枠の大きさは同じまま位置だけ動くので、そのときも合わせ直す
 		// 使い方ガイドを閉じるとプレーヤーが置かれるので、そのときも合わせる
-	}, [active, shown, currentVideo, replyTo, reacting]);
+		// 「流せません」の文が出たときも、中身が動く
+	}, [active, shown, currentVideo, replyTo, reacting, dead, noPlayer]);
 	useEffect(() => {
 		if (activeId) track("feed_view", { momentId: activeId, detail: tab });
 	}, [activeId, active, tab]);
@@ -603,7 +611,18 @@ const FeedPage = () => {
 	// 設定の回数（1〜3回）流し終えたら次へ
 	const repeat = repeatCount.use();
 	const loops = useRef<{ key: string | null; n: number }>({ key: null, n: 0 });
+	// 流せない動画は次へ送る。全部流せないとき（通信や設定のせい）に回り続けないよう、流せたものがないまま1周したら止める
+	const skips = useRef(0);
+	const unplayable = () => {
+		if (activeId === undefined) return;
+		setDead(activeId);
+		// 届いた切り抜きは、黙って別の人の切り抜きに替えない
+		if (arrivedNow || !next || skips.current >= (list?.length ?? 0)) return;
+		skips.current += 1;
+		next();
+	};
 	const ended = () => {
+		skips.current = 0;
 		if (activeId) track("feed_complete", { momentId: activeId, detail: tab });
 		loops.current = { key: activeKey, n: loops.current.key === activeKey ? loops.current.n + 1 : 1 };
 		// 届いた切り抜きは、聴き終わっても次へ送らずに「お返し」を出す
@@ -703,7 +722,8 @@ const FeedPage = () => {
 						startMuted={touring && !heard}
 						onMuted={onVideoMuted}
 						onEnd={ended}
-						onSkip={next}
+						onUnplayable={unplayable}
+						onApiError={() => setNoPlayer(true)}
 					/>
 				)}
 				{list && list.length === 0 && !more && (
@@ -739,7 +759,14 @@ const FeedPage = () => {
 							<Link to={songLink} className="fd-round" aria-label="この曲で切り抜く" onClick={(e) => isActive && cutFromHere(e, m)}>
 								<Scissors size={19} aria-hidden="true" />
 							</Link>
-							<button type="button" className="fd-round" aria-label="その他" aria-expanded={menuAt === i} onClick={() => setMenuAt(menuAt === i ? null : i)}>
+							<button
+								type="button"
+								className="fd-round"
+								data-more
+								aria-label="その他"
+								aria-expanded={menuAt === i}
+								onClick={() => setMenuAt(menuAt === i ? null : i)}
+							>
 								<Ellipsis size={20} aria-hidden="true" />
 							</button>
 							<MomentActions moment={m} song={m.song} open={menuAt === i} onClose={() => setMenuAt(null)} wide={wide} />
@@ -801,6 +828,14 @@ const FeedPage = () => {
 											</Link>
 										</div>
 									</div>
+									{isActive && videoOf(m) && (dead === m.id || noPlayer) && (
+										<p className="small sub fd-dead" role="status">
+											{noPlayer ? "YouTube を読み込めませんでした。" : "この動画は、いまここでは流せません。"}
+											<a href={`https://www.youtube.com/watch?v=${videoOf(m)}&t=${m.seconds}s`} target="_blank" rel="noopener noreferrer">
+												YouTube で開く
+											</a>
+										</p>
+									)}
 									{(wide || !replying) && m.body && <Note body={m.body} />}
 									{!wide && under}
 

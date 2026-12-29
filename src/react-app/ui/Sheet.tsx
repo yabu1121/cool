@@ -6,12 +6,21 @@ type Props = { open: boolean; onClose: () => void; label: string; children: Reac
 // スマホは下から出るシート、PC は真ん中のダイアログ。外を押すか Esc で閉じる
 const Sheet = ({ open, onClose, label, children, className = "" }: Props) => {
 	const dialog = useRef<HTMLDialogElement>(null);
+	const opener = useRef<Element | null>(null);
 
 	useEffect(() => {
 		const d = dialog.current;
 		if (!d) return;
-		if (open && !d.open) d.showModal();
-		if (!open && d.open) d.close();
+		if (!open) return;
+		if (!d.open) {
+			opener.current = document.activeElement;
+			d.showModal();
+		}
+		// 閉じると dialog ごと消えるので、開いたボタンへフォーカスを自分で戻す
+		return () => {
+			const from = opener.current;
+			if (from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true });
+		};
 	}, [open]);
 
 	if (!open) return null;
@@ -35,6 +44,10 @@ const Sheet = ({ open, onClose, label, children, className = "" }: Props) => {
 					<Close />
 				</button>
 				{children}
+				{/* スマホは外を押すかなぞって閉じるので、読み上げで使う人のためのボタンを最後に置く */}
+				<button type="button" className="sr-only sp-only" onClick={onClose}>
+					閉じる
+				</button>
 			</div>
 		</dialog>
 	);
