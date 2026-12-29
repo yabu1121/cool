@@ -25,12 +25,21 @@ final class Prefs: ObservableObject {
         didSet { Shared.defaults.set(haptics ? "on" : "off", forKey: "cool:haptics") }
     }
 
-    /// 初めて開いたときの使い方ガイドを見終えたか
+    /// 初めての人への、フィードの案内が終わったか
     @Published var onboarded: Bool {
         didSet { Shared.defaults.set(onboarded, forKey: "cool:onboarded") }
     }
 
-    /// 使い方ガイドを、もう一度開いているか（フィードの「？」と設定の「使い方」）
+    /// フィードの案内の途中。フィードを作り直しても続きから出せるよう、ここに置く（アプリを閉じるまで）
+    @Published var tour = FeedTour()
+
+    /// 切り抜く画面の案内が終わったか
+    var cutGuided: Bool {
+        get { Shared.defaults.bool(forKey: "cool:cutGuided") }
+        set { Shared.defaults.set(newValue, forKey: "cool:cutGuided") }
+    }
+
+    /// 使い方ガイドを開いているか（フィードの「？」と設定の「使い方」）
     @Published var guiding = false
 
     /// 「新しくなりました」のシートを出した版

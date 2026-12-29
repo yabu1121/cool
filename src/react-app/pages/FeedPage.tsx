@@ -7,7 +7,8 @@ import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
 import { Chevron, Play } from "../ui/Icons";
 import FeedGuide from "../ui/FeedGuide";
-import { guideSeen } from "../ui/guideStore";
+import { ReactStep, SoundStep, SwipeStep, type TourStep } from "../ui/FeedTour";
+import { feedTour, guideSeen, markGuideSeen } from "../ui/guideStore";
 import PullToRefresh from "../ui/PullToRefresh";
 import MomentActions from "../ui/MomentActions";
 import SettingsButton from "../ui/SettingsButton";
@@ -72,6 +73,8 @@ const refreshed = (old: FeedMoment[], fresh: FeedMoment[]) => {
 };
 // この時間とどまった曲だけを「さっき聴いた曲」に残す（めくって通り過ぎた曲は残さない）
 const HEARD_AFTER = 2000;
+// 初めての人に、この枚数目で「いいと思ったら押す」を出す
+const TOUR_REACT_AT = 3;
 const OTHERS_MAX = 3;
 // PC の「このあと」に並べる数
 const UPCOMING = 8;
@@ -157,6 +160,7 @@ type StageProps = {
 	stage: RefObject<HTMLDivElement | null>;
 	player: RefObject<PlayerHandle | null>;
 	muted: boolean;
+	startMuted: boolean;
 	onMuted: (muted: boolean) => void;
 	onEnd: () => void;
 	onSkip?: () => void;
@@ -164,7 +168,7 @@ type StageProps = {
 
 // フィードのプレーヤーは1つだけ。切り抜きが変わっても作り直さず、次の動画を読み込む。
 // 作り直すと iPhone では切り抜きごとにタップが要り、裏のタブでは古いプレーヤーの音が残ることがあるため
-const Stage = ({ m, stage, player, muted, onMuted, onEnd, onSkip }: StageProps) => {
+const Stage = ({ m, stage, player, muted, startMuted, onMuted, onEnd, onSkip }: StageProps) => {
 	const range = useMemo(() => ({ start: m.seconds, end: m.endSeconds }), [m.seconds, m.endSeconds]);
 	const level = volume.use();
 	// 埋め込みの上には何も重ねない。音なしのときは、操作の行の音量ボタンを黒くして知らせる
@@ -180,6 +184,7 @@ const Stage = ({ m, stage, player, muted, onMuted, onEnd, onSkip }: StageProps) 
 				onUnplayable={() => onSkip?.()}
 				onLoopEnd={onEnd}
 				volume={level}
+				startMuted={startMuted}
 			/>
 		</div>
 	);
@@ -247,11 +252,16 @@ const FeedPage = () => {
 	const feedScroller = useCallback(() => box.current, []);
 	const player = useRef<PlayerHandle>(null);
 	const stage = useRef<HTMLDivElement>(null);
-	const [videoMuted, setVideoMuted] = useState(false);
+	const [videoMuted, setVideoMuted] = useState(() => !guideSeen() && !feedTour.heard);
 	const wide = useWide();
 	// 「その他」を開いている切り抜き（スライドの番号）
 	const [menuAt, setMenuAt] = useState<number | null>(null);
-	const [guiding, setGuiding] = useState(() => !guideSeen());
+	const [guiding, setGuiding] = useState(false);
+	// 初めての人への案内の途中か
+	const [touring, setTouring] = useState(() => !guideSeen());
+	const [heard, setHeard] = useState(feedTour.heard);
+	const [moved, setMoved] = useState(feedTour.moved);
+	const [clipsSeen, setClipsSeen] = useState(feedTour.clips.size);
 	// 「友だちに送る」を開いている切り抜き（スライドの番号）
 	const [sendAt, setSendAt] = useState<number | null>(null);
 	// 聴き終わって「お返しに1曲送る」を出している、届いた切り抜き
@@ -419,7 +429,15 @@ const FeedPage = () => {
 	});
 	// 区間を流し終えたら次の切り抜きへ（最後のあとは下に足した一周目が続く）。設定で切っているときと、1件しかないときはその区間をくり返す
 	const advance = autoNext.use();
-	const next = advance && looped ? () => go(active + 1) : undefined;
+	// 自動で進んだ先。案内では、自分で進んだときと見分ける
+	const autoTo = useRef<number | null>(null);
+	const next =
+		advance && looped
+			? () => {
+					autoTo.current = active + 1;
+					go(active + 1);
+				}
+			: undefined;
 	const current = shown?.[active]?.m ?? null;
 	const activeId = current?.id;
 	const activeRound = shown?.[active]?.round ?? 0;
@@ -427,6 +445,53 @@ const FeedPage = () => {
 		if (!arrivedId && activeId !== undefined) lastSpot = { tab, id: activeId, round: activeRound };
 	}, [arrivedId, tab, activeId, activeRound]);
 	const currentVideo = current ? videoOf(current) : null;
+
+	// 初めての人への案内：音を出す → なぞって次の曲 → 3曲目でリアクション。できた操作の案内は出さない
+	const arrivedNow = activeId !== undefined && activeId === arrivedMomentId && activeRound === 0;
+	const tourStep = ((): TourStep | null => {
+		if (!touring || guiding || !current) return null;
+		if (!moved && !heard && videoMuted && currentVideo) return "sound";
+		// 届いた切り抜きは、聴き終わると「お返しに1曲送る」が出るので、次の曲へは誘わない
+		if (arrivedNow) return null;
+		if (clipsSeen >= TOUR_REACT_AT) return "react";
+		return !moved && looped ? "swipe" : null;
+	})();
+	const endTour = () => {
+		markGuideSeen();
+		setTouring(false);
+	};
+	const onVideoMuted = (muted: boolean) => {
+		setVideoMuted(muted);
+		if (!touring || heard === !muted) return;
+		// 音つきの再生をブラウザに止められたときは、もう一度「音を出す」を出す
+		feedTour.heard = !muted;
+		setHeard(!muted);
+		if (!muted) track("guide", { detail: "sound" });
+	};
+	const reactShown = useRef(false);
+	const tourAt = useRef(active);
+	useEffect(() => {
+		if (!touring || activeId === undefined) return;
+		if (tourAt.current !== active) {
+			tourAt.current = active;
+			if (autoTo.current !== active && !feedTour.moved) {
+				feedTour.moved = true;
+				setMoved(true);
+				track("guide", { detail: "swipe" });
+			}
+			autoTo.current = null;
+			// リアクションの案内は1枚だけ。押さずに進んでも、もう出さない
+			if (reactShown.current) {
+				endTour();
+				return;
+			}
+		}
+		feedTour.clips.add(activeId);
+		setClipsSeen(feedTour.clips.size);
+	}, [touring, active, activeId]);
+	useEffect(() => {
+		if (tourStep === "react") reactShown.current = true;
+	}, [tourStep]);
 
 	// プレーヤーに渡す切り抜き。動画のない1枚に来ても、プレーヤーは消さずに前の動画のまま止めておく
 	const [stageClip, setStageClip] = useState<FeedMoment | null>(null);
@@ -496,8 +561,9 @@ const FeedPage = () => {
 		if (activeId) track("feed_complete", { momentId: activeId, detail: tab });
 		loops.current = { key: activeKey, n: loops.current.key === activeKey ? loops.current.n + 1 : 1 };
 		// 届いた切り抜きは、聴き終わっても次へ送らずに「お返し」を出す
-		if (activeId !== undefined && activeId === arrivedMomentId && activeRound === 0) {
-			setReplyTo(activeId);
+		if (activeId !== undefined && arrivedNow) {
+			// 音を出すまでは聴いていないので、お返しをすすめずに同じところをくり返す
+			if (tourStep !== "sound") setReplyTo(activeId);
 			return;
 		}
 		// 「友だちに送る」や一言の全文を開いている間は、次へ送らない
@@ -565,7 +631,15 @@ const FeedPage = () => {
 				</span>
 			</header>
 
-			{guiding && <FeedGuide wide={wide} onClose={() => setGuiding(false)} />}
+			{guiding && (
+				<FeedGuide
+					wide={wide}
+					onClose={() => {
+						setGuiding(false);
+						setTouring(false);
+					}}
+				/>
+			)}
 			{/* スマホのブラウザは、いちばん上で下に引っぱると読み直す */}
 			<PullToRefresh
 				enabled={!wide}
@@ -579,7 +653,18 @@ const FeedPage = () => {
 				{fetched.error && <p className="error slide">{fetched.error}</p>}
 				{(!list || (list.length === 0 && more)) && !fetched.error && <p className="muted slide">読み込み中…</p>}
 				{/* 使い方ガイドは動画の上に重なるので、閉じるまで動画を流さない */}
-				{stageClip && !guiding && <Stage m={stageClip} stage={stage} player={player} muted={videoMuted} onMuted={setVideoMuted} onEnd={ended} onSkip={next} />}
+				{stageClip && !guiding && (
+					<Stage
+						m={stageClip}
+						stage={stage}
+						player={player}
+						muted={videoMuted}
+						startMuted={touring && !heard}
+						onMuted={onVideoMuted}
+						onEnd={ended}
+						onSkip={next}
+					/>
+				)}
 				{list && list.length === 0 && !more && (
 					<div className="slide" style={{ justifyContent: "center", alignItems: "center", textAlign: "center" }}>
 						<EmptyArt size={140} />
@@ -597,7 +682,18 @@ const FeedPage = () => {
 					// 今週の人気は、並びの順がそのまま順位
 					const rank = tab === "top" && list ? (i % list.length) + 1 : null;
 					const songLink = cutPath(m.song.id, m.youtubeId);
-					const reactions = <ReactionBar momentId={m.id} counts={m.reactions} variant="cards" />;
+					const step = isActive ? tourStep : null;
+					const reactions = (
+						<ReactStep
+							on={step === "react"}
+							onReact={() => {
+								track("guide", { detail: "react" });
+								endTour();
+							}}
+						>
+							<ReactionBar momentId={m.id} counts={m.reactions} variant="cards" />
+						</ReactStep>
+					);
 					const actions = (
 						<div className="fd-actions">
 							<button type="button" className="btn yellow fd-cut" onClick={() => setSendAt(i)}>
@@ -618,6 +714,10 @@ const FeedPage = () => {
 					const replying = isArrived && replyTo === m.id && reacting !== m.id;
 					const under = replying ? (
 						<ReplyCard song={m.song} video={m.youtubeId} onReact={() => setReacting(m.id)} />
+					) : step === "sound" ? (
+						<SoundStep onSound={() => player.current?.unmute()} />
+					) : step === "swipe" ? (
+						<SwipeStep wide={wide} onNext={() => go(i + 1)} />
 					) : (
 						<>
 							{reactions}

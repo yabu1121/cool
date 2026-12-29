@@ -44,6 +44,11 @@ struct SongView: View {
     @State private var askConsent = !ConsentToggle.agreed()
     @State private var note = ""
     @State private var clipsSheet = false
+    /// 初めて切り抜く人への案内の途中か（前に切り抜いた人には出さない）
+    @State private var touring = !Prefs.shared.cutGuided && Stores.tokens.items.isEmpty
+    /// 選んだあと、長さか場所を直したか
+    @State private var adjusted = false
+    @ObservedObject private var push = PushStore.shared
     /// お返しで「ほかの送り方」を開いている切り抜き
     @State private var sending: Moment?
     @Environment(\.replying) private var replying
@@ -174,6 +179,21 @@ struct SongView: View {
     }
 
     private var song: Song? { detail?.song ?? known }
+
+    private enum TourStep {
+        case mark
+        case length
+        case post
+    }
+
+    /// 初めて切り抜く人への案内：今のとこ！ → 長さを直せる → 切り抜いてフィードに出す
+    private var tour: TourStep? {
+        guard touring, posted == nil else { return nil }
+        if draft == nil { return started ? .mark : nil }
+        return adjusted || termsAgreed ? .post : .length
+    }
+
+    private var termsAgreed: Bool { agreements.contains(Stores.terms) && agreements.contains(Stores.privacy) }
 
     // MARK: 上
 
@@ -344,7 +364,8 @@ struct SongView: View {
         let view = content()
         return ViewThatFits(in: .vertical) {
             view
-            ScrollView { view }.scrollIndicators(.hidden)
+            // 案内の枠はボタンの外側に描くので、その分だけ広げて切れないようにする
+            ScrollView { view.padding(8) }.scrollIndicators(.hidden).padding(-8)
         }
     }
 
@@ -378,18 +399,23 @@ struct SongView: View {
                 Text(started ? "今のとこ！" : "再生して始める").font(AppFont.jp(20)).frame(maxWidth: .infinity, minHeight: bigHeight)
             }
             .buttonStyle(BigButton(fill: .ink, text: .white))
-            Text("いいところで押すと、そこから\(Int(len))秒が選ばれます")
-                .font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub).lineLimit(1).minimumScaleFactor(0.8)
+            .tourRing(tour == .mark)
+            if tour == .mark {
+                Text("聴きながら、いいところで押してみる").font(AppFont.jp(16)).lineLimit(1).minimumScaleFactor(0.8).padding(.top, 2)
+            } else {
+                Text("いいところで押すと、そこから\(Int(len))秒が選ばれます")
+                    .font(AppFont.jp(13, bold: false)).foregroundStyle(Color.sub).lineLimit(1).minimumScaleFactor(0.8)
+            }
         }
     }
 
     private var bigHeight: CGFloat { compact ? 54 : 62 }
 
     private func pickedPanel(_ d: (Double, Double)) -> some View {
-        let agreed = agreements.contains(Stores.terms) && agreements.contains(Stores.privacy)
+        let agreed = termsAgreed
         return VStack(spacing: compact ? 7 : 10) {
             strip
-            lengthRow(d)
+            lengthRow(d).tourRing(tour == .length)
             HStack(spacing: 10) {
                 Text("種類").font(AppFont.jp(16)).accessibilityHidden(true)
                 Menu {
@@ -400,26 +426,32 @@ struct SongView: View {
                     }
                 } label: {
                     HStack(spacing: 10) {
-                        Text(kind.label).font(AppFont.jp(16))
+                        Text(kind.label).font(AppFont.jp(16)).lineLimit(1).fixedSize()
                         Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold))
                     }
                     .foregroundStyle(Color.ink)
                     .padding(.horizontal, 18).frame(minHeight: compact ? 40 : 44)
                     .background(Color.pale, in: Capsule())
                 }
+                .fixedSize()
                 .accessibilityLabel("種類")
                 .accessibilityValue(kind.label)
-                Spacer()
+                Spacer(minLength: 0)
+                if tour == .length {
+                    TourLabel(text: "長さを直せる")
+                    Spacer(minLength: 0)
+                }
                 Button("聴き直す") { listenOn() }.font(AppFont.jp(14)).foregroundStyle(Color.sub).frame(minHeight: 40)
             }
             // 規約に同意するまでは切り抜けない。画面の低い iPhone では、同意したら消して「切り抜く」を見えるところに出す
             if askConsent, !(compact && agreed) { ConsentToggle() }
             Button { if let s = detail?.song, let v = detail.flatMap(current) { post(s, kind, video: v) } } label: {
-                Label("切り抜く", systemImage: "scissors").font(AppFont.jp(20)).frame(maxWidth: .infinity, minHeight: bigHeight)
+                Label(tour == .post ? "切り抜いてフィードに出す" : "切り抜く", systemImage: "scissors").font(AppFont.jp(20)).frame(maxWidth: .infinity, minHeight: bigHeight)
             }
             .buttonStyle(BigButton(fill: .sun, text: .ink))
             .disabled(posting || !agreed)
             .opacity(posting || !agreed ? 0.45 : 1)
+            .tourRing(tour == .post)
         }
     }
 
@@ -501,7 +533,17 @@ struct SongView: View {
             } else {
                 Text(m.body).font(AppFont.jp(15)).frame(maxWidth: .infinity, alignment: .leading).lineLimit(2)
             }
-            if auth.user == nil {
+            if push.status == .notDetermined {
+                // 反応が届くのは切り抜いたあとなので、通知の許可はここで聞く。答えたら、次からはログインの案内を出す
+                HStack(spacing: 8) {
+                    Text("反応が付いたら、通知で知らせます").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
+                    Spacer(minLength: 0)
+                    Button { Task { await push.request() } } label: { Text("知らせてもらう").font(AppFont.jp(13)).padding(.horizontal, 14).frame(height: 34) }
+                        .buttonStyle(BigButton(fill: .white, text: .ink))
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(Color.paper, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            } else if auth.user == nil {
                 HStack(spacing: 8) {
                     Text("ログインすると、別の端末でも自分の切り抜きが見られます").font(AppFont.jp(12, bold: false)).foregroundStyle(Color.sub)
                     Spacer(minLength: 0)
@@ -641,6 +683,7 @@ struct SongView: View {
 
     /// 区間が決まったとき。直したところをすぐ聴けるように流す（終わりだけを直したら終わりの少し前から、それ以外は頭から）
     private func commit(_ r: (Double, Double), fromStart: Bool = false) {
+        if !fromStart { adjusted = true }
         let onlyEnd = !fromStart && loop.map { $0.0 == r.0 && $0.1 != r.1 } ?? false
         setDraft(r)
         player.playFrom(onlyEnd ? max(r.0, r.1 - endPreview) : r.0)
@@ -668,6 +711,8 @@ struct SongView: View {
             return
         }
         Track.send(.clip_mark, songId: detail?.song.id ?? songId)
+        if touring { Track.send(.guide, detail: "mark") }
+        adjusted = false
         marks += 1
         formError = nil
         let range = ClipRange.from(t, len, in: length)
@@ -678,6 +723,7 @@ struct SongView: View {
     /// 曲は止めずに、終わりだけを伸び縮みさせる
     private func stretch(_ delta: Double) {
         guard let d = draft else { return }
+        adjusted = true
         setDraft(ClipRange.resize(d, to: max(ClipRange.minLength, d.1 - d.0 + delta), in: length))
     }
 
@@ -718,6 +764,11 @@ struct SongView: View {
                 Stores.tokens.set("\(r.moment.id):\(r.editToken)", true)
                 posted = r.moment
                 Track.send(.clip_post, momentId: r.moment.id, songId: song.id, detail: kind.rawValue)
+                if touring {
+                    Prefs.shared.cutGuided = true
+                    touring = false
+                    Track.send(.guide, detail: "post")
+                }
                 draft = nil
                 note = ""
                 detail?.moments.insert(r.moment, at: 0)

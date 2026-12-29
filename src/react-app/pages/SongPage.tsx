@@ -22,6 +22,7 @@ import YouTubePlayer, { type PlayerHandle, type Range } from "../YouTubePlayer";
 import Brand from "../ui/Brand";
 import { LEN_MAX, LEN_MIN, placeRange, rangeFrom, resizeRange } from "../ui/clipRange";
 import Dial from "../ui/Dial";
+import { cutGuideSeen, markCutGuideSeen } from "../ui/guideStore";
 import { Check, Chevron, NavIcon, Pause, Play } from "../ui/Icons";
 import { NAV_ICONS } from "../ui/navIcons";
 import MomentMenu from "../ui/MomentMenu";
@@ -141,6 +142,9 @@ const SongPage = () => {
 	const [clipsOpen, setClipsOpen] = useState(false);
 	const myTokens = tokens.use();
 	const blocked = blockedAuthors.use();
+	// 初めて切り抜く人への案内の途中か。選んだあと、長さを直したか
+	const [touring, setTouring] = useState(() => !cutGuideSeen());
+	const [adjusted, setAdjusted] = useState(false);
 	const tapRef = useRef<() => void>(() => undefined);
 
 	const location = useLocation();
@@ -233,6 +237,7 @@ const SongPage = () => {
 		}
 		const range = rangeFrom(currentTime(), len, duration);
 		track("clip_mark", { songId: song.id });
+		if (touring) track("guide", { detail: "mark" });
 		setDraft(range);
 		setFormError(null);
 		// 流れているなら止めずにそのまま続ける。押したところが始まりなので、戻す必要がない
@@ -266,6 +271,7 @@ const SongPage = () => {
 
 	// 直したところをすぐ聴けるように流す（終わりだけを直したら終わりの少し前から、それ以外は頭から）
 	const commitRange = (range: Range) => {
+		setAdjusted(true);
 		const onlyEnd = loop !== null && range.start === loop.start && range.end !== loop.end;
 		changeRange(range);
 		if (onlyEnd) playNearClipEnd(range);
@@ -279,6 +285,7 @@ const SongPage = () => {
 	// 始まりは動かさず、終わりだけを伸び縮みさせる
 	const stretch = (delta: number) => {
 		if (!draft) return;
+		setAdjusted(true);
 		const range = resizeRange(draft, Math.max(LEN_MIN, draft.end - draft.start + delta), duration);
 		changeRange(range);
 		playNearClipEnd(range);
@@ -289,6 +296,7 @@ const SongPage = () => {
 		if (!draft) return;
 		const to = draft.end;
 		setDraft(null);
+		setAdjusted(false);
 		setLoop(null);
 		setFormError(null);
 		playAt(to);
@@ -304,6 +312,11 @@ const SongPage = () => {
 			update({ ...detail, moments: [moment, ...detail.moments] });
 			setPosted({ moment, token: editToken });
 			track("clip_post", { songId: song.id, momentId: moment.id, detail: kind });
+			if (touring) {
+				markCutGuideSeen();
+				setTouring(false);
+				track("guide", { detail: "post" });
+			}
 			setDraft(null);
 			setNote("");
 		} catch (err) {
@@ -374,6 +387,10 @@ const SongPage = () => {
 	const changeVideo = () => setChoosing(true);
 	const togglePlay = () => player.current?.toggle();
 	const playLabel = playing ? "一時停止" : "再生";
+
+	// 初めて切り抜く人への案内：今のとこ！ → 長さを直せる → 切り抜いてフィードに出す
+	const step = !touring || posted ? null : !draft ? "mark" : adjusted || agreed ? "post" : "length";
+	const ring = (on: boolean) => (on ? "tour-ring" : "");
 
 	// ---- 部品 ----
 
@@ -470,19 +487,23 @@ const SongPage = () => {
 					</button>
 				</div>
 			)}
-			<button type="button" className="btn block dark sg-tap" onClick={tapNow}>
+			<button type="button" className={`btn block dark sg-tap ${ring(step === "mark")}`} onClick={tapNow}>
 				{started ? "今のとこ！" : "再生して始める"}
 			</button>
-			<p className="sg-hint">
-				いいところで押すと、そこから<span className="num">{len}</span>秒が選ばれます
-			</p>
+			{step === "mark" ? (
+				<p className="sg-hint tour-hint">聴きながら、いいところで押してみる</p>
+			) : (
+				<p className="sg-hint">
+					いいところで押すと、そこから<span className="num">{len}</span>秒が選ばれます
+				</p>
+			)}
 		</>
 	);
 
 	const picking = draft && (
 		<>
 			{strip}
-			<div className="sg-len" role="group" aria-label="長さを変える">
+			<div className={`sg-len ${ring(step === "length")}`} role="group" aria-label="長さを変える">
 				<button type="button" aria-label="5秒短くする" disabled={draft.end - draft.start <= LEN_MIN} onClick={() => stretch(-LEN_STEP)}>
 					−5秒
 				</button>
@@ -511,14 +532,19 @@ const SongPage = () => {
 						<Chevron size={14} />
 					</span>
 				</label>
+				{step === "length" && (
+					<span className="tour-label" role="status">
+						長さを直せる
+					</span>
+				)}
 				<button type="button" className="text-btn" onClick={listenOn}>
 					聴き直す
 				</button>
 			</div>
 			{askConsent && <Consent />}
-			<button type="button" className="btn block yellow sg-tap" disabled={posting || !agreed} onClick={post}>
+			<button type="button" className={`btn block yellow sg-tap ${ring(step === "post")}`} disabled={posting || !agreed} onClick={post}>
 				<Scissors size={20} aria-hidden="true" />
-				切り抜く
+				{step === "post" ? "切り抜いてフィードに出す" : "切り抜く"}
 			</button>
 		</>
 	);

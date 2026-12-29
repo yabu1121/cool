@@ -1,27 +1,23 @@
 import SwiftUI
 
 /// 使い方ガイド。暗くした画面の上に、画面いっぱいに近いカードを重ねて出す。横になぞるか、下の「次へ」「戻る」で動く。
-/// 初めて開いたときは、最後に通知の1枚を足す
+/// フィードの「？」と設定の「使い方」から開く
 struct Guide: View {
     var art: URL?
-    let first: Bool
     var done: () -> Void
     @State private var page = 0
-    @State private var asking = false
     @Environment(\.accessibilityReduceMotion) private var still
 
     private var pages: [(title: String, text: String)] {
-        let all = [
+        [
             ("上になぞって次の曲", "曲のいいところだけ、\n次々に聴ける"),
             ("友だちに送れる", "開くと、送ったところから\nすぐ流れる"),
             ("いいと思ったら押す", "切り抜いた人に届く"),
             ("自分でも切り抜ける", "好きなところで\n2回押すだけ"),
         ]
-        return first ? all + [("反応が付いたら、知らせる？", "あとから設定で変えられる")] : all
     }
 
     private var last: Bool { page == pages.count - 1 }
-    private var askingNotify: Bool { first && last }
 
     var body: some View {
         ZStack {
@@ -37,8 +33,8 @@ struct Guide: View {
         VStack(spacing: 0) {
             HStack {
                 Spacer()
-                if !last || askingNotify {
-                    Button(askingNotify ? "今はいい" : "とばす", action: done).font(AppFont.jp(16)).frame(minHeight: 44)
+                if !last {
+                    Button("とばす", action: done).font(AppFont.jp(16)).frame(minHeight: 44)
                 }
             }
             .frame(height: 44)
@@ -88,11 +84,10 @@ struct Guide: View {
                 .buttonStyle(BigButton(fill: .pale, text: .ink))
             }
             Button(action: next) {
-                Text(askingNotify ? "知らせてもらう" : last ? "はじめる" : "次へ").font(AppFont.jp(18))
+                Text(last ? "はじめる" : "次へ").font(AppFont.jp(18))
                     .frame(maxWidth: .infinity).frame(height: 60)
             }
             .buttonStyle(BigButton(fill: last ? .ink : .sun, text: last ? .white : .ink))
-            .disabled(asking)
         }
         .padding(.horizontal, 18).padding(.bottom, 20)
     }
@@ -101,21 +96,13 @@ struct Guide: View {
         withAnimation(still ? nil : .default) { page = p }
     }
 
-    /// 最後の1枚で閉じる。通知の1枚では、押したときだけ iPhone の許可の画面を出す
+    /// 最後の1枚で閉じる
     private func next() {
         guard last else {
             go(page + 1)
             return
         }
-        guard askingNotify else {
-            done()
-            return
-        }
-        asking = true
-        Task {
-            await PushStore.shared.request()
-            done()
-        }
+        done()
     }
 
     @ViewBuilder private func art(_ i: Int) -> some View {
@@ -123,8 +110,7 @@ struct Guide: View {
         case 0: SwipeArt(art: art, still: still)
         case 1: SendArt(art: art)
         case 2: ReactArt()
-        case 3: CutArt(art: art)
-        default: NotifyArt()
+        default: CutArt(art: art)
         }
     }
 }
@@ -156,30 +142,6 @@ private struct SendArt: View {
             .frame(maxWidth: .infinity).frame(height: 60)
             .background(Color(hex: 0x06C755), in: Capsule())
         }
-    }
-}
-
-/// 5枚目：届く通知の見本
-private struct NotifyArt: View {
-    var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "bell.badge.fill").font(.system(size: 40, weight: .bold)).foregroundStyle(.white)
-                .frame(width: 84, height: 84)
-                .background(Color(hex: 0xF59E3D), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .padding(.bottom, 6)
-            banner("あなたの切り抜きに シミル〜 が付きました")
-            banner("あなたの切り抜きが今週の 2位 に入りました")
-        }
-    }
-    private func banner(_ text: String) -> some View {
-        HStack(spacing: 10) {
-            LogoDisc(size: 26, arc: true)
-                .padding(3).background(Color.sky, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-            Text(text).font(AppFont.jp(13)).lineLimit(2)
-            Spacer(minLength: 0)
-        }
-        .padding(10)
-        .background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
 
