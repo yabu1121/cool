@@ -98,9 +98,13 @@ struct RootView: View {
         .environment(\.navigate, go)
         // ログインの状態と、付けたリアクションの印をサーバーにそろえる
         .task { await AuthStore.shared.refresh() }
-        .task { Track.send(.visit, detail: "app") }
+        .task {
+            Track.send(.visit, detail: "app")
+            ReviewPrompt.opened()
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                ReviewPrompt.opened()
                 Task { await AuthStore.shared.refreshOnReturn() }
             } else {
                 Track.flush()
