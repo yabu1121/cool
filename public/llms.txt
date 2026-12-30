@@ -1,6 +1,6 @@
 # モルソ
 
-> モルソ（morceau、旧 cool。https://cool.y4bu.net）は、曲の中のカッケー区間を秒単位で切り抜いて共有する日本語の Web サービスです。登録なしで使えます。
+> モルソ（morceau、旧 cool。https://morceau.y4bu.net）は、曲の中のカッケー区間を秒単位で切り抜いて共有する日本語の Web サービスです。登録なしで使えます。
 
 ## できること
 
@@ -15,12 +15,12 @@
 
 ## 主なページ
 
-- [フィード](https://cool.y4bu.net/)
-- [曲を探す](https://cool.y4bu.net/songs)
-- [ランキング](https://cool.y4bu.net/ranking)
-- [利用規約](https://cool.y4bu.net/terms)
-- [プライバシーポリシー](https://cool.y4bu.net/privacy)
-- [サイトマップ](https://cool.y4bu.net/sitemap.xml)：曲ごとのページ（/songs/番号）と切り抜きごとのページ（/c/番号）
+- [フィード](https://morceau.y4bu.net/)
+- [曲を探す](https://morceau.y4bu.net/songs)
+- [ランキング](https://morceau.y4bu.net/ranking)
+- [利用規約](https://morceau.y4bu.net/terms)
+- [プライバシーポリシー](https://morceau.y4bu.net/privacy)
+- [サイトマップ](https://morceau.y4bu.net/sitemap.xml)：曲ごとのページ（/songs/番号）と切り抜きごとのページ（/c/番号）
 
 ## 決まり
 
