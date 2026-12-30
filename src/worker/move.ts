@@ -75,13 +75,13 @@ const scriptPage = (script: string, headers = new Headers()) => {
 	);
 };
 
-// 戻り先は morceau の中のページだけ
-export const safePath = (to: unknown) => {
+// 戻り先は morceau の中のページだけ。「//」で始まるパスは別のサイトと読まれるので、ドメインから付けて返す
+export const safeUrl = (to: unknown) => {
 	try {
 		const url = new URL(typeof to === "string" ? to : "/", NEW_ORIGIN);
-		return url.origin === NEW_ORIGIN ? `${url.pathname}${url.search}` : "/";
+		return url.origin === NEW_ORIGIN ? `${NEW_ORIGIN}${url.pathname}${url.search}` : `${NEW_ORIGIN}/`;
 	} catch {
-		return "/";
+		return `${NEW_ORIGIN}/`;
 	}
 };
 
@@ -122,6 +122,6 @@ export const mountMove = (app: Hono<{ Bindings: Env }>) => {
 				.catch(() => null);
 			if (res?.ok) for (const cookie of res.headers.getSetCookie()) headers.append("Set-Cookie", cookie);
 		}
-		return scriptPage(receivePage(typeof saved === "string" ? saved : "{}", safePath(form?.get("to"))), headers);
+		return scriptPage(receivePage(typeof saved === "string" ? saved : "{}", safeUrl(form?.get("to"))), headers);
 	});
 };

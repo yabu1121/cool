@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { mergeSaved } from "../src/react-app/move";
-import { movedUrl, safePath } from "../src/worker/move";
+import { movedUrl, safeUrl } from "../src/worker/move";
 
 test("old pages move to the same path on the new domain", { tag: "@once" }, () => {
 	expect(movedUrl("https://cool.y4bu.net/")).toBe("https://morceau.y4bu.net/#from-cool");
@@ -29,8 +29,10 @@ test("broken or unrelated values do not get in", { tag: "@once" }, () => {
 });
 
 test("the hand-over only returns to pages of the new domain", { tag: "@once" }, () => {
-	expect(safePath("/c/2?card=wave")).toBe("/c/2?card=wave");
-	for (const to of ["https://example.com/", "//example.com/", "/\\\\example.com", "javascript:alert(1)", null]) expect(safePath(to)).toBe("/");
+	const top = "https://morceau.y4bu.net/";
+	expect(safeUrl("/c/2?card=wave")).toBe(`${top}c/2?card=wave`);
+	for (const to of ["https://example.com/", "//example.com/", "/\\example.com", "javascript:alert(1)", null]) expect(safeUrl(to)).toBe(top);
+	for (const to of ["/.//example.com", "https://morceau.y4bu.net//example.com"]) expect(new URL(safeUrl(to), top).origin).toBe(new URL(top).origin);
 });
 
 test("the hand-over page is closed outside the old domain", { tag: "@once" }, async ({ request }) => {
