@@ -17,7 +17,7 @@ import { fetchCached, keep as keepCached, peek, rememberSongs, useCached } from 
 import YouTubePlayer, { type PlayerHandle } from "../YouTubePlayer";
 import Dial from "../ui/Dial";
 import { Chevron, Play } from "../ui/Icons";
-import { CutStep, ReactStep, SoundStep, SwipeStep, type TourStep } from "../ui/FeedTour";
+import { CutStep, ListenStep, ReactStep, SoundStep, SwipeStep, type TourStep } from "../ui/FeedTour";
 import { cutGuideSeen, feedTour, guideSeen, markGuideSeen, type TourLeg } from "../ui/guideStore";
 import PullToRefresh from "../ui/PullToRefresh";
 import MomentActions from "../ui/MomentActions";
@@ -189,7 +189,10 @@ type StageProps = {
 	stage: RefObject<HTMLDivElement | null>;
 	player: RefObject<PlayerHandle | null>;
 	muted: boolean;
-	startMuted: boolean;
+	waiting: boolean;
+	waitForTap: boolean;
+	onWaiting: (waiting: boolean) => void;
+	onListen: () => void;
 	onMuted: (muted: boolean) => void;
 	onEnd: () => void;
 	onUnplayable: () => void;
@@ -198,12 +201,12 @@ type StageProps = {
 
 // フィードのプレーヤーは1つだけ。切り抜きが変わっても作り直さず、次の動画を読み込む。
 // 作り直すと iPhone では切り抜きごとにタップが要り、裏のタブでは古いプレーヤーの音が残ることがあるため
-const Stage = ({ m, stage, player, muted, startMuted, onMuted, onEnd, onUnplayable, onApiError }: StageProps) => {
+const Stage = ({ m, stage, player, muted, waiting, waitForTap, onWaiting, onListen, onMuted, onEnd, onUnplayable, onApiError }: StageProps) => {
 	const range = useMemo(() => ({ start: m.seconds, end: m.endSeconds }), [m.seconds, m.endSeconds]);
 	const level = volume.use();
 	// 埋め込みの上には何も重ねない。音なしのときは、操作の行の音量ボタンを黒くして知らせる
 	return (
-		<div ref={stage} className="video tappable feed-stage" onClick={() => (muted ? player.current?.unmute() : player.current?.toggle())}>
+		<div ref={stage} className="video tappable feed-stage" onClick={() => (waiting ? onListen() : muted ? player.current?.unmute() : player.current?.toggle())}>
 			<YouTubePlayer
 				ref={player}
 				videoId={videoOf(m)!}
@@ -215,7 +218,8 @@ const Stage = ({ m, stage, player, muted, startMuted, onMuted, onEnd, onUnplayab
 				onApiError={onApiError}
 				onLoopEnd={onEnd}
 				volume={level}
-				startMuted={startMuted}
+				waitForTap={waitForTap}
+				onWaiting={onWaiting}
 			/>
 		</div>
 	);
@@ -284,7 +288,9 @@ const FeedPage = () => {
 	const feedScroller = useCallback(() => box.current, []);
 	const player = useRef<PlayerHandle>(null);
 	const stage = useRef<HTMLDivElement>(null);
-	const [videoMuted, setVideoMuted] = useState(() => !guideSeen() && !feedTour.heard);
+	const [videoMuted, setVideoMuted] = useState(false);
+	// 動画を流さずに、「ここから聴く」が押されるのを待っているか
+	const [onHold, setOnHold] = useState(() => !guideSeen() && !feedTour.heard);
 	const wide = useWide();
 	const reduced = useReduced();
 	// 「その他」を開いている切り抜き（スライドの番号）
@@ -482,10 +488,12 @@ const FeedPage = () => {
 	}, [arrivedId, tab, activeId, activeRound]);
 	const currentVideo = current ? videoOf(current) : null;
 
-	// 初めての人への案内：音を出す → なぞって次の曲 → 2曲目でリアクション → 下の✂。できた操作の案内は出さない
+	// 初めての人への案内：聴く → なぞって次の曲 → 2曲目でリアクション → 下の✂。できた操作の案内は出さない
 	const arrivedNow = activeId !== undefined && activeId === arrivedMomentId && activeRound === 0;
 	const tourStep = ((): TourStep | null => {
-		if (!touring || !current) return null;
+		if (!current) return null;
+		if (onHold) return currentVideo ? "listen" : null;
+		if (!touring) return null;
 		if (!moved && !heard && videoMuted && currentVideo) return "sound";
 		// 届いた切り抜きは、聴き終わると「お返しに1曲送る」が出るので、次の曲へは誘わない
 		if (arrivedNow) return null;
@@ -625,12 +633,12 @@ const FeedPage = () => {
 		if (activeId) track("feed_view", { momentId: activeId, detail: tab });
 	}, [activeId, active, tab]);
 	useEffect(() => {
-		if (!current) return;
+		if (!current || onHold) return;
 		const { song, seconds, endSeconds } = current;
 		const timer = setTimeout(() => rememberHeard({ song, youtubeId: current.youtubeId ?? null, seconds, endSeconds }), HEARD_AFTER);
 		return () => clearTimeout(timer);
-		// oxlint-disable-next-line react/exhaustive-deps -- 今の1枚が変わったときだけ数え直す
-	}, [activeId]);
+		// oxlint-disable-next-line react/exhaustive-deps -- 今の1枚が変わったときと、流し始めたときだけ数え直す
+	}, [activeId, onHold]);
 	// 設定の回数（1〜3回）流し終えたら次へ
 	const repeat = repeatCount.use();
 	const loops = useRef<{ key: string | null; n: number }>({ key: null, n: 0 });
@@ -742,7 +750,10 @@ const FeedPage = () => {
 						stage={stage}
 						player={player}
 						muted={videoMuted}
-						startMuted={touring && !heard}
+						waiting={onHold}
+						waitForTap={touring && !heard && active === 0}
+						onWaiting={setOnHold}
+						onListen={() => player.current?.listen()}
 						onMuted={onVideoMuted}
 						onEnd={ended}
 						onUnplayable={unplayable}
@@ -799,6 +810,8 @@ const FeedPage = () => {
 					const replying = isArrived && replyTo === m.id && reacting !== m.id;
 					const under = replying ? (
 						<ReplyCard song={m.song} video={m.youtubeId} onReact={() => setReacting(m.id)} />
+					) : step === "listen" ? (
+						<ListenStep onListen={() => player.current?.listen()} />
 					) : step === "sound" ? (
 						<SoundStep onSound={() => player.current?.unmute()} />
 					) : step === "swipe" ? (

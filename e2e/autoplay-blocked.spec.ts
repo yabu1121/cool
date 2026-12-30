@@ -30,8 +30,6 @@ type YtWindow = {
 	__blockAutoplay?: boolean | "always";
 	__ytStartDelay?: number;
 	__ytPlays: number;
-	__ytBlockedAt: number;
-	__ytMutedAt: number;
 	__ytPlayer?: { muted: boolean; state: number; vid: string };
 };
 const player = (page: Page) =>
@@ -60,19 +58,16 @@ test("keeps the sound on when the next video is only slow to start", { tag: "@on
 	await expect.poll(() => player(page), { timeout: 10_000 }).toEqual({ muted: false, state: 1, vid: "vid2" });
 });
 
-test("falls back to muted playback as soon as the browser blocks autoplay", { tag: "@once" }, async ({ page }) => {
+const listen = (page: Page) => page.getByRole("button", { name: /^ここから聴く/ });
+
+test("waits for a tap as soon as the browser blocks autoplay", { tag: "@once" }, async ({ page }) => {
 	await page.addInitScript(() => {
 		(window as unknown as YtWindow).__blockAutoplay = true;
 	});
 	await page.goto("/");
-	await expect.poll(() => player(page), { timeout: 5_000 }).toEqual({ muted: true, state: 1, vid: "vid1" });
-	await expect(page.locator('.slide[data-index="0"]').getByRole("button", { name: "フィードの音量" })).toHaveAttribute("data-muted", "true");
-	// 時間切れを待たず、止められた合図で切り替わる
-	const wait = await page.evaluate(() => {
-		const w = window as unknown as YtWindow;
-		return w.__ytMutedAt - w.__ytBlockedAt;
-	});
-	expect(wait).toBeLessThan(1_000);
+	// 時間切れ（10秒）を待たず、止められた合図で切り替わる
+	await expect(listen(page)).toBeVisible({ timeout: 5_000 });
+	expect(await player(page)).toEqual({ muted: false, state: 2, vid: "vid1" });
 });
 
 test("retries only once when even muted playback is blocked", { tag: "@once" }, async ({ page }) => {
@@ -80,9 +75,11 @@ test("retries only once when even muted playback is blocked", { tag: "@once" }, 
 		(window as unknown as YtWindow).__blockAutoplay = "always";
 	});
 	await page.goto("/");
+	await listen(page).click();
 	await expect.poll(async () => (await player(page))?.muted).toBe(true);
 	await page.waitForTimeout(500);
-	expect(await page.evaluate(() => (window as unknown as YtWindow).__ytPlays)).toBe(2);
+	// 開いたとき・押したとき・音を消して流し直したとき
+	expect(await page.evaluate(() => (window as unknown as YtWindow).__ytPlays)).toBe(3);
 });
 
 test("does not restart a video the user has paused", { tag: "@once" }, async ({ page }) => {
