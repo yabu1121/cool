@@ -26,7 +26,7 @@ const SendPanel = ({ moment, song }: { moment: Moment; song: Song }) => {
 	};
 	const other = async () => {
 		sent("native");
-		await navigator.share({ title: "cool", text, url }).catch(() => undefined);
+		await navigator.share({ title: "モルソ", text, url }).catch(() => undefined);
 	};
 
 	return (

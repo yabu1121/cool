@@ -4,7 +4,7 @@ const PrivacyPage = () => (
 	<div className="wrap">
 		<article className="card doc boom">
 			<h1>プライバシーポリシー</h1>
-			<p className="sub">2026年12月10日 制定・2026年12月12日 改定（使われ方の記録とアクセス解析を追加）</p>
+			<p className="sub">2026年12月10日 制定・2026年12月30日 改定（サービスの名前を変更）</p>
 			<p>モルソ（morceau、旧 cool。以下「本サービス」）は、利用者の情報を次のとおり扱います。本サービスはログインしなくても使えます。ログインは任意です。</p>
 
 			<h2>1. 取得する情報</h2>
