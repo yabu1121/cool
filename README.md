@@ -1,6 +1,8 @@
-# cool
+# morceau（モルソ）
 
-![cool](brand/cool-og.png)
+![morceau](brand/morceau-og.png)
+
+旧 cool。リポジトリ・URL・バンドル ID・URL スキームは cool のまま。
 
 曲の中のカッケー区間を、秒単位で切り抜いて共有する Web アプリ。
 

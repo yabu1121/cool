@@ -128,7 +128,7 @@ const sendOne = async (env: PushEnv, d: Device, items: { id: number; kind: Notic
 	const host = d.environment === "production" ? "api.push.apple.com" : "api.sandbox.push.apple.com";
 	const payload = {
 		aps: {
-			alert: { title: "cool", body: items.length > 1 ? `${top.title}（ほか ${items.length - 1}件）` : top.title },
+			alert: { title: "モルソ", body: items.length > 1 ? `${top.title}（ほか ${items.length - 1}件）` : top.title },
 			badge,
 			sound: "default",
 			"thread-id": top.kind,
