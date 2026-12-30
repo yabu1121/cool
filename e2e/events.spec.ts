@@ -70,3 +70,41 @@ test("記録の API は形の違うものを断り、知らない操作は捨て
 	const many = Array.from({ length: 40 }, () => ({ name: "feed_view", momentId: 1, songId: "1", detail: "new" }));
 	expect((await request.post("/api/events", { data: { deviceId: "e2e-device-0002", events: many } })).status()).toBe(204);
 });
+
+// 開いたときに送られる「どこから来たか」。送られなければ空
+const sourcesOn = async (page: Page, open: () => Promise<unknown>) => {
+	await asHuman(page);
+	const events: Sent["events"] = [];
+	page.on("request", (r) => {
+		if (r.url().endsWith("/api/events") && r.method() === "POST") events.push(...sentEvents(r));
+	});
+	await page.clock.install();
+	await open();
+	await expect
+		.poll(async () => {
+			await page.clock.runFor(10_000);
+			return events.some((e) => e.name === "visit");
+		})
+		.toBe(true);
+	return events.filter((e) => e.name === "source").map((e) => e.detail);
+};
+
+for (const [referer, source] of [
+	["https://t.co/abc", "x"],
+	["https://www.google.com/", "search"],
+	["https://example.com/", "other"],
+	[undefined, "direct"],
+] as const) {
+	test(`records ${source} as the source when the referrer is ${referer ?? "empty"}`, { tag: "@once" }, async ({ page }) => {
+		expect(await sourcesOn(page, () => page.goto("/songs", { referer }))).toEqual([source]);
+	});
+}
+
+test("records line as the source inside the LINE browser", { tag: "@once" }, async ({ page }) => {
+	await page.addInitScript(() => Object.defineProperty(navigator, "userAgent", { get: () => "Mozilla/5.0 (iPhone) Safari Line/15.0.0" }));
+	expect(await sourcesOn(page, () => page.goto("/songs"))).toEqual(["line"]);
+});
+
+test("records no source when coming back from the Google login", { tag: "@once" }, async ({ page }) => {
+	expect(await sourcesOn(page, () => page.goto("/songs", { referer: "https://accounts.google.com/" }))).toEqual([]);
+});
