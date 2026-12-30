@@ -20,7 +20,7 @@ import { ContactPane, HelpPane, HiddenPane, LicensesPane, NotifyPane, PlayPane, 
 import SongListenPage from "./pages/SongListenPage";
 import SongPage from "./pages/SongPage";
 import TermsPage from "./pages/TermsPage";
-import { entryOf, stopTracking, track } from "./track";
+import { entryOf, sourceOf, stopTracking, track } from "./track";
 
 const router = createBrowserRouter([
 	{
@@ -71,6 +71,8 @@ const start = () => {
 		history.replaceState(history.state, "", `${location.pathname}${rest ? `?${rest}` : ""}${location.hash}`);
 	}
 	track("visit", { detail: entryOf(location.pathname) });
+	const source = sourceOf(document.referrer, navigator.userAgent, location.hostname);
+	if (source) track("source", { detail: source });
 
 	createRoot(document.getElementById("root")!).render(
 		<StrictMode>

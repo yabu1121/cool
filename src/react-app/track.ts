@@ -1,7 +1,18 @@
 import { deviceId } from "./api";
 
 // 使われ方の記録。どこで帰っているかを見るためだけに使い、サーバーでは端末 ID のハッシュで数える
-export type EventName = "visit" | "feed_view" | "feed_complete" | "post_open" | "song_open" | "clip_mark" | "clip_post" | "share" | "share_open" | "guide";
+export type EventName =
+	| "visit"
+	| "feed_view"
+	| "feed_complete"
+	| "post_open"
+	| "song_open"
+	| "clip_mark"
+	| "clip_post"
+	| "share"
+	| "share_open"
+	| "guide"
+	| "source";
 
 type Event = { name: EventName; momentId?: number; songId?: string; detail?: string };
 
@@ -69,4 +80,37 @@ export const entryOf = (path: string) => {
 	if (path.startsWith("/c/")) return "clip";
 	if (path === "/post") return "post";
 	return "other";
+};
+
+// どこから来たか。種類だけを残し、元の URL は送らない
+const SOURCE_HOSTS: [string, RegExp][] = [
+	["x", /^(t\.co|(.+\.)?(x|twitter)\.com)$/],
+	["instagram", /^(.+\.)?instagram\.com$/],
+	["youtube", /^(.+\.)?youtube\.com$/],
+	["search", /^(www\.google\.[a-z.]+|search\.yahoo\.co\.jp|www\.bing\.com|duckduckgo\.com)$/],
+];
+
+// アプリの中のブラウザは、来る前のページを教えてくれないことがあるので、名乗っている名前で見分ける
+const SOURCE_APPS: [string, RegExp][] = [
+	["line", /\bLine\//],
+	["instagram", /\bInstagram\b/],
+	["x", /\bTwitter\b/],
+];
+
+const hostOf = (url: string) => {
+	try {
+		return new URL(url).hostname;
+	} catch {
+		return "";
+	}
+};
+
+// サイトの中の移動と、ログインから戻ったときは null（来たことにしない）
+export const sourceOf = (referrer: string, userAgent: string, ownHost: string) => {
+	const host = hostOf(referrer);
+	if (host && [ownHost, "cool.y4bu.net", "accounts.google.com"].includes(host)) return null;
+	const app = SOURCE_APPS.find(([, name]) => name.test(userAgent));
+	if (app) return app[0];
+	if (!host) return "direct";
+	return SOURCE_HOSTS.find(([, name]) => name.test(host))?.[0] ?? "other";
 };
