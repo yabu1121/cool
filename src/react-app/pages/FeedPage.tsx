@@ -1,5 +1,16 @@
 import { ChevronRight, Crown, Ellipsis, Scissors, Send } from "lucide-react";
-import { type MouseEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+	type ComponentProps,
+	type MouseEvent,
+	type RefObject,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, clock, cutPath, kindOf, momentPath, songLength, type FeedList, type FeedMoment, type Moment } from "../api";
 import { fetchCached, keep as keepCached, peek, rememberSongs, useCached } from "../cache";
@@ -137,6 +148,18 @@ const Progress = ({ m, live, rank, onSeek }: { m: FeedMoment; live: boolean; ran
 			)}
 		</RangeProgress>
 	);
+};
+
+const noTime = () => -1;
+const notPlaying = () => false;
+
+// 切り抜きのレコード。動画を流している1枚（live）だけ、再生位置に合わせて動かし、止めたら一緒に止める
+const ClipDial = ({ live, start, end, ...rest }: Omit<ComponentProps<typeof Dial>, "now" | "playing"> & { live: boolean; start: number; end: number }) => {
+	const raw = useSyncExternalStore(playhead.subscribe, live ? playhead.get : noTime);
+	const playing = useSyncExternalStore(playhead.subscribe, live ? playhead.playing : notPlaying);
+	// 次の動画が読み込まれるまでは前の動画の位置が残っているので、区間の外なら頭に置く
+	const now = live && (raw < start || raw > end) ? start : raw;
+	return <Dial {...rest} start={start} end={end} now={now} playing={playing} />;
 };
 
 // 切り抜きごとの動画の枠。今の1枚は空けておき、上に重ねたプレーヤー（Stage）が入る
@@ -811,7 +834,14 @@ const FeedPage = () => {
 
 								<section className={`slide-info fd-card ${isArrived ? "arrived" : ""} ${replying ? "replying" : ""}`}>
 									<div className="fd-top">
-										<Dial size={wide ? 212 : replying ? 84 : 148} len={len} start={m.seconds} end={m.endSeconds} art={m.song.artworkUrl} playing={isActive} />
+										<ClipDial
+											live={isActive && !!videoOf(m) && dead !== m.id && !noPlayer}
+											size={wide ? 212 : replying ? 84 : 148}
+											len={len}
+											start={m.seconds}
+											end={m.endSeconds}
+											art={m.song.artworkUrl}
+										/>
 										<div className="fd-meta">
 											<div className="num fd-range">
 												{clock(m.seconds)} – {clock(m.endSeconds)}
