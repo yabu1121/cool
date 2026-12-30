@@ -1,3 +1,5 @@
+// 前のドメインの値を、ほかのファイルが読む前に入れる（順番を変えない）
+import { leaving } from "./move";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, redirect, RouterProvider } from "react-router";
@@ -59,18 +61,22 @@ const router = createBrowserRouter([
 	},
 ]);
 
-// 自分の端末を数えないようにするときは、一度 ?notrack を付けて開く（付けた印は URL から消す）
-const params = new URLSearchParams(location.search);
-if (params.has("notrack")) {
-	stopTracking();
-	params.delete("notrack");
-	const rest = params.toString();
-	history.replaceState(history.state, "", `${location.pathname}${rest ? `?${rest}` : ""}${location.hash}`);
-}
-track("visit", { detail: entryOf(location.pathname) });
+const start = () => {
+	// 自分の端末を数えないようにするときは、一度 ?notrack を付けて開く（付けた印は URL から消す）
+	const params = new URLSearchParams(location.search);
+	if (params.has("notrack")) {
+		stopTracking();
+		params.delete("notrack");
+		const rest = params.toString();
+		history.replaceState(history.state, "", `${location.pathname}${rest ? `?${rest}` : ""}${location.hash}`);
+	}
+	track("visit", { detail: entryOf(location.pathname) });
 
-createRoot(document.getElementById("root")!).render(
-	<StrictMode>
-		<RouterProvider router={router} />
-	</StrictMode>,
-);
+	createRoot(document.getElementById("root")!).render(
+		<StrictMode>
+			<RouterProvider router={router} />
+		</StrictMode>,
+	);
+};
+
+if (!leaving) start();

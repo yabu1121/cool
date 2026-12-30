@@ -29,6 +29,7 @@ import type { CardJob } from "./card-worker";
 import { lineOf } from "./client-key";
 import { lookupSong, mostPlayedIds, searchSongs } from "./itunes";
 import { makeRankingNotices, mountNotices, noteReaction } from "./notices";
+import { mountMove } from "./move";
 import { mountPush, sendPushes } from "./push";
 import { mountShare } from "./share";
 import { refreshVideos } from "./refresh-videos";
@@ -1718,6 +1719,8 @@ app.post("/api/admin/stats", async (c) => {
 
 mountNotices(app, { authorKeyOf, weekStart: () => periodStart("week") as Date });
 mountPush(app, { authorKeyOf });
+// ページの転送を、ページの中身を返す mountShare より先に置く
+mountMove(app as unknown as Parameters<typeof mountMove>[0]);
 mountShare(app as unknown as Parameters<typeof mountShare>[0]);
 
 export default {
