@@ -8,4 +8,4 @@ Allow: /api/ranking
 Allow: /api/artists/
 Disallow: /me
 
-Sitemap: https://cool.y4bu.net/sitemap.xml
+Sitemap: https://morceau.y4bu.net/sitemap.xml
