@@ -6,6 +6,7 @@ type YTPlayer = {
 	playVideo: () => void;
 	pauseVideo: () => void;
 	loadVideoById: (opts: { videoId: string; startSeconds?: number }) => void;
+	cueVideoById: (opts: { videoId: string; startSeconds?: number }) => void;
 	mute: () => void;
 	unMute: () => void;
 	isMuted: () => boolean;
@@ -99,6 +100,8 @@ export type PlayerHandle = {
 	load: (videoId: string, start: number) => void;
 	currentTime: () => number;
 	unmute: () => void;
+	/** 待っている動画を、音つきで流す。人が押したときに呼ぶ */
+	listen: () => void;
 };
 
 type Props = {
@@ -114,12 +117,14 @@ type Props = {
 	/** 区間の終わり（か動画の終わり）まで流れたとき。渡すと、くり返しの前に呼ぶ */
 	onLoopEnd?: () => void;
 	volume?: number;
-	/** 音を消して流し始める。作るときだけ見る（初めての人には、すぐ流れるように音なしで始める） */
-	startMuted?: boolean;
+	/** 流し始めずに、人が押すのを待つ */
+	waitForTap?: boolean;
+	/** 押されるのを待っているか。渡すと、音つきの自動再生を止められたときも、音を消さずに待つ */
+	onWaiting?: (waiting: boolean) => void;
 };
 
 const YouTubePlayer = forwardRef<PlayerHandle, Props>(
-	({ videoId, startAt, loop, onTick, onMuted, onUnplayable, onApiError, onLoopEnd, volume, startMuted }, ref) => {
+	({ videoId, startAt, loop, onTick, onMuted, onUnplayable, onApiError, onLoopEnd, volume, waitForTap, onWaiting }, ref) => {
 		const holder = useRef<HTMLDivElement>(null);
 		const player = useRef<YTPlayer | null>(null);
 		const ready = useRef(false);
@@ -136,8 +141,12 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(
 		const apiErrorRef = useRef(onApiError);
 		const loopEndRef = useRef(onLoopEnd);
 		const volumeRef = useRef(volume);
-		const startMutedRef = useRef(startMuted);
-		// 準備ができる前に「音を出す」が押されたか。準備ができたら音つきで流す
+		const waitForTapRef = useRef(waitForTap);
+		const waitingRef = useRef(onWaiting);
+		const waiting = useRef(false);
+		// 今の動画を人が押して流したか
+		const tapped = useRef(false);
+		// 準備ができる前に「音を出す」「ここから聴く」が押されたか。準備ができたら音つきで流す
 		const soundWanted = useRef(false);
 
 		useEffect(() => {
@@ -149,17 +158,30 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(
 			errorRef.current = onUnplayable;
 			apiErrorRef.current = onApiError;
 			loopEndRef.current = onLoopEnd;
+			waitForTapRef.current = waitForTap;
+			waitingRef.current = onWaiting;
 		});
 
-		// 自動再生が止められたら、音を消して流し直す（ブラウザは触っていない音つき再生を止めることがある）
+		const setWaiting = (on: boolean) => {
+			waiting.current = on;
+			waitingRef.current?.(on);
+		};
+
+		// 自動再生が止められたら、押されるのを待つ。待てない画面と、押しても止められたときは、音を消して流し直す
 		const graceTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 		// 流し直すのは動画1本につき1回だけ（省電力モードなど、音なしでも止められるときにくり返さないように）
 		const retried = useRef(false);
-		const playMuted = (p: YTPlayer, why: string) => {
+		const onBlocked = (p: YTPlayer, why: string) => {
 			clearTimeout(graceTimer.current);
 			// 人が止めたものは、止められたと見なして流し直さない
-			if (userPaused.current || retried.current) return;
+			if (userPaused.current || retried.current || waiting.current) return;
 			retried.current = true;
+			if (waitingRef.current && !tapped.current) {
+				debug("autoplay blocked, waiting", { why, state: p.getPlayerState() });
+				p.pauseVideo();
+				setWaiting(true);
+				return;
+			}
 			debug("autoplay blocked, muting", { why, state: p.getPlayerState() });
 			p.mute();
 			p.playVideo();
@@ -171,8 +193,17 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(
 			graceTimer.current = setTimeout(() => {
 				const state = p.getPlayerState();
 				if (state === PLAYING || state === BUFFERING) return;
-				playMuted(p, "timeout");
+				onBlocked(p, "timeout");
 			}, BLOCKED_FALLBACK_MS);
+		};
+
+		// 今の動画を頭出しして、押されるのを待つ
+		const hold = (p: YTPlayer) => {
+			clearTimeout(graceTimer.current);
+			loaded.current = videoRef.current;
+			loadedAt.current = Date.now();
+			p.cueVideoById({ videoId: videoRef.current, startSeconds: startRef.current ?? 0 });
+			setWaiting(true);
 		};
 
 		// プレーヤーは1回だけ作る。動画が変わったら下の effect で読み込み直す
@@ -187,6 +218,13 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(
 				const t = p.getCurrentTime();
 				const state = p.getPlayerState();
 				const range = loopRef.current;
+				if (waiting.current) {
+					if (state !== PLAYING) {
+						tickRef.current(startRef.current ?? 0, false);
+						return;
+					}
+					setWaiting(false);
+				}
 				// 次の動画を頼んでも、読み込まれるまでは前の動画の位置が返る。そこに新しい区間を当てると、
 				// 前の動画を巻き戻したり（ループに聞こえる）、さらに次へ進んだりするので、切り替わるまで待つ
 				const actual = p.getVideoData?.()?.video_id;
@@ -210,7 +248,7 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(
 			const onVisible = () => {
 				debug("visibilitychange");
 				const p = player.current;
-				if (document.visibilityState !== "visible" || !p || !ready.current) return;
+				if (document.visibilityState !== "visible" || !p || !ready.current || waiting.current) return;
 				check(p);
 				// 裏にいる間に始められなかった再生を、戻ったときに流す（人が止めたものは流さない）
 				const state = p.getPlayerState();
@@ -229,12 +267,12 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(
 				.then((YT) => {
 					if (cancelled) return;
 					const first = videoRef.current;
-					const quiet = startMutedRef.current || startsMuted();
+					const quiet = startsMuted();
 					const p = new YT.Player(mount, {
 						videoId: first,
 						playerVars: {
 							start: Math.floor(startRef.current ?? 0),
-							autoplay: 1,
+							autoplay: waitForTapRef.current && !soundWanted.current ? 0 : 1,
 							mute: quiet ? 1 : 0,
 							rel: 0,
 							playsinline: 1,
@@ -251,7 +289,7 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(
 							},
 							onAutoplayBlocked: () => {
 								// 準備ができる前の分は、onReady で流し始めたときにもう一度届く
-								if (ready.current) playMuted(p, "event");
+								if (ready.current) onBlocked(p, "event");
 							},
 							onStateChange: (e) => debug("state", e.data, p.getVideoData?.()?.video_id, p.getCurrentTime().toFixed(1)),
 							onReady: () => {
@@ -265,6 +303,13 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(
 									p.mute();
 									mutedRef.current(true);
 								}
+								ticker = setInterval(() => check(p), TICK_MS);
+								if (waitForTapRef.current && !soundWanted.current) {
+									hold(p);
+									return;
+								}
+								// 準備ができる前に次の動画へ進んでいたら、もう待たない
+								setWaiting(false);
 								// 合図が先に届いても見落とさないよう、流し始める前に見張る
 								watchAutoplay(p);
 								// 読み込み中に動画が変わっていたら、今の動画を読み込む
@@ -272,7 +317,6 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(
 									loaded.current = videoRef.current;
 									p.loadVideoById({ videoId: videoRef.current, startSeconds: startRef.current ?? 0 });
 								} else p.playVideo();
-								ticker = setInterval(() => check(p), TICK_MS);
 							},
 						},
 					});
@@ -296,12 +340,18 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(
 				player.current = null;
 				mount.remove();
 			};
-			// oxlint-disable-next-line react/exhaustive-deps -- プレーヤーは1回だけ作る。watchAutoplay と playMuted は ref しか読まない
+			// oxlint-disable-next-line react/exhaustive-deps -- プレーヤーは1回だけ作る。watchAutoplay・onBlocked・hold は ref しか読まない
 		}, []);
 
 		useEffect(() => {
 			const p = player.current;
 			if (!p || !ready.current || loaded.current === videoId) return;
+			tapped.current = false;
+			if (waiting.current && waitForTapRef.current) {
+				hold(p);
+				return;
+			}
+			if (waiting.current) setWaiting(false);
 			debug("load", videoId, startRef.current);
 			loaded.current = videoId;
 			loadedAt.current = Date.now();
@@ -320,6 +370,10 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(
 			playFrom: (seconds) => {
 				if (!player.current || !ready.current) return;
 				userPaused.current = false;
+				if (waiting.current) {
+					setWaiting(false);
+					watchAutoplay(player.current);
+				}
 				player.current.seekTo(seconds, true);
 				player.current.playVideo();
 			},
@@ -350,6 +404,20 @@ const YouTubePlayer = forwardRef<PlayerHandle, Props>(
 					player.current.playVideo();
 				} else soundWanted.current = true;
 				mutedRef.current(false);
+			},
+			listen: () => {
+				setWaiting(false);
+				mutedRef.current(false);
+				const p = player.current;
+				if (!p || !ready.current) {
+					soundWanted.current = true;
+					return;
+				}
+				tapped.current = true;
+				userPaused.current = false;
+				p.unMute();
+				watchAutoplay(p);
+				p.playVideo();
 			},
 		}));
 

@@ -52,7 +52,9 @@ const firstVisit = async (page: Page) =>
 	});
 
 const slide = (page: Page, i: number) => page.locator(`.slide[data-index="${i}"]`);
-const sound = (page: Page) => page.getByRole("button", { name: "音を出す" });
+const listen = (page: Page) => page.getByRole("button", { name: /^ここから聴く/ });
+const plays = (page: Page) => page.evaluate(() => (window as unknown as { __ytPlays?: number }).__ytPlays ?? 0);
+const state = (page: Page) => page.evaluate(() => (window as unknown as { __ytPlayer?: { state: number } }).__ytPlayer?.state);
 const swipe = (page: Page) => page.getByRole("button", { name: /次の曲$/ });
 const react = (page: Page) => page.getByText("いいと思ったら押す");
 const cut = (page: Page) => page.getByText("好きな曲を切り抜いてみる");
@@ -61,18 +63,21 @@ const pick = (page: Page) => page.getByText("好きな曲の名前を入れる")
 const look = (page: Page) => page.waitForTimeout(1000);
 const down = (page: Page) => page.keyboard.press("ArrowDown");
 
-test("a first visit plays at once and leads from sound to cutting a song", async ({ page }) => {
+test("a first visit waits for a tap and leads from listening to cutting a song", async ({ page }) => {
 	await firstVisit(page);
 	await page.goto("/");
-	// 説明を挟まず、音なしで流れ始める
+	// 音なしでは流さず、押されるのを待つ
 	await expect(page.locator(".feed-stage .fake-yt")).toBeVisible();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
-	await expect(sound(page)).toBeInViewport();
-	await expect.poll(async () => (await player(page)).muted).toBe(true);
+	await expect(listen(page)).toBeInViewport();
+	await page.waitForTimeout(500);
+	expect(await plays(page)).toBe(0);
+	expect((await player(page)).t).toBe(10);
 
-	await sound(page).click();
-	await expect.poll(async () => (await player(page)).muted).toBe(false);
-	await expect(sound(page)).toHaveCount(0);
+	await listen(page).click();
+	await expect.poll(() => state(page)).toBe(1);
+	expect((await player(page)).muted).toBe(false);
+	await expect(listen(page)).toHaveCount(0);
 	await swipe(page).click();
 	await expect(slide(page, 1)).toBeInViewport({ ratio: 0.9 });
 	await expect(slide(page, 1).getByRole("button", { name: "友だちに送る" })).toBeVisible();
@@ -99,10 +104,10 @@ test("a first visit plays at once and leads from sound to cutting a song", async
 
 	await page.goto("/");
 	await expect(slide(page, 0).getByRole("button", { name: "友だちに送る" })).toBeVisible();
-	await expect(sound(page)).toHaveCount(0);
+	await expect(listen(page)).toHaveCount(0);
 });
 
-test("sound works even when tapped before the player is ready", async ({ page }) => {
+test("listening works even when tapped before the player is ready", async ({ page }) => {
 	await firstVisit(page);
 	let release = () => {};
 	const held = new Promise<void>((resolve) => {
@@ -113,21 +118,21 @@ test("sound works even when tapped before the player is ready", async ({ page })
 		await r.fallback();
 	});
 	await page.goto("/");
-	await sound(page).click();
+	await listen(page).click();
 	await expect(swipe(page)).toBeVisible();
 	release();
-	await expect.poll(async () => page.evaluate(() => (window as unknown as { __ytPlays?: number }).__ytPlays ?? 0)).toBeGreaterThan(0);
+	await expect.poll(() => plays(page)).toBeGreaterThan(0);
 	expect((await player(page)).muted).toBe(false);
-	await expect(sound(page)).toHaveCount(0);
+	await expect(listen(page)).toHaveCount(0);
 });
 
 test("ignoring the steps still works, and each one goes away", async ({ page }) => {
 	await firstVisit(page);
 	await page.goto("/");
-	await expect(sound(page)).toBeVisible();
+	await expect(listen(page)).toBeVisible();
 	await down(page);
 	await expect(slide(page, 1)).toBeInViewport({ ratio: 0.9 });
-	await expect(sound(page)).toHaveCount(0);
+	await expect(listen(page)).toHaveCount(0);
 	await expect(swipe(page)).toHaveCount(0);
 	await expect(react(page)).toBeVisible();
 	await look(page);
@@ -147,7 +152,7 @@ test("people who have cut before are not led to cutting", async ({ page }) => {
 	await firstVisit(page);
 	await page.addInitScript(() => localStorage.setItem("cool:tokens", JSON.stringify({ 1: "t" })));
 	await page.goto("/");
-	await expect(sound(page)).toBeVisible();
+	await expect(listen(page)).toBeVisible();
 	await down(page);
 	await expect(react(page)).toBeVisible();
 	await look(page);
@@ -164,7 +169,7 @@ test("scrolling with a wheel goes to the next clip on desktop", async ({ page, i
 	test.skip(isMobile, "スマホにはホイールがない");
 	await firstVisit(page);
 	await page.goto("/");
-	await sound(page).click();
+	await listen(page).click();
 	await expect(page.getByRole("button", { name: "↓ キーかスクロールで次の曲" })).toBeVisible();
 	await page.mouse.move(700, 600);
 	await page.mouse.wheel(0, 900);
@@ -175,7 +180,7 @@ test("scrolling with a wheel goes to the next clip on desktop", async ({ page, i
 test("a clip that ends by itself does not count as going next", async ({ page }) => {
 	await firstVisit(page);
 	await page.goto("/");
-	await sound(page).click();
+	await listen(page).click();
 	await expect(swipe(page)).toBeVisible();
 	await endClip(page);
 	await expect(slide(page, 1)).toBeInViewport({ ratio: 0.9 });
@@ -185,7 +190,7 @@ test("a clip that ends by itself does not count as going next", async ({ page })
 test("finished steps do not come back after visiting another page", async ({ page }) => {
 	await firstVisit(page);
 	await page.goto("/");
-	await sound(page).click();
+	await listen(page).click();
 	await swipe(page).click();
 	await expect(slide(page, 1)).toBeInViewport({ ratio: 0.9 });
 	await page.getByRole("link", { name: "曲を探す" }).click();
@@ -193,22 +198,20 @@ test("finished steps do not come back after visiting another page", async ({ pag
 	await expect(page.getByRole("dialog")).toHaveCount(0);
 	await page.getByRole("link", { name: "フィード", exact: true }).click();
 	await expect(page.locator(".feed-stage .fake-yt")).toBeVisible();
-	await expect(sound(page)).toHaveCount(0);
+	await expect(listen(page)).toHaveCount(0);
 	await expect(swipe(page)).toHaveCount(0);
 });
 
-test("a shared clip plays at once and leads to a reply after it is heard", async ({ page }) => {
+test("a shared clip waits for a tap and leads to a reply after it is heard", async ({ page }) => {
 	await firstVisit(page);
 	await page.goto(`/c/${moments[1].id}`);
 	await expect(page.getByText("届いた切り抜き", { exact: true })).toBeVisible();
 	await expect(page.getByRole("dialog")).toHaveCount(0);
-	await expect(sound(page)).toBeInViewport();
-	// 音を出すまでは聴いていないので、終わりまで流れてもお返しをすすめない
-	await endClip(page);
-	await expect.poll(async () => (await player(page)).t).toBeLessThan(9999);
-	await expect(page.getByRole("link", { name: "お返しに1曲送る" })).toHaveCount(0);
+	await expect(listen(page)).toBeInViewport();
+	await expect.poll(() => page.evaluate(() => (window as unknown as { __ytPlayer: { vid: string } }).__ytPlayer.vid)).toBe("vid1");
+	expect(await plays(page)).toBe(0);
 
-	await sound(page).click();
+	await listen(page).click();
 	await expect(slide(page, 0).getByRole("button", { name: "友だちに送る" })).toBeVisible();
 	await expect(swipe(page)).toHaveCount(0);
 	await endClip(page);
@@ -220,11 +223,44 @@ test("a shared clip plays at once and leads to a reply after it is heard", async
 test("a step passed in a flash is shown again on the next clip", async ({ page }) => {
 	await firstVisit(page);
 	await page.goto("/");
-	await expect(sound(page)).toBeVisible();
+	await expect(listen(page)).toBeVisible();
 	await down(page);
 	await expect(react(page)).toBeVisible();
 	await down(page);
 	await expect(slide(page, 2)).toBeInViewport({ ratio: 0.9 });
 	await expect(react(page)).toBeVisible();
 	await expect(cut(page)).toHaveCount(0);
+});
+
+// 音つきの自動再生を止めるブラウザ（iPhone など）
+const blockAutoplay = (page: Page, on: boolean | "always") => page.evaluate((v) => Object.assign(window, { __blockAutoplay: v }), on);
+
+test("a returning visitor is asked to tap instead of getting a silent video", async ({ page }) => {
+	await page.addInitScript(() => {
+		localStorage.setItem("cool:dev-sound", "1");
+		Object.assign(window, { __blockAutoplay: true });
+	});
+	await page.goto("/");
+	await expect(listen(page)).toBeInViewport();
+	expect((await player(page)).muted).toBe(false);
+	expect(await state(page)).not.toBe(1);
+
+	await blockAutoplay(page, false);
+	await listen(page).click();
+	await expect.poll(() => state(page)).toBe(1);
+	expect((await player(page)).muted).toBe(false);
+	await expect(listen(page)).toHaveCount(0);
+	await expect(slide(page, 0).getByRole("button", { name: "友だちに送る" })).toBeVisible();
+});
+
+test("falls back to a muted video only when sound is blocked even after a tap", async ({ page }) => {
+	await firstVisit(page);
+	await page.addInitScript(() => Object.assign(window, { __blockAutoplay: true }));
+	await page.goto("/");
+	// 準備ができる前に押した分は、押したことが動画に届かないので、もう一度待つ
+	await expect.poll(() => state(page)).toBe(5);
+	await listen(page).click();
+	await expect(page.getByRole("button", { name: "音を出す" })).toBeVisible();
+	expect((await player(page)).muted).toBe(true);
+	expect(await state(page)).toBe(1);
 });
