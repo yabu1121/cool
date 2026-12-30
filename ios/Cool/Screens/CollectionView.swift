@@ -29,6 +29,7 @@ struct CollectionView: View {
     @State private var spinStart: Date?
     @State private var putting: Task<Void, Never>?
     @State private var deleting: API.MeMoment?
+    @State private var deleteError: String?
     @State private var width: CGFloat = 400
     /// 見せ方。false プレーヤー（ターンテーブルと棚）、true 棚に並べる
     @State private var wall = false
@@ -138,6 +139,11 @@ struct CollectionView: View {
             Button("やめる", role: .cancel) {}
         } message: {
             Text("中のジャケットは、月の棚に残ります。")
+        }
+        .alert("切り抜きを削除できませんでした", isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(deleteError ?? "")
         }
         .alert("棚を保存できませんでした", isPresented: Binding(get: { shelfError != nil }, set: { if !$0 { shelfError = nil } })) {
             Button("OK", role: .cancel) {}
@@ -549,7 +555,8 @@ struct CollectionView: View {
 
     private func trackRow(_ r: Rec, _ i: Int, _ m: API.MeMoment) -> some View {
         let on = i == track
-        let mine = tab == 1 || Stores.token(m.id) != nil
+        // 「切り抜いた」を見ているときも、自分の棚の盤には反応しただけの切り抜きが入っている
+        let mine = me?.mine.contains { $0.id == m.id } == true || Stores.token(m.id) != nil
         return Button { play(r, i) } label: {
             HStack(spacing: 10) {
                 Text(side(i)).font(AppFont.num(12)).foregroundStyle(on ? Color.ink : Color.sub).frame(width: 30)
@@ -999,7 +1006,8 @@ struct CollectionView: View {
         do {
             try await API.remove(m.id, token: Stores.token(m.id))
         } catch {
-            self.error = error.localizedDescription
+            // 画面ぜんぶの error に入れると、収録曲の間は見えず、盤を戻すと棚が消える
+            deleteError = error.localizedDescription
             return
         }
         Stores.forgetToken(m.id)

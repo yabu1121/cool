@@ -32,6 +32,7 @@ import VideoPicker from "../ui/VideoPicker";
 import { useReplying } from "../reply";
 import SendSheet from "../ui/SendSheet";
 import { track } from "../track";
+import LoadFailed from "../ui/LoadFailed";
 import LoginNudge from "../ui/LoginNudge";
 import Consent from "../ui/Consent";
 import { useAgreed } from "../ui/agreements";
@@ -115,6 +116,7 @@ const SongPage = () => {
 	const wide = useWide();
 
 	const [loaded, setLoaded] = useState<{ id: string; detail: SongDetail | null; error: string | null }>(() => ({ id, detail: cachedDetail(id), error: null }));
+	const [tries, setTries] = useState(0);
 	const player = useRef<PlayerHandle>(null);
 	const agreed = useAgreed("all");
 	// 前に同意した人には出さない。ここで同意した人には、押したとたんに消えないよう出したままにする
@@ -162,11 +164,12 @@ const SongPage = () => {
 				if ("redirect" in detail) navigate(`/songs/${detail.redirect}/cut${search}`, { replace: true });
 				else setLoaded({ id, detail, error: null });
 			})
-			.catch((e: Error) => on && setLoaded({ id, detail: null, error: e.message }));
+			// 裏での読み直しに失敗しても、出ている画面（選んだ区間）は消さない
+			.catch((e: Error) => on && setLoaded((p) => ({ id, detail: (p.id === id ? p.detail : null) ?? cachedDetail(id), error: e.message })));
 		return () => {
 			on = false;
 		};
-	}, [id, known, navigate, search]);
+	}, [id, known, navigate, search, tries]);
 
 	// 聴く画面（/songs/:id）と分けて数えられるように残す
 	useEffect(() => {
@@ -188,7 +191,7 @@ const SongPage = () => {
 	const error = loaded.id === id ? loaded.error : null;
 	const sorted = useMemo(() => visibleTo([...(detail?.moments ?? [])], blocked).sort((a, b) => a.seconds - b.seconds), [detail, blocked]);
 
-	if (error) return <p className="error wrap">{error}</p>;
+	if (error && !detail) return <LoadFailed message={error} onRetry={() => setTries((n) => n + 1)} />;
 	if (!detail) return known?.id === id ? <SongPreview song={known} /> : <p className="muted wrap">読み込み中…</p>;
 
 	const { song } = detail;

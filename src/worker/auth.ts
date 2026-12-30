@@ -22,13 +22,19 @@ const APP_BUNDLE_ID = "net.y4bu.cool";
 
 export const googleEnabled = (env: AuthEnv) => !!env.GOOGLE_CLIENT_ID && !!env.GOOGLE_CLIENT_SECRET;
 
+const MORCEAU_ORIGIN = "https://morceau.y4bu.net";
+
+// ログインは、始めたドメインに戻す（途中の Cookie がドメインごとに分かれているため）。
+// 開かれた URL をそのまま信じず、知っているドメインのときだけ切り替える
+export const loginOrigin = (env: AuthEnv, url: string) => (new URL(url).host === new URL(MORCEAU_ORIGIN).host ? MORCEAU_ORIGIN : env.BETTER_AUTH_URL);
+
 // appleSecret はログインの流れ（/api/auth/*）でだけ渡す。セッションを読むだけなら要らない
-export const createAuth = (env: AuthEnv, opts: { appleSecret?: string } = {}) => {
+export const createAuth = (env: AuthEnv, opts: { appleSecret?: string; origin?: string } = {}) => {
 	const bundleId = env.APPLE_APP_BUNDLE_ID || APP_BUNDLE_ID;
 	return betterAuth({
 		database: drizzleAdapter(drizzle(env.DB), { provider: "sqlite", schema: { user, session, account, verification } }),
 		secret: env.BETTER_AUTH_SECRET,
-		baseURL: env.BETTER_AUTH_URL,
+		baseURL: opts.origin ?? env.BETTER_AUTH_URL,
 		// Apple はログインの戻りを appleid.apple.com からの POST で返す
 		trustedOrigins: ["https://appleid.apple.com"],
 		socialProviders: {

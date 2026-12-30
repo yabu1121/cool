@@ -51,16 +51,18 @@ func musicApps(_ song: Song) -> [(name: String, icon: String, color: Color, url:
     ].compactMap { app in app.3.map { (app.0, app.1, app.2, $0) } }
 }
 
-/// 共有されたリンクの行き先。ブラウザから渡されるもの（https://cool.y4bu.net/…）と、
+/// 共有されたリンクの行き先。ブラウザから渡されるもの（https://morceau.y4bu.net/… と、前のドメインの https://cool.y4bu.net/…）と、
 /// Safari の上の「開く」から渡されるもの（cool://…?from=link）がある
 enum SharedLink: Equatable {
     case clip(Int)
     case song(String)
 
+    private static let hosts: Set<String> = ["morceau.y4bu.net", "cool.y4bu.net"]
+
     init?(_ url: URL) {
         let parts: [String]
         switch url.scheme {
-        case "https" where url.host() == "cool.y4bu.net":
+        case "https" where Self.hosts.contains(url.host() ?? ""):
             parts = url.pathComponents.filter { $0 != "/" }
         case "cool" where url.query()?.contains("from=link") == true:
             parts = [url.host() ?? ""] + url.pathComponents.filter { $0 != "/" }

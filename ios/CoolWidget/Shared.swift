@@ -45,13 +45,22 @@ enum CoolAPI {
         #if DEBUG
         return URL(string: "http://localhost:5179")!
         #else
-        return URL(string: "https://cool.y4bu.net")!
+        return URL(string: "https://morceau.y4bu.net")!
+        #endif
+    }
+
+    /// アプリがログインをしまう名前（Keychain.service と同じ）
+    private static var sessionService: String {
+        #if DEBUG
+        return "net.y4bu.cool.session.\(base.host() ?? "cool")"
+        #else
+        return "net.y4bu.cool.session.cool.y4bu.net"
         #endif
     }
 
     static var sessionToken: String? {
         let q: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "net.y4bu.cool.session.\(base.host() ?? "cool")",
+            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: sessionService,
             kSecAttrAccessGroup as String: "group.net.y4bu.cool", kSecReturnData as String: true,
         ]
         var out: AnyObject?
@@ -119,11 +128,11 @@ enum CoolAPI {
 }
 
 enum WidgetReactions {
-    static let kinds: [(id: String, symbol: String, bg: Color, fg: Color)] = [
-        ("cool", "bolt.fill", .sun, .ink),
-        ("shimiru", "drop.fill", Color(hex: 0xBFE3F6), Color(hex: 0x1B6E9E)),
-        ("agaru", "arrow.up", Color(hex: 0xFFD3C2), Color(hex: 0xB2441E)),
-        ("toriha", "sparkles", Color(hex: 0xE3DAF5), Color(hex: 0x5B3F99)),
+    static let kinds: [(id: String, name: String, symbol: String, bg: Color, fg: Color)] = [
+        ("cool", "カッケー", "bolt.fill", .sun, .ink),
+        ("shimiru", "シミル", "drop.fill", Color(hex: 0xBFE3F6), Color(hex: 0x1B6E9E)),
+        ("agaru", "アガる", "arrow.up", Color(hex: 0xFFD3C2), Color(hex: 0xB2441E)),
+        ("toriha", "トリハダ", "sparkles", Color(hex: 0xE3DAF5), Color(hex: 0x5B3F99)),
     ]
 
     private static let key = "cool:rx"

@@ -12,6 +12,7 @@ type Props = { moment: Moment; song: Song; open: boolean; onClose: () => void; w
 const MomentActions = ({ moment, song, open, onClose, wide }: Props) => {
 	const [mode, setMode] = useState<"menu" | "report">("menu");
 	const reported = reportedMoments.use().includes(moment.id);
+	const [error, setError] = useState<string | null>(null);
 	const pop = useRef<HTMLDivElement>(null);
 
 	// 閉じたら、次に開いたときは最初の中身から
@@ -20,6 +21,7 @@ const MomentActions = ({ moment, song, open, onClose, wide }: Props) => {
 		setWasOpen(open);
 		if (!open) {
 			setMode("menu");
+			setError(null);
 		}
 	}
 
@@ -27,7 +29,9 @@ const MomentActions = ({ moment, song, open, onClose, wide }: Props) => {
 	useEffect(() => {
 		if (!open || !wide) return;
 		const close = (e: PointerEvent) => {
-			if (!pop.current?.contains(e.target as Node)) onClose();
+			const t = e.target as Element;
+			// 開いたボタン（…）は、押したときに自分で閉じる。ここでも閉じると、すぐ開き直してしまう
+			if (!pop.current?.contains(t) && !t.closest("[data-more]")) onClose();
 		};
 		const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
 		document.addEventListener("pointerdown", close);
@@ -47,14 +51,24 @@ const MomentActions = ({ moment, song, open, onClose, wide }: Props) => {
 						type="button"
 						className="ma-item"
 						onClick={async () => {
-							await api.report(moment.id, r).catch(() => undefined);
-							reportedMoments.add(moment.id);
-							setMode("menu");
+							setError(null);
+							try {
+								await api.report(moment.id, r);
+								reportedMoments.add(moment.id);
+								setMode("menu");
+							} catch (e) {
+								setError(e instanceof Error ? e.message : "報告できませんでした");
+							}
 						}}
 					>
 						{r}
 					</button>
 				))}
+				{error && (
+					<p className="error" role="alert" style={{ margin: "4px 12px" }}>
+						{error}
+					</p>
+				)}
 				<button type="button" className="ma-item sub" onClick={() => setMode("menu")}>
 					やめる
 				</button>

@@ -6,7 +6,16 @@ import UIKit
 import WidgetKit
 
 enum Keychain {
-    private static var service: String { "net.y4bu.cool.session.\(API.base.host() ?? "cool")" }
+    /// ログインをしまう名前。つなぎ先が morceau.y4bu.net に変わっても、前の版でログインした人がそのまま使えるように cool のまま変えない。
+    /// ウィジェットの CoolAPI.sessionToken と同じ名前にする
+    private static var service: String {
+        #if DEBUG
+        return "net.y4bu.cool.session.\(API.base.host() ?? "cool")"
+        #else
+        return "net.y4bu.cool.session.cool.y4bu.net"
+        #endif
+    }
+
     private static let group = "group.net.y4bu.cool"
 
     private static func query(shared: Bool) -> [String: Any] {

@@ -19,11 +19,14 @@ type Meta = {
 	url: string;
 	// og:url に入れる URL。柄の指定も残す（Facebook などは og:url を開き直して画像を決めるため）。なければ url と同じ
 	shareUrl?: string;
-	image: string;
-	imageAlt: string;
-	jsonLd: unknown;
+	// なければ index.html のもの（サイトのカード）のまま
+	image?: string;
+	imageAlt?: string;
+	jsonLd?: unknown;
 	// iPhone の Safari の上に出る「開く」で、アプリに渡す行き先
-	appUrl: string;
+	appUrl?: string;
+	// 検索に出さない（中身のないページ）
+	noindex?: boolean;
 	// JavaScript を動かさない検索のロボット向けの本文（HTML）。画面には出ない
 	body: string;
 };
@@ -60,22 +63,27 @@ const clipLine = (m: Clip) => {
 const rewrite = async (c: Context<{ Bindings: Env }>, meta: Meta | null) => {
 	const page = await c.env.ASSETS.fetch(new Request(new URL("/", c.req.url)));
 	if (!meta) return new Response(page.body, { status: 404, headers: page.headers });
-	const json = JSON.stringify(meta.jsonLd).replace(/</g, "\\u003c");
-	const set = (selector: string, value: string) => ({ selector, value });
+	const json = meta.jsonLd ? JSON.stringify(meta.jsonLd).replace(/</g, "\\u003c") : null;
+	const set = (selector: string, value: string | undefined) => (value === undefined ? [] : [{ selector, value }]);
 	const attrs = [
-		set('meta[name="description"]', meta.description),
-		set('meta[property="og:title"]', meta.title),
-		set('meta[property="og:description"]', meta.description),
-		set('meta[property="og:url"]', meta.shareUrl ?? meta.url),
-		set('meta[property="og:image"]', meta.image),
-		set('meta[property="og:image:alt"]', meta.imageAlt),
-		set('meta[property="og:type"]', "article"),
-		set('meta[name="apple-itunes-app"]', `app-id=${APP_ID}, app-argument=${meta.appUrl}`),
+		...set('meta[name="description"]', meta.description),
+		...set('meta[property="og:title"]', meta.title),
+		...set('meta[property="og:description"]', meta.description),
+		...set('meta[property="og:url"]', meta.shareUrl ?? meta.url),
+		...set('meta[property="og:image"]', meta.image),
+		...set('meta[property="og:image:alt"]', meta.imageAlt),
+		...set('meta[property="og:type"]', meta.jsonLd ? "article" : undefined),
+		...set('meta[name="apple-itunes-app"]', meta.appUrl && `app-id=${APP_ID}, app-argument=${meta.appUrl}`),
 	];
 	let out = new HTMLRewriter()
 		.on("title", { element: (el) => void el.setInnerContent(meta.title) })
 		.on('link[rel="canonical"]', { element: (el) => void el.setAttribute("href", meta.url) })
-		.on("head", { element: (el) => void el.append(`<script type="application/ld+json">${json}</script>`, { html: true }) })
+		.on("head", {
+			element: (el) => {
+				if (json) el.append(`<script type="application/ld+json">${json}</script>`, { html: true });
+				if (meta.noindex) el.append(`<meta name="robots" content="noindex" />`, { html: true });
+			},
+		})
 		.on("body", {
 			element: (el) => void el.prepend(`<noscript>${meta.body}</noscript>`, { html: true }),
 		});
@@ -84,6 +92,18 @@ const rewrite = async (c: Context<{ Bindings: Env }>, meta: Meta | null) => {
 	headers.set("Cache-Control", "public, max-age=60");
 	return out.transform(new Response(page.body, { status: 200, headers }));
 };
+
+// 中身が決まっているページ。index.html のままだと、正規の URL がトップになり、検索で別のページとして扱われない
+const PAGES = [
+	{
+		path: "/songs",
+		title: "曲を探す",
+		description: "みんなが切り抜いた曲の一覧。曲名やアーティスト名、YouTube のリンクから曲を探して、好きな区間を聴いたり切り抜いたりできます。",
+	},
+	{ path: "/ranking", title: "ランキング", description: "今週・今月・全期間で、リアクションの多い切り抜きと、よく切り抜かれている曲のランキング。" },
+	{ path: "/terms", title: "利用規約", description: "利用規約。" },
+	{ path: "/privacy", title: "プライバシーポリシー", description: "プライバシーポリシー。" },
+] as const;
 
 export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 	// 共有カードの画像は cool-cards が返す。本番では Routes（wrangler.cards.json）で直接届き、ここは通らない。Routes のない環境ではここから渡す
@@ -141,9 +161,10 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 	app.on("GET", ["/songs/:id", "/songs/:id/cut"], async (c) => {
 		const origin = new URL(c.req.url).origin;
 		const found = await loadSong(c.env, c.req.param("id"));
+		// まだ切り抜きのない曲も、画面で開ける。検索には出さない
 		if (!found) {
-			const page = await c.env.ASSETS.fetch(new Request(new URL("/", c.req.url)));
-			return new Response(page.body, { headers: page.headers });
+			const url = `${origin}${new URL(c.req.url).pathname}`;
+			return rewrite(c, { title: `曲｜${SITE}`, description: "まだ切り抜きのない曲です。", url, body: "", noindex: true });
 		}
 		const { song, count, clips } = found;
 		const title = `${song.title}（${song.artistName}）の切り抜き｜${SITE}`;
@@ -153,6 +174,7 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 			title,
 			description,
 			url,
+			noindex: count === 0,
 			appUrl: `cool://songs/${song.id}?from=link`,
 			image: `${origin}/og/s/${song.id}.png?v=${CARD_VERSION}`,
 			imageAlt: `${song.title} ${song.artistName}`,
@@ -174,6 +196,17 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 		});
 	});
 
+	for (const page of PAGES) {
+		app.get(page.path, (c) =>
+			rewrite(c, {
+				title: `${page.title}｜${SITE}`,
+				description: page.description,
+				url: `${new URL(c.req.url).origin}${page.path}`,
+				body: `<h1>${page.title}</h1><p>${page.description}</p>`,
+			}),
+		);
+	}
+
 	app.get("/sitemap.xml", async (c) => {
 		const origin = new URL(c.req.url).origin;
 		const [songRows, momentRows] = await Promise.all([
@@ -188,7 +221,7 @@ export const mountShare = (app: Hono<{ Bindings: Env }>) => {
 		]);
 		const day = (v: number | Date) => new Date(typeof v === "number" ? v * 1000 : v).toISOString().slice(0, 10);
 		const urls = [
-			...["/", "/songs", "/ranking", "/terms", "/privacy"].map((p) => `<url><loc>${origin}${p}</loc></url>`),
+			...["/", ...PAGES.map((p) => p.path)].map((p) => `<url><loc>${origin}${p}</loc></url>`),
 			...songRows.map((s) => `<url><loc>${origin}/songs/${s.id}</loc><lastmod>${day(s.at)}</lastmod></url>`),
 			...momentRows.map((m) => `<url><loc>${origin}/c/${m.id}</loc><lastmod>${day(m.at)}</lastmod></url>`),
 		];

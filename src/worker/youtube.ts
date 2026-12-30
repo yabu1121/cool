@@ -93,7 +93,7 @@ export const songTitlesInVideo = ({ title, channel }: VideoInfo): string[] => {
 };
 const LIVE = /\blive\b|ライブ|tour|ツアー|武道館|budokan|dome|ドーム|arena|アリーナ|festival|フェス|公演|stage|ステージ/i;
 
-type FoundVideo = { youtubeId: string; title: string; channel: string } & VideoDetail;
+type FoundVideo = { youtubeId: string } & VideoDetail;
 
 type SearchItem = { id?: { videoId?: string }; snippet?: { title?: string; channelTitle?: string } };
 
@@ -207,7 +207,7 @@ const isoSeconds = (v: string) => {
 	return m ? Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) : null;
 };
 
-type VideoDetail = { seconds: number | null; views: number | null; description: string };
+export type VideoDetail = { title: string; channel: string; seconds: number | null; views: number | null; description: string };
 
 export const fetchVideoDetails = async (apiKey: string, ids: string[]): Promise<Map<string, VideoDetail>> => {
 	const out = new Map<string, VideoDetail>();
@@ -216,13 +216,24 @@ export const fetchVideoDetails = async (apiKey: string, ids: string[]): Promise<
 	const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?${params}`);
 	if (!res.ok) throw new Error(`youtube ${res.status}`);
 	const data = (await res.json()) as {
-		items?: { id?: string; snippet?: { description?: string }; contentDetails?: { duration?: string }; statistics?: { viewCount?: string } }[];
+		items?: {
+			id?: string;
+			snippet?: { title?: string; channelTitle?: string; description?: string };
+			contentDetails?: { duration?: string };
+			statistics?: { viewCount?: string };
+		}[];
 	};
 	for (const item of data.items ?? []) {
 		if (!item.id) continue;
 		const raw = item.contentDetails?.duration;
 		const views = Number(item.statistics?.viewCount);
-		out.set(item.id, { seconds: raw ? isoSeconds(raw) : null, views: Number.isFinite(views) ? views : null, description: item.snippet?.description ?? "" });
+		out.set(item.id, {
+			seconds: raw ? isoSeconds(raw) : null,
+			views: Number.isFinite(views) ? views : null,
+			description: item.snippet?.description ?? "",
+			title: item.snippet?.title ?? "",
+			channel: item.snippet?.channelTitle ?? "",
+		});
 	}
 	return out;
 };
@@ -253,7 +264,7 @@ export const searchVideos = async (
 	return pickVideos(
 		found.flatMap((v) => {
 			const detail = details.get(v.youtubeId);
-			return detail ? [{ ...v, ...detail }] : [];
+			return detail ? [{ ...detail, ...v }] : [];
 		}),
 		song,
 	);

@@ -1,3 +1,4 @@
+import StoreKit
 import SwiftUI
 import WidgetKit
 
@@ -43,6 +44,8 @@ struct SongView: View {
     /// 前に同意した人には出さない。ここで同意した人には、押したとたんに消えないよう出したままにする
     @State private var askConsent = !ConsentToggle.agreed()
     @State private var note = ""
+    /// 一言の欄を開いているか（書いている間は、評価のお願いを出さない）
+    @FocusState private var noting: Bool
     @State private var clipsSheet = false
     /// 初めて切り抜く人への案内の途中か（前に切り抜いた人には出さない）
     @State private var touring = !Prefs.shared.cutGuided && Stores.tokens.items.isEmpty
@@ -61,6 +64,7 @@ struct SongView: View {
     @ObservedObject private var tokens = Stores.tokens
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.requestReview) private var requestReview
     @Environment(\.tabActive) private var tabActive
     /// 下のメニューを隠す（曲のページは下のパネルが画面の下まで来るため）
     @State private var chromeKey = UUID()
@@ -564,6 +568,7 @@ struct SongView: View {
             if m.body.isEmpty {
                 HStack(spacing: 8) {
                     TextField("一言（なくてもいい）", text: $note).font(AppFont.jp(15, bold: false))
+                        .focused($noting)
                         .padding(.horizontal, 16).frame(height: 42).background(Color.pale, in: Capsule())
                         .onChange(of: note) { _, v in if v.count > 200 { note = String(v.prefix(200)) } }
                     Button("足す") { saveNote(m) }.font(AppFont.jp(14)).foregroundStyle(Color.skyInk).padding(.horizontal, 6)
@@ -819,10 +824,22 @@ struct SongView: View {
                 note = ""
                 detail?.moments.insert(r.moment, at: 0)
                 WidgetCenter.shared.reloadAllTimelines()
+                askReview(after: r.moment)
             } catch {
                 formError = error.localizedDescription
             }
             posting = false
+        }
+    }
+
+    /// 投稿できたと分かってから、評価をお願いする。すぐに一言を書き始めた人、取り消した人、ほかの画面を開いた人の邪魔はしない
+    private func askReview(after m: Moment) {
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            guard posted?.id == m.id, !noting, note.isEmpty, !undoing, sending == nil,
+                  UIApplication.shared.applicationState == .active,
+                  ReviewPrompt.posted() else { return }
+            requestReview()
         }
     }
 

@@ -28,7 +28,7 @@ const clips = [1, 2].map((n) => ({
 
 const openPost = (page: import("@playwright/test").Page) => page.locator('a[href="/post"]:visible').first().click();
 
-test("songs heard in the feed can be picked without searching", async ({ page }) => {
+test("songs heard in the feed can be picked without searching", { tag: "@once" }, async ({ page }) => {
 	await page.route("**/api/moments", (r) => r.fulfill({ json: { moments: clips } }));
 	await page.goto("/");
 	await expect(page.locator('.slide[data-index="0"]')).toBeVisible();
@@ -47,7 +47,7 @@ test("songs heard in the feed can be picked without searching", async ({ page })
 	await expect(heard).toHaveCount(0);
 });
 
-test("songs flicked past are not listed as heard", async ({ page }) => {
+test("songs flicked past are not listed as heard", { tag: "@once" }, async ({ page }) => {
 	await page.route("**/api/moments", (r) => r.fulfill({ json: { moments: clips } }));
 	await page.goto("/");
 	await expect(page.locator('.slide[data-index="0"]')).toBeVisible();

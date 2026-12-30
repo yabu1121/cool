@@ -400,7 +400,7 @@ struct ArtistView: View {
                     }
                     AppleCredit()
                 } else if let error {
-                    Text(error).font(AppFont.jp(13)).foregroundStyle(.red)
+                    LoadFailed(message: error) { await load() }.frame(maxWidth: .infinity).padding(.top, 20)
                 } else {
                     ProgressView().frame(maxWidth: .infinity).padding()
                 }
@@ -411,11 +411,18 @@ struct ArtistView: View {
         .background(SkyBackground())
         .foregroundStyle(Color.ink)
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            async let c = coolSongs()
-            do { apple = try await ITunes.artistSongs(artist.id) } catch { self.error = error.localizedDescription }
-            cool = await c
+        .task { await load() }
+    }
+
+    private func load() async {
+        async let c = coolSongs()
+        do {
+            apple = try await ITunes.artistSongs(artist.id)
+            error = nil
+        } catch {
+            if !Task.isCancelled { self.error = error.localizedDescription }
         }
+        cool = await c
     }
 
     /// cool にある曲は web と同じ並びでサーバーに聞く。/api/artists がまだないサーバーでは、切り抜かれた曲の一覧から拾う
@@ -625,7 +632,7 @@ struct ExploreView: View {
                     }
                 }
             } else if let f = failure, f.key == key {
-                Text(f.error).font(AppFont.jp(13)).foregroundStyle(.red).padding(14)
+                LoadFailed(message: f.error) { await load() }.frame(maxWidth: .infinity).padding(.vertical, 20)
             } else {
                 ProgressView().frame(maxWidth: .infinity).padding()
             }

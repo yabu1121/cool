@@ -10,6 +10,7 @@
 	<string>development</string>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
+		<string>applinks:morceau.y4bu.net</string>
 		<string>applinks:cool.y4bu.net</string>
 	</array>
 	<key>com.apple.security.application-groups</key>

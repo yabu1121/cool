@@ -12,9 +12,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  web:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,19 +25,35 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run build
+
+  # 1台ずつ DB とサーバーを持つので、台を分けてもテストどうしは混ざらない
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
       - run: npm run db:migrate
       - run: npm run db:seed
-      - run: npm run e2e
+      - run: npm run e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-results
+          name: e2e-results-${{ matrix.shard }}
           path: e2e/.results
           include-hidden-files: true
           retention-days: 7
 
   deploy:
-    needs: web
+    needs: [check, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -63,3 +79,4 @@ jobs:
       - run: npx wrangler deploy -c dist/cool_cards/wrangler.json
       - run: npx wrangler deploy
       - run: curl -fsS -o /dev/null https://cool.y4bu.net/api/moments
+      - run: curl -fsS --retry 12 --retry-delay 15 --retry-all-errors -o /dev/null https://morceau.y4bu.net/api/moments

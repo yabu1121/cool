@@ -6,6 +6,7 @@ struct LogoDisc: View {
     var arc: Bool
     var spin = false
     @State private var angle = 0.0
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         ZStack {
@@ -26,7 +27,7 @@ struct LogoDisc: View {
         }
         .frame(width: size, height: size)
         .onAppear {
-            guard spin else { return }
+            guard spin, !still else { return }
             withAnimation(.linear(duration: 9).repeatForever(autoreverses: false)) { angle = 360 }
         }
     }
