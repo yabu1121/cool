@@ -3,7 +3,7 @@ import type { MomentKind } from "./db/schema";
 
 // カードの柄を変えたら上げる。X などは画像を URL ごとに覚えているので、URL を変えて取り直させる。
 // 置き場所の名前にも入るので、上げたら本番に出す前に npm run cards:bake で先に描いておく
-export const CARD_VERSION = 3;
+export const CARD_VERSION = 4;
 
 export const KIND_LABEL: Record<MomentKind, string> = {
 	guitar: "ギターソロ",

@@ -966,7 +966,7 @@ app.post("/api/me/delete", async (c) => {
 	]);
 	await notifySlack(
 		c,
-		`*cool のアカウントの削除の申し込み*（3日後に削除）${reasons.length ? `\n理由: ${reasons.map((r) => DELETE_REASON_LABEL[r]).join("、")}` : ""}${note ? `\nその他: ${slackText(note)}` : ""}`,
+		`*モルソのアカウントの削除の申し込み*（3日後に削除）${reasons.length ? `\n理由: ${reasons.map((r) => DELETE_REASON_LABEL[r]).join("、")}` : ""}${note ? `\nその他: ${slackText(note)}` : ""}`,
 	);
 	return c.json({ ok: true, purgeAt });
 });
@@ -978,7 +978,7 @@ app.post("/api/me/delete/cancel", async (c) => {
 		c.env.DB.prepare("DELETE FROM pending_deletions WHERE user_id = ?1").bind(u.id),
 		c.env.DB.prepare("UPDATE moments SET deleting = 0 WHERE user_id = ?1").bind(u.id),
 	]);
-	await notifySlack(c, "*cool のアカウントの削除が取り消されました*");
+	await notifySlack(c, "*モルソのアカウントの削除が取り消されました*");
 	return c.json({ ok: true });
 });
 
@@ -1417,7 +1417,7 @@ app.post("/api/moments/:id/report", async (c) => {
 	if (added.length > 0) {
 		await notifySlack(
 			c,
-			`*cool の切り抜きが報告されました*（${n}人目${hide ? "・自動で非表示にしました" : ""}）\n理由: ${reason}\n曲: ${slackText(`${target.title} / ${target.artist}`)}${target.body ? `\n一言: ${slackText(target.body)}` : ""}\n${new URL(`/c/${target.id}`, c.req.url).href}`,
+			`*モルソの切り抜きが報告されました*（${n}人目${hide ? "・自動で非表示にしました" : ""}）\n理由: ${reason}\n曲: ${slackText(`${target.title} / ${target.artist}`)}${target.body ? `\n一言: ${slackText(target.body)}` : ""}\n${new URL(`/c/${target.id}`, c.req.url).href}`,
 		);
 	}
 	return c.json({ ok: true });
@@ -1434,7 +1434,7 @@ app.post("/api/contact", async (c) => {
 	}
 	if (replyTo.length > REPLY_MAX) return c.json({ error: `連絡先は${REPLY_MAX}文字までです` }, 400);
 	await db(c.env).insert(contacts).values({ body, replyTo });
-	await notifySlack(c, `*cool に問い合わせ*\n${slackText(body)}${replyTo ? `\n\n連絡先: ${slackText(replyTo)}` : ""}`);
+	await notifySlack(c, `*モルソに問い合わせ*\n${slackText(body)}${replyTo ? `\n\n連絡先: ${slackText(replyTo)}` : ""}`);
 	return c.json({ ok: true }, 201);
 });
 

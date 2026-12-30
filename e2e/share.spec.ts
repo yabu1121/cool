@@ -96,7 +96,7 @@ test("ないページは 404、サイトマップと robots と llms.txt があ�
 	expect(robots).toContain("Sitemap:");
 	// 曲のページを描くのに要る API は、検索のロボットにも読ませる
 	expect(robots).toContain("Allow: /api/songs");
-	expect(await (await request.get("/llms.txt")).text()).toContain("# cool");
+	expect(await (await request.get("/llms.txt")).text()).toContain("# モルソ");
 	const manifest = await (await request.get("/manifest.webmanifest")).json();
 	expect(manifest.icons.length).toBe(3);
 });

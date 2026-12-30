@@ -1,6 +1,6 @@
 // 共有カード（X や LINE に出る 1200×630 の画像）。ジャケットは使わず、切り抜きごとに5枚の柄から1つを選ぶ
 import { ImageResponse } from "workers-og";
-import logoSvg from "../../brand/cool-logo.svg?raw";
+import logoSvg from "../../brand/morceau-logo-small.svg?raw";
 import { type CardName, clock } from "./card-link";
 import type { MomentKind } from "./db/schema";
 
@@ -58,7 +58,7 @@ const titleSize = (v: string) => {
 // どのカードにも同じ位置に付ける、ロゴとキャッチコピーの札
 const tag = () => `
 <div style="position:absolute;right:36px;bottom:30px;display:flex;align-items:center;background:${WHITE};border-radius:22px;padding:8px 20px 8px 14px;">
-  <img src="${logoUri}" width="104" height="66" />
+  <img src="${logoUri}" width="151" height="26" />
   <div style="display:flex;flex-direction:column;margin-left:12px;font-family:Zen;font-size:22px;line-height:1.35;color:${NAVY};">
     <div style="display:flex;">${CATCH_COPY[0]}</div><div style="display:flex;">${CATCH_COPY[1]}</div>
   </div>

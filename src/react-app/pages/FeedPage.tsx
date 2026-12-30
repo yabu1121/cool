@@ -683,8 +683,8 @@ const FeedPage = () => {
 	return (
 		<>
 			<header className="feed-head">
-				<Link to="/" className="feed-logo" aria-label="cool">
-					<Logo size={24} waveColor="#FFFFFF" />
+				<Link to="/" className="feed-logo" aria-label="モルソ">
+					<Logo onSky />
 				</Link>
 				<div className="seg fd-tabs" role="tablist" aria-label="並び">
 					<button type="button" role="tab" aria-selected={tab === "new"} onClick={() => pickTab("new")}>
