@@ -25,6 +25,7 @@ import {
 	type Reaction,
 } from "./db/schema";
 import { appleClientSecret, appleWebEnabled, createAuth, currentUser, googleEnabled, loginOrigin } from "./auth";
+import { isBot } from "./bots";
 import type { CardJob } from "./card-worker";
 import { lineOf } from "./client-key";
 import { lookupSong, mostPlayedIds, searchSongs } from "./itunes";
@@ -1458,6 +1459,8 @@ app.post("/api/events", async (c) => {
 	if (typeof input?.deviceId !== "string" || !DEVICE_ID.test(input.deviceId) || !Array.isArray(input.events)) {
 		return c.json({ error: "記録の形が違います" }, 400);
 	}
+	// 巡回のボットは数えない。断ると送り直されることがあるので、受け取ったふりをして捨てる
+	if (isBot(c.req.header("User-Agent"), c.req.raw.cf?.asn)) return c.body(null, 204);
 	// 作った本人がログインして使っている分は数えない（SELF_EMAILS にカンマ区切りで置く）
 	if (await isSelf(c.env, c.req.raw.headers)) return c.body(null, 204);
 	const actor = await authorKeyOf(input.deviceId);
