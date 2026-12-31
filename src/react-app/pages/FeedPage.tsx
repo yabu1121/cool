@@ -193,6 +193,7 @@ type StageProps = {
 	waitForTap: boolean;
 	onWaiting: (waiting: boolean) => void;
 	onListen: () => void;
+	onTick: (seconds: number, playing: boolean) => void;
 	onMuted: (muted: boolean) => void;
 	onEnd: () => void;
 	onUnplayable: () => void;
@@ -201,7 +202,7 @@ type StageProps = {
 
 // フィードのプレーヤーは1つだけ。切り抜きが変わっても作り直さず、次の動画を読み込む。
 // 作り直すと iPhone では切り抜きごとにタップが要り、裏のタブでは古いプレーヤーの音が残ることがあるため
-const Stage = ({ m, stage, player, muted, waiting, waitForTap, onWaiting, onListen, onMuted, onEnd, onUnplayable, onApiError }: StageProps) => {
+const Stage = ({ m, stage, player, muted, waiting, waitForTap, onWaiting, onListen, onTick, onMuted, onEnd, onUnplayable, onApiError }: StageProps) => {
 	const range = useMemo(() => ({ start: m.seconds, end: m.endSeconds }), [m.seconds, m.endSeconds]);
 	const level = volume.use();
 	// 埋め込みの上には何も重ねない。音なしのときは、操作の行の音量ボタンを黒くして知らせる
@@ -212,7 +213,7 @@ const Stage = ({ m, stage, player, muted, waiting, waitForTap, onWaiting, onList
 				videoId={videoOf(m)!}
 				startAt={m.seconds}
 				loop={range}
-				onTick={(t, p) => playhead.set(t, p)}
+				onTick={onTick}
 				onMuted={onMuted}
 				onUnplayable={onUnplayable}
 				onApiError={onApiError}
@@ -646,11 +647,38 @@ const FeedPage = () => {
 	const skips = useRef(0);
 	const unplayable = () => {
 		if (activeId === undefined) return;
+		track("play_fail", { momentId: activeId, detail: "video" });
 		setDead(activeId);
 		// 届いた切り抜きは、黙って別の人の切り抜きに替えない
 		if (arrivedNow || !next || skips.current >= (list?.length ?? 0)) return;
 		skips.current += 1;
 		next();
+	};
+	const noApi = () => {
+		track("play_fail", { momentId: activeId, detail: "api" });
+		setNoPlayer(true);
+	};
+	const listen = () => {
+		track("play_tap", { momentId: activeId, detail: tab });
+		player.current?.listen();
+	};
+	// 流れ始めたことを、1枚につき1回だけ記録する。読み込み中も「流れている」と届くので、位置が進むまで待つ
+	const started = useRef<{ key: string; from: number; sent: boolean } | null>(null);
+	const onTick = (t: number, playing: boolean) => {
+		playhead.set(t, playing);
+		if (!playing || !activeKey || !currentVideo) return;
+		const s = started.current;
+		if (s?.key !== activeKey) {
+			started.current = { key: activeKey, from: t, sent: false };
+			return;
+		}
+		if (s.sent) return;
+		if (t <= s.from) {
+			s.from = t;
+			return;
+		}
+		s.sent = true;
+		track("play_start", { momentId: activeId, detail: tab });
 	};
 	const ended = () => {
 		skips.current = 0;
@@ -753,11 +781,12 @@ const FeedPage = () => {
 						waiting={onHold}
 						waitForTap={touring && !heard && active === 0}
 						onWaiting={setOnHold}
-						onListen={() => player.current?.listen()}
+						onListen={listen}
+						onTick={onTick}
 						onMuted={onVideoMuted}
 						onEnd={ended}
 						onUnplayable={unplayable}
-						onApiError={() => setNoPlayer(true)}
+						onApiError={noApi}
 					/>
 				)}
 				{list && list.length === 0 && !more && (
@@ -811,7 +840,7 @@ const FeedPage = () => {
 					const under = replying ? (
 						<ReplyCard song={m.song} video={m.youtubeId} onReact={() => setReacting(m.id)} />
 					) : step === "listen" ? (
-						<ListenStep onListen={() => player.current?.listen()} />
+						<ListenStep onListen={listen} />
 					) : step === "sound" ? (
 						<SoundStep onSound={() => player.current?.unmute()} />
 					) : step === "swipe" ? (

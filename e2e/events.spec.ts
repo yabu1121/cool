@@ -108,3 +108,81 @@ test("records line as the source inside the LINE browser", { tag: "@once" }, asy
 test("records no source when coming back from the Google login", { tag: "@once" }, async ({ page }) => {
 	expect(await sourcesOn(page, () => page.goto("/songs", { referer: "https://accounts.google.com/" }))).toEqual([]);
 });
+
+const clips = [1, 2].map((n) => ({
+	id: 9600 + n,
+	songId: `song-${n}`,
+	seconds: 10,
+	endSeconds: 40,
+	youtubeId: `vid${n}`,
+	kind: "intro",
+	body: "",
+	likes: 0,
+	authorKey: null,
+	createdAt: new Date(1_700_000_000_000 - n * 1000).toISOString(),
+	reactions: {},
+	song: {
+		id: `song-${n}`,
+		title: `Song ${n}`,
+		artistId: "a",
+		artistName: "Test",
+		albumName: null,
+		artworkUrl: null,
+		storeUrl: null,
+		durationMs: 200_000,
+		youtubeId: `vid${n}`,
+	},
+}));
+
+// フィードを開き、送られた再生まわりの記録を返す
+const openFeed = async (page: Page) => {
+	await asHuman(page);
+	await page.route(/\/api\/moments(\?.*)?$/, (r) => r.fulfill({ json: { moments: clips, next: null } }));
+	const events: Sent["events"] = [];
+	page.on("request", (r) => {
+		if (r.url().endsWith("/api/events") && r.method() === "POST") events.push(...sentEvents(r));
+	});
+	await page.clock.install();
+	await page.goto("/");
+	await expect(page.locator(".slide").first()).toBeVisible();
+	return () => events.filter((e) => e.name.startsWith("play_")).map((e) => `${e.name}:${e.momentId}:${e.detail}`);
+};
+
+test("records the tap and the start of playback once, and nothing before the tap", { tag: "@once" }, async ({ page }) => {
+	await page.addInitScript(() => localStorage.removeItem("cool:feed-guide-seen"));
+	const played = await openFeed(page);
+	const listen = page.getByRole("button", { name: /^ここから聴く/ });
+	await expect(listen).toBeVisible();
+	await page.clock.runFor(11_000);
+	expect(played()).toEqual([]);
+	await listen.click();
+	await page.clock.runFor(21_000);
+	await expect.poll(played).toEqual(["play_tap:9601:new", "play_start:9601:new"]);
+});
+
+test("does not record a start while the video is stuck loading", { tag: "@once" }, async ({ page }) => {
+	const played = await openFeed(page);
+	await expect
+		.poll(async () => {
+			await page.clock.runFor(10_000);
+			return played();
+		})
+		.toEqual(["play_start:9601:new"]);
+	await page.evaluate(() => {
+		(window as unknown as { __ytStartDelay: number }).__ytStartDelay = 60_000;
+	});
+	await page.keyboard.press("ArrowDown");
+	await page.clock.runFor(9_000);
+	await page.goto("/post");
+	expect(played()).toEqual(["play_start:9601:new"]);
+});
+
+test("records a video that cannot be played", { tag: "@once" }, async ({ page }) => {
+	const played = await openFeed(page);
+	await page.clock.runFor(1_000);
+	await page.evaluate(() => {
+		(window as unknown as { __ytPlayer: { opts: { events: { onError: (e: { data: number }) => void } } } }).__ytPlayer.opts.events.onError({ data: 150 });
+	});
+	await page.clock.runFor(11_000);
+	await expect.poll(played).toContain("play_fail:9601:video");
+});
