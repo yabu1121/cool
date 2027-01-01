@@ -68,6 +68,7 @@ struct SettingsView: View {
                 SettingsRow(screen: .contact) {
                     IconLabel(title: "問い合わせ", symbol: "envelope.fill", color: .skyInk)
                 }
+                LinkRow(title: "App Store で評価する", symbol: "star.fill", color: Color(hex: 0xF59E3D), url: ReviewPrompt.writeURL)
             } header: { SectionTitle("サポート") }
             Section {
                 SettingsRow(screen: .release, value: Release.current) {
@@ -471,6 +472,13 @@ struct ReleaseSheet: View {
             Spacer(minLength: 0)
             Button { dismiss() } label: { Text("続ける").frame(maxWidth: .infinity) }
                 .buttonStyle(PillButtonStyle(fill: .ink, text: .white))
+            // 前から使っている人だけが見るシートなので、ここから評価も書けるようにする
+            Link(destination: ReviewPrompt.writeURL) {
+                Label("App Store で評価する", systemImage: "star")
+                    .font(AppFont.jp(13))
+                    .frame(maxWidth: .infinity, minHeight: 32)
+            }
+            .foregroundStyle(Color.skyInk)
         }
         .padding(24)
         .presentationDetents([.medium])

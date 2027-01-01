@@ -9,6 +9,9 @@ enum ReviewPrompt {
     /// リアクションでは、入れた日にいきなり頼まないよう、別の日にも開いていること
     private static let neededDays = 2
 
+    /// 自分から評価を書きに行くときに開く、App Store の画面
+    static let writeURL = URL(string: "https://apps.apple.com/jp/app/id6846746829?action=write-review")!
+
     private static let countKey = "cool:review:count"
     private static let daysKey = "cool:review:days"
     private static let askedKey = "cool:review:asked"
