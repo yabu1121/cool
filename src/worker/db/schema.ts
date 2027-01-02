@@ -270,9 +270,27 @@ export const shelfItems = sqliteTable(
 			.notNull()
 			.references(() => shelves.id, { onDelete: "cascade" }),
 		songId: text("song_id").notNull(),
+		// 保存したときに聴いていた切り抜き。コレクションから置いた曲にはない。元の切り抜きは消えることがあるので、参照の制約は付けない
+		momentId: integer("moment_id"),
 		position: integer("position").notNull(),
 	},
 	(t) => [primaryKey({ columns: [t.shelfId, t.songId] }), index("shelf_items_shelf_idx").on(t.shelfId, t.position)],
+);
+
+// 「保存した曲」。フィードで保存を押すと、まずここに入る。1人につき同じ曲は1回だけ。
+// owner_key は user:<id>、ログインしていない人は端末の番号（likes.device_id と同じ決まり）
+export const savedSongs = sqliteTable(
+	"saved_songs",
+	{
+		ownerKey: text("owner_key").notNull(),
+		songId: text("song_id").notNull(),
+		// shelf_items.moment_id と同じ
+		momentId: integer("moment_id"),
+		createdAt: integer("created_at", { mode: "timestamp" })
+			.notNull()
+			.default(sql`(unixepoch())`),
+	},
+	(t) => [primaryKey({ columns: [t.ownerKey, t.songId] }), index("saved_songs_owner_created_idx").on(t.ownerKey, t.createdAt)],
 );
 
 // プッシュを受け取る端末。1端末に1行（APNs のトークンも1つの端末にだけ付く）。
