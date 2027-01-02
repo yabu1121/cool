@@ -17,7 +17,18 @@ const SONGS: Seed[] = [
 const KINDS = ["lyrics", "vocal", "intro", "vocal", "guitar", "riff"];
 const RX = ["shimiru", "cool", "agaru", "toriha"];
 
-const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+// 何日前かで決めると、月初めに「今月の5曲」が先月へこぼれて棚が分かれる。いつ動かしても、今月と先月にちょうど分かれる日時にする。
+// n は新しい順の番号（今月は 0〜9、先月は 0〜14）。月の境目は、画面と同じ日本時間で決める（CI の時計は日本時間ではない）
+const JST = 9 * 3_600_000;
+const monthStart = (back: number) => {
+	const now = new Date(Date.now() + JST);
+	return Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1) - JST;
+};
+const thisMonth = (n: number) => {
+	const start = monthStart(0);
+	return new Date(start + (Date.now() - start) * (1 - n / 10)).toISOString();
+};
+const lastMonth = (n: number) => new Date(monthStart(1) + (15 - n) * 86_400_000).toISOString();
 
 export const buildMe = ({ art = false, user = false, empty = false } = {}) => {
 	const song = ([id, title, artistName, durationMs, path]: Seed) => ({
@@ -49,11 +60,11 @@ export const buildMe = ({ art = false, user = false, empty = false } = {}) => {
 	const reacted = empty
 		? []
 		: [
-				...[0, 1, 2, 3].map((i) => ({ ...moment(SONGS[0], i, daysAgo(0), 12 - i * 3), kinds: [RX[i]], at: daysAgo(0) })),
-				...SONGS.slice(1, 5).map((s, j) => ({ ...moment(s, j + 1, daysAgo(j + 1), 5), kinds: [RX[j % 4]], at: daysAgo(j + 1) })),
-				...SONGS.slice(5, 8).map((s, j) => ({ ...moment(s, j, daysAgo(40 + j), 3), kinds: [RX[(j + 1) % 4]], at: daysAgo(40 + j) })),
+				...[0, 1, 2, 3].map((i) => ({ ...moment(SONGS[0], i, thisMonth(0), 12 - i * 3), kinds: [RX[i]], at: thisMonth(0) })),
+				...SONGS.slice(1, 5).map((s, j) => ({ ...moment(s, j + 1, thisMonth(j + 1), 5), kinds: [RX[j % 4]], at: thisMonth(j + 1) })),
+				...SONGS.slice(5, 8).map((s, j) => ({ ...moment(s, j, lastMonth(j), 3), kinds: [RX[(j + 1) % 4]], at: lastMonth(j) })),
 			];
-	const mine = empty ? [] : [SONGS[2], SONGS[4], SONGS[6]].map((s, j) => moment(s, j, daysAgo(j), 6 - j));
+	const mine = empty ? [] : [SONGS[2], SONGS[4], SONGS[6]].map((s, j) => moment(s, j, thisMonth(j), 6 - j));
 	return {
 		user: user ? { name: "テスト", email: "test@example.com", image: null } : null,
 		deletion: null,
